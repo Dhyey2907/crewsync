@@ -1,6 +1,7 @@
 // The room's rules, kept apart from Cloudflare so they can be tested in plain Node.
 import {
   LOG_LIMIT,
+  looksSecret,
   MAX_CLAIM_MINUTES,
   normalizePath,
   type ClaimConflict,
@@ -12,6 +13,7 @@ import {
 
 export type Reply = {to: 'sender' | 'all'; msg: ServerMessage};
 
+const NOTE_LIMIT = 300;
 let counter = 0;
 const newId = (now: number) => `${now.toString(36)}-${(counter++).toString(36)}`;
 
@@ -80,7 +82,8 @@ export class RoomCore {
             conflicts.push({...held, ownerName: this.member(held.owner)?.name ?? held.owner});
             continue;
           }
-          if (held) held.expiresAt = now + minutes * 60_000;
+          // Claiming again extends a claim but never shortens it (an auto-claim must not cut a longer one).
+          if (held) held.expiresAt = Math.max(held.expiresAt, now + minutes * 60_000);
           else this.state.claims.push({path, owner: memberId, reason: msg.reason, expiresAt: now + minutes * 60_000});
           granted.push(path);
         }
@@ -97,6 +100,11 @@ export class RoomCore {
         return {replies: [this.snapshot()], memberId};
       }
       case 'add_note': {
+        const secret = looksSecret(msg.text);
+        if (secret) {
+          return {replies: [{to: 'sender', msg: {type: 'error', message: `Note not shared: it looks like it contains ${secret}.`}}], memberId};
+        }
+        if (this.state.notes.length >= NOTE_LIMIT) this.state.notes.shift();
         this.state.notes.push({id: newId(now), kind: msg.kind, text: msg.text, by: memberId, at: now});
         this.log(memberId, `wrote a note: ${msg.text}`, now);
         return {replies: [this.snapshot()], memberId};

@@ -25,10 +25,19 @@ await client.connect(transport);
 const tools = await client.listTools();
 console.log('tools:', tools.tools.map(t => t.name).join(', '));
 await client.callTool({name: 'set_task', arguments: {task: 'Smoke test task', files: ['src/smoke.ts']}});
+await client.callTool({name: 'add_note', arguments: {kind: 'decision', text: 'Smoke decision note'}});
+const secret = await client.callTool({name: 'add_note', arguments: {kind: 'discovery', text: 'token: sk-ant-abcdefghijklmnopqrstuv'}});
+const notes = await client.callTool({name: 'read_notes', arguments: {search: 'smoke'}});
+console.log('secret refused:', !!secret.isError, '| read_notes:', notes.content[0].text);
+const claim = await client.callTool({name: 'claim_files', arguments: {paths: ['src/smoke.ts'], reason: 'smoke', minutes: 5}});
+const release = await client.callTool({name: 'release_files', arguments: {paths: ['src/smoke.ts']}});
+console.log('claim:', claim.content[0].text, '| release:', release.content[0].text);
 const res = await client.callTool({name: 'room_status', arguments: {}});
 console.log(res.content[0].text);
 await client.close();
 const out = res.content[0].text;
-const ok = out.includes('Smoke Tester (you)') && out.includes('task: Smoke test task; files: src/smoke.ts');
+const ok = out.includes('Smoke Tester (you)') && out.includes('task: Smoke test task; files: src/smoke.ts')
+  && claim.content[0].text.startsWith('Claimed') && release.content[0].text.startsWith('Released')
+  && !!secret.isError && notes.content[0].text.includes('Smoke decision note') && !out.includes('sk-ant');
 console.log(ok ? 'PASS' : 'FAIL');
 process.exit(ok ? 0 : 1);

@@ -1,0 +1,6 @@
+{
+  "name": "crewsync",
+  "version": "0.1.0",
+  "description": "CrewSync for Claude Code: stops edits to files another person claimed, claims files you edit, and reminds Claude to check the shared room before each task.",
+  "author": {"name": "CrewSync"}
+}

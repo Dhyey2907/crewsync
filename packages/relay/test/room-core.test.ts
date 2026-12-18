@@ -51,3 +51,33 @@ test('going offline only when the last connection closes', () => {
   room.disconnect('a', false, 5);
   assert.equal(room.state.members[0].online, false);
 });
+
+test('notes are shared with the author and logged', () => {
+  const room = new RoomCore('test-room');
+  room.handle(null, hello('a', 'Ana'), 0);
+  room.handle(null, hello('b', 'Ben'), 0);
+  const {replies} = room.handle('a', {type: 'add_note', kind: 'decision', text: 'Dates are ISO text'}, 5);
+  assert.equal(replies[0].to, 'all');
+  assert.deepEqual(room.state.notes.map(n => [n.kind, n.text, n.by]), [['decision', 'Dates are ISO text', 'a']]);
+  assert.match(room.state.log.at(-1)!.text, /wrote a note/);
+});
+
+test('notes that look like secrets are refused and not stored', () => {
+  const room = new RoomCore('test-room');
+  room.handle(null, hello('a', 'Ana'), 0);
+  for (const text of ['use key sk-ant-abc123def456ghi789jkl012', 'password: hunter2hunter2', 'AKIAABCDEFGHIJKLMNOP']) {
+    const {replies} = room.handle('a', {type: 'add_note', kind: 'discovery', text}, 1);
+    assert.equal(replies[0].msg.type, 'error', text);
+  }
+  assert.equal(room.state.notes.length, 0);
+});
+
+test('claiming again never shortens an existing claim', () => {
+  const room = new RoomCore('test-room');
+  room.handle(null, hello('a', 'Ana'), 0);
+  room.handle('a', {type: 'claim', paths: ['src/Home.tsx'], reason: 'trip list', minutes: 60}, 0);
+  room.handle('a', {type: 'claim', paths: ['src/Home.tsx'], reason: 'editing', minutes: 20}, 1000);
+  assert.equal(room.state.claims[0].expiresAt, 60 * 60_000);
+  room.handle('a', {type: 'claim', paths: ['src/Home.tsx'], reason: 'editing', minutes: 90}, 2000);
+  assert.equal(room.state.claims[0].expiresAt, 2000 + 90 * 60_000);
+});

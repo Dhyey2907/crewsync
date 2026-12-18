@@ -1,6 +1,6 @@
 // CrewSync desktop: Electron main process. Owns real terminals (node-pty)
 // and reads the project's room settings; the window only draws.
-import {app, BrowserWindow, ipcMain, screen} from 'electron';
+import {app, BrowserWindow, ipcMain, nativeTheme, screen} from 'electron';
 import {existsSync, readFileSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join, resolve} from 'node:path';
@@ -29,6 +29,8 @@ const terminals = new Map<string, IPty>();
 let win: BrowserWindow | null = null;
 
 function createWindow() {
+  // The app is dark-only for now; light mode is not designed yet.
+  nativeTheme.themeSource = 'dark';
   // Test windows go on screen 1 (the primary display).
   const primary = screen.getPrimaryDisplay().workArea;
   win = new BrowserWindow({

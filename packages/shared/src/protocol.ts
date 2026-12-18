@@ -130,3 +130,22 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       return null;
   }
 }
+
+/**
+ * Catches text that looks like a key, token or password before it is shared.
+ * Not perfect: a guard against accidents, not a security boundary.
+ */
+export function looksSecret(text: string): string | null {
+  const checks: Array<[RegExp, string]> = [
+    [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'a private key'],
+    [/\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}/, 'an API key'],
+    [/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/, 'an AWS key'],
+    [/\bgh[pousr]_[A-Za-z0-9]{30,}\b/, 'a GitHub token'],
+    [/\bxox[abposr]-[A-Za-z0-9-]{10,}/, 'a Slack token'],
+    [/\bAIza[0-9A-Za-z_-]{30,}\b/, 'a Google API key'],
+    [/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/, 'a login token (JWT)'],
+    [/\b(?:password|passwd|pwd|secret|api[_-]?key|token)\s*[:=]\s*\S{6,}/i, 'a password or key'],
+  ];
+  for (const [re, what] of checks) if (re.test(text)) return what;
+  return null;
+}

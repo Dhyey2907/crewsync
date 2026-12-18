@@ -1,0 +1,86 @@
+// Shared helpers for the CrewSync hooks. Plain Node, no dependencies, so the
+// hooks start fast and work wherever Claude Code runs.
+import {existsSync, readFileSync} from 'node:fs';
+import {homedir} from 'node:os';
+import {dirname, isAbsolute, join, relative, resolve} from 'node:path';
+
+export async function readStdin() {
+  let data = '';
+  for await (const chunk of process.stdin) data += chunk;
+  try {
+    return JSON.parse(data || '{}');
+  } catch {
+    return {};
+  }
+}
+
+/** The project folder that holds .crewsync/room.json, searching up from `start`. */
+export function findProject(start) {
+  if (process.env.CREWSYNC_PROJECT) return resolve(process.env.CREWSYNC_PROJECT);
+  let dir = resolve(start || process.cwd());
+  for (;;) {
+    if (existsSync(join(dir, '.crewsync', 'room.json'))) return dir;
+    const up = dirname(dir);
+    if (up === dir) return null;
+    dir = up;
+  }
+}
+
+export function loadRoom(project) {
+  try {
+    const raw = JSON.parse(readFileSync(join(project, '.crewsync', 'room.json'), 'utf8'));
+    if (!raw.relay || !raw.roomId) return null;
+    return {relay: String(raw.relay).replace(/\/+$/, ''), roomId: raw.roomId, sharing: raw.sharing !== false};
+  } catch {
+    return null;
+  }
+}
+
+export function loadIdentity() {
+  const home = resolve(process.env.CREWSYNC_HOME ?? join(homedir(), '.crewsync'));
+  try {
+    return JSON.parse(readFileSync(join(home, 'identity.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/** Project-relative path with forward slashes, or null if outside the project. */
+export function toProjectPath(project, file) {
+  const abs = isAbsolute(file) ? file : resolve(project, file);
+  const rel = relative(project, abs).replace(/\\/g, '/');
+  if (!rel || rel.startsWith('..') || isAbsolute(rel)) return null;
+  return rel;
+}
+
+async function call(url, init) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 3000);
+  try {
+    const res = await fetch(url, {...init, signal: ctl.signal});
+    return {status: res.status, body: await res.json().catch(() => null)};
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+export async function getState(room) {
+  const r = await call(`${room.relay}/rooms/${room.roomId}/state`);
+  return r.status === 200 ? r.body : null;
+}
+
+/** Send one message as `me`; says hello first if the relay doesn't know us yet. */
+export async function send(room, me, message) {
+  const post = body =>
+    call(`${room.relay}/rooms/${room.roomId}/send`, {
+      method: 'POST',
+      headers: {'content-type': 'application/json'},
+      body: JSON.stringify(body),
+    });
+  let r = await post({memberId: me.id, message});
+  if (r.status === 403) {
+    await post({memberId: me.id, message: {type: 'hello', version: 1, member: {id: me.id, name: me.name, agent: me.agent ?? 'claude-code'}}});
+    r = await post({memberId: me.id, message});
+  }
+  return r.body?.replies ?? [];
+}

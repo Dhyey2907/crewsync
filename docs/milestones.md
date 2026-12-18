@@ -25,3 +25,64 @@ Not covered yet:
 - Sessions ran one after another, so the other person showed as offline with their last task. Two sessions online
   at the same time were not run.
 - Both test people used the same Claude account on this laptop (two identities, two folders).
+
+## Milestone 2: shared notes (2026-12-19)
+
+- New MCP tools `add_note` (decision, discovery, dont-redo) and `read_notes` (filter by kind or words).
+  `room_status` already lists notes, so every AI sees them before a task.
+- Notes that look like keys, tokens or passwords are refused, both in the MCP server and in the relay
+  (`looksSecret` in `packages/shared`). 2 new relay tests (7 total).
+- The app's Notes panel lists every note with its kind and author and lets a person add one by hand.
+  It blocks secret-looking text before it can be shared. The app is locked to its dark look.
+- Proof (room `m2-proof`, real headless Claude Code sessions plus the real app window):
+  1. Ana told her Claude that sign-in was finished in `server/auth.ts` and that dates are `'YYYY-MM-DD'` text.
+     Her Claude saved both as notes on its own (one dont-redo, one decision).
+  2. Ana, as a person, typed a note in her CrewSync window (driven by Playwright): "Money amounts are whole
+     rupees stored as integers". A pasted API key was blocked first.
+  3. Ben's Claude was asked to write `createTrip` with a start date, end date, budget and sign-in check.
+     It read the room and followed all three notes: dates as `'YYYY-MM-DD'` text, budget as integer rupees,
+     and it used `currentUser(req)` instead of building sign-in again. Then it added its own dont-redo note.
+  4. Ana's Claude, asked whether anyone had built `createTrip`, answered from Ben's note.
+- Screenshot of Ben's Notes panel: `docs/evidence/m2-window.png`.
+
+Not covered yet:
+- Files don't move between laptops until milestone 7. Ben's Claude could not see `server/auth.ts`, so it guessed
+  `currentUser` was synchronous (it is async in Ana's copy) and said itself the file won't compile until it has
+  Ana's code.
+- The secret check is a pattern guard for accidents, not a guarantee.
+- Notes can't be edited or removed yet.
+- The start-of-task reminder still came from the test runner, not the plugin (milestone 3).
+
+## Milestone 3: claims (2026-12-19)
+
+- New MCP tools `claim_files` (paths, reason, minutes) and `release_files`. A refused claim names the holder,
+  their reason and the minutes left.
+- Claude Code plugin (`packages/claude-plugin`):
+  - **Edit guard** (PreToolUse on Edit, Write, MultiEdit, NotebookEdit): if another person holds the file, the edit
+    is stopped and Claude is told who holds it and why. Otherwise the file is claimed for 20 minutes. Outside a room,
+    with sharing off, or with the relay unreachable, nothing is blocked.
+  - **Room reminder** (UserPromptSubmit): replaces the reminder the test runner used to pass by hand.
+  - 6 hook tests run the real hook scripts against the live relay.
+- Bug found and fixed: a hook's 20-minute auto-claim cut Ana's 60-minute claim down to 20. Claiming again now extends
+  a claim but never shortens it (new relay test, 8 total).
+- The app's Claims panel lists every claim with its holder, reason and minutes left, with Release on your own.
+- Proof (room `m3-proof`, real headless Claude Code sessions loading the real plugin with `--plugin-dir`, no reminder
+  passed by hand):
+  1. Ana's Claude built the hero. Prompted only by the plugin, it read the room, set its task, claimed the file,
+     edited it, left a dont-redo note, released the file and cleared its task.
+  2. Ana's Claude started a longer task and kept `src/pages/Home.tsx` claimed.
+  3. Ben's Claude was asked to change the headline in that file. It tried to claim it, was refused, and made no edit.
+  4. Ben's Claude with **no CrewSync tools at all**, told to just make the edit, tried `Edit`. The plugin's hook
+     stopped it ("claimed by Ana (test) for …"). Ben's file was unchanged.
+  5. Ana's Claude released the file. Ben's Claude then claimed it, made the edit, noted it and released it.
+  6. In Ana's window (driven by Playwright) the Claims panel showed both claims, Release only on hers, and releasing
+     it left Ben's claim in place.
+- Screenshot: `docs/evidence/m3-window.png`.
+
+Not covered yet:
+- Only Claude Code is blocked *before* an edit. Other AI tools (milestone 8) can only be told about claims.
+- A person editing by hand in their own editor is not stopped; that needs the file watcher (milestone 7).
+- Claims are per file path, not per folder or line range.
+- The plugin's hooks run without the MCP server, but the plugin does not yet start the MCP server itself;
+  test runs passed `--mcp-config`.
+- The plugin tests need the local relay running.

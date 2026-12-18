@@ -28,6 +28,8 @@ import {
 import type {CrewsyncConfig} from '../electron/preload';
 import {useRoom, type RoomStatus} from './useRoom';
 import Terminal from './Terminal';
+import NotesPanel from './NotesPanel';
+import ClaimsPanel from './ClaimsPanel';
 
 const styles: Record<string, CSSProperties> = {
   fill: {height: '100%'},
@@ -100,7 +102,7 @@ const statusVariant: Record<RoomStatus, 'success' | 'warning' | 'error' | 'neutr
 
 export default function Workspace() {
   const [config, setConfig] = useState<CrewsyncConfig | null>(null);
-  const {state, status} = useRoom(config);
+  const {state, status, send, lastError} = useRoom(config);
   const [view, setView] = useState<View>('crew');
   const [centerTab, setCenterTab] = useState('room');
   const [termTab, setTermTab] = useState('mine');
@@ -143,26 +145,8 @@ export default function Workspace() {
         ) : (
           <Text color="secondary">Nobody here yet.</Text>
         ))}
-      {view === 'notes' &&
-        (state?.notes.length ? (
-          <List density="compact">
-            {state.notes.map(n => (
-              <ListItem key={n.id} label={n.text} description={n.kind} />
-            ))}
-          </List>
-        ) : (
-          <Text color="secondary">No shared notes yet.</Text>
-        ))}
-      {view === 'claims' &&
-        (state?.claims.length ? (
-          <List density="compact">
-            {state.claims.map(c => (
-              <ListItem key={c.path} label={c.path} description={state.members.find(m => m.id === c.owner)?.name ?? c.owner} />
-            ))}
-          </List>
-        ) : (
-          <Text color="secondary">No files are claimed.</Text>
-        ))}
+      {view === 'notes' && <NotesPanel state={state} canSend={status === 'connected'} send={send} lastError={lastError} />}
+      {view === 'claims' && <ClaimsPanel state={state} myId={me?.id} canSend={status === 'connected'} send={send} />}
       {view === 'chat' && <Text color="secondary">Room chat arrives in milestone 9.</Text>}
     </VStack>
   );
