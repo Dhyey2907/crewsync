@@ -1,0 +1,10 @@
+{
+  // Runs on this laptop during testing (`npm run dev`). Deploying needs a Cloudflare
+  // account and is only done when the owner asks.
+  "name": "crewsync-relay",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": {"bindings": [{"name": "ROOMS", "class_name": "Room"}]},
+  "migrations": [{"tag": "v1", "new_sqlite_classes": ["Room"]}],
+  "send_metrics": false
+}

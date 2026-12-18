@@ -1,0 +1,10 @@
+node_modules/
+dist/
+out/
+.wrangler/
+.env
+.env.*
+*.log
+.crewsync/
+test-folders/
+dist-electron/

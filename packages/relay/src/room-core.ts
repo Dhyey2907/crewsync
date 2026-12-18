@@ -1,0 +1,120 @@
+// The room's rules, kept apart from Cloudflare so they can be tested in plain Node.
+import {
+  LOG_LIMIT,
+  MAX_CLAIM_MINUTES,
+  normalizePath,
+  type ClaimConflict,
+  type ClientMessage,
+  type Member,
+  type RoomState,
+  type ServerMessage,
+} from '@crewsync/shared';
+
+export type Reply = {to: 'sender' | 'all'; msg: ServerMessage};
+
+let counter = 0;
+const newId = (now: number) => `${now.toString(36)}-${(counter++).toString(36)}`;
+
+export class RoomCore {
+  state: RoomState;
+
+  constructor(roomId: string, saved?: RoomState) {
+    this.state = saved ?? {roomId, members: [], claims: [], notes: [], log: []};
+  }
+
+  /** Drop claims that have run out. Returns true if anything changed. */
+  expire(now: number): boolean {
+    const before = this.state.claims.length;
+    this.state.claims = this.state.claims.filter(c => c.expiresAt > now);
+    return this.state.claims.length !== before;
+  }
+
+  private log(by: string, text: string, now: number) {
+    this.state.log.push({id: newId(now), by, text, at: now});
+    if (this.state.log.length > LOG_LIMIT) this.state.log.splice(0, this.state.log.length - LOG_LIMIT);
+  }
+
+  private member(id: string): Member | undefined {
+    return this.state.members.find(m => m.id === id);
+  }
+
+  private snapshot(): Reply {
+    return {to: 'all', msg: {type: 'state', state: this.state}};
+  }
+
+  /** Handle one message from the connection that belongs to `memberId` (null before hello). */
+  handle(memberId: string | null, msg: ClientMessage, now: number): {replies: Reply[]; memberId: string | null} {
+    this.expire(now);
+    if (msg.type === 'ping') return {replies: [{to: 'sender', msg: {type: 'pong'}}], memberId};
+
+    if (msg.type === 'hello') {
+      const existing = this.member(msg.member.id);
+      if (existing) {
+        Object.assign(existing, {name: msg.member.name, agent: msg.member.agent, online: true, lastSeen: now});
+      } else {
+        this.state.members.push({...msg.member, task: null, files: [], online: true, lastSeen: now});
+        this.log(msg.member.id, 'joined the room', now);
+      }
+      return {replies: [this.snapshot()], memberId: msg.member.id};
+    }
+
+    if (!memberId) return {replies: [{to: 'sender', msg: {type: 'error', message: 'Say hello first'}}], memberId};
+    const me = this.member(memberId)!;
+    me.lastSeen = now;
+
+    switch (msg.type) {
+      case 'set_task': {
+        me.task = msg.task;
+        me.files = msg.files.map(normalizePath);
+        this.log(memberId, msg.task ? `started: ${msg.task}` : 'finished their task', now);
+        return {replies: [this.snapshot()], memberId};
+      }
+      case 'claim': {
+        const minutes = Math.max(1, Math.min(MAX_CLAIM_MINUTES, msg.minutes));
+        const granted: string[] = [];
+        const conflicts: ClaimConflict[] = [];
+        for (const raw of msg.paths) {
+          const path = normalizePath(raw);
+          const held = this.state.claims.find(c => c.path === path);
+          if (held && held.owner !== memberId) {
+            conflicts.push({...held, ownerName: this.member(held.owner)?.name ?? held.owner});
+            continue;
+          }
+          if (held) held.expiresAt = now + minutes * 60_000;
+          else this.state.claims.push({path, owner: memberId, reason: msg.reason, expiresAt: now + minutes * 60_000});
+          granted.push(path);
+        }
+        if (granted.length) this.log(memberId, `claimed ${granted.join(', ')}`, now);
+        const replies: Reply[] = [{to: 'sender', msg: {type: 'claim_result', granted, conflicts}}];
+        if (granted.length) replies.push(this.snapshot());
+        return {replies, memberId};
+      }
+      case 'release': {
+        const paths = new Set(msg.paths.map(normalizePath));
+        const before = this.state.claims.length;
+        this.state.claims = this.state.claims.filter(c => !(c.owner === memberId && paths.has(c.path)));
+        if (this.state.claims.length !== before) this.log(memberId, `released ${[...paths].join(', ')}`, now);
+        return {replies: [this.snapshot()], memberId};
+      }
+      case 'add_note': {
+        this.state.notes.push({id: newId(now), kind: msg.kind, text: msg.text, by: memberId, at: now});
+        this.log(memberId, `wrote a note: ${msg.text}`, now);
+        return {replies: [this.snapshot()], memberId};
+      }
+      case 'activity': {
+        this.log(memberId, msg.text, now);
+        return {replies: [this.snapshot()], memberId};
+      }
+    }
+  }
+
+  /** A connection closed. */
+  disconnect(memberId: string, stillConnected: boolean, now: number): Reply[] {
+    const me = this.member(memberId);
+    if (!me || stillConnected) return [];
+    me.online = false;
+    me.lastSeen = now;
+    this.log(memberId, 'went offline', now);
+    return [this.snapshot()];
+  }
+}

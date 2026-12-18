@@ -1,0 +1,132 @@
+// Message formats between the relay and everything that talks to it
+// (the MCP server, the Claude Code hooks and the desktop app).
+// Two people first, but nothing here assumes only two.
+
+export const PROTOCOL_VERSION = 1;
+
+export type AgentKind =
+  | 'claude-code'
+  | 'gemini-cli'
+  | 'opencode'
+  | 'codex'
+  | 'qwen-code'
+  | 'goose'
+  | 'aider'
+  | 'other'
+  | 'none';
+
+/** One person (and their AI) in a room. */
+export type Member = {
+  id: string; // stable per laptop identity
+  name: string;
+  agent: AgentKind;
+  task: string | null;
+  files: string[]; // project-relative paths the AI is working on
+  online: boolean;
+  lastSeen: number; // ms since epoch
+};
+
+export type Claim = {
+  path: string; // project-relative, forward slashes
+  owner: string; // member id
+  reason: string;
+  expiresAt: number; // ms since epoch
+};
+
+export type NoteKind = 'decision' | 'discovery' | 'dont-redo';
+
+export type Note = {
+  id: string;
+  kind: NoteKind;
+  text: string;
+  by: string; // member id
+  at: number;
+};
+
+export type LogEntry = {
+  id: string;
+  by: string; // member id
+  text: string;
+  at: number;
+};
+
+export type RoomState = {
+  roomId: string;
+  members: Member[];
+  claims: Claim[];
+  notes: Note[];
+  log: LogEntry[]; // newest last, capped
+};
+
+// ---- client -> relay ----
+
+export type ClientMessage =
+  | {type: 'hello'; version: number; member: Pick<Member, 'id' | 'name' | 'agent'>}
+  | {type: 'set_task'; task: string | null; files: string[]}
+  | {type: 'claim'; paths: string[]; reason: string; minutes: number}
+  | {type: 'release'; paths: string[]}
+  | {type: 'add_note'; kind: NoteKind; text: string}
+  | {type: 'activity'; text: string}
+  | {type: 'ping'};
+
+// ---- relay -> client ----
+
+export type ClaimConflict = {path: string; owner: string; ownerName: string; reason: string; expiresAt: number};
+
+export type ServerMessage =
+  | {type: 'state'; state: RoomState}
+  | {type: 'claim_result'; granted: string[]; conflicts: ClaimConflict[]}
+  | {type: 'error'; message: string}
+  | {type: 'pong'};
+
+export const LOG_LIMIT = 200;
+export const MAX_CLAIM_MINUTES = 240;
+
+/** Make a path comparable across Windows and macOS/Linux. */
+export function normalizePath(p: string): string {
+  return p.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '').trim();
+}
+
+/** Room ids are short and URL-safe. */
+export function isValidRoomId(id: string): boolean {
+  return /^[A-Za-z0-9-]{3,64}$/.test(id);
+}
+
+export function parseClientMessage(raw: string): ClientMessage | null {
+  let msg: unknown;
+  try {
+    msg = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!msg || typeof msg !== 'object' || typeof (msg as {type?: unknown}).type !== 'string') return null;
+  const m = msg as Record<string, unknown>;
+  const str = (v: unknown, max = 500) => typeof v === 'string' && v.length <= max;
+  const strArr = (v: unknown) => Array.isArray(v) && v.length <= 200 && v.every(x => str(x, 400));
+  switch (m.type) {
+    case 'hello': {
+      const mem = m.member as Record<string, unknown> | undefined;
+      if (!mem || !str(mem.id, 64) || !str(mem.name, 60) || !str(mem.agent, 30)) return null;
+      return {type: 'hello', version: Number(m.version) || 0, member: {id: mem.id as string, name: mem.name as string, agent: mem.agent as AgentKind}};
+    }
+    case 'set_task':
+      if (!(m.task === null || str(m.task)) || !strArr(m.files)) return null;
+      return {type: 'set_task', task: m.task as string | null, files: m.files as string[]};
+    case 'claim':
+      if (!strArr(m.paths) || !str(m.reason) || typeof m.minutes !== 'number') return null;
+      return {type: 'claim', paths: m.paths as string[], reason: m.reason as string, minutes: m.minutes};
+    case 'release':
+      if (!strArr(m.paths)) return null;
+      return {type: 'release', paths: m.paths as string[]};
+    case 'add_note':
+      if (!['decision', 'discovery', 'dont-redo'].includes(m.kind as string) || !str(m.text, 2000)) return null;
+      return {type: 'add_note', kind: m.kind as NoteKind, text: m.text as string};
+    case 'activity':
+      if (!str(m.text)) return null;
+      return {type: 'activity', text: m.text as string};
+    case 'ping':
+      return {type: 'ping'};
+    default:
+      return null;
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "crewsync",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "relay": "npm run dev -w @crewsync/relay",
+    "desktop": "npm run dev -w @crewsync/desktop",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261216.1": true,
+    "node-pty@1.1.0": true,
+    "electron@45.8.1": true
+  }
+}

@@ -1,0 +1,44 @@
+// Where the MCP server learns which room it is in and who it is.
+//
+// Project settings live in <project>/.crewsync/room.json (never shared, ignored by Git):
+//   {"relay": "http://127.0.0.1:8787", "roomId": "trip-planner", "sharing": true}
+// The person's identity lives in <CREWSYNC_HOME or ~/.crewsync>/identity.json:
+//   {"id": "...", "name": "Ana", "agent": "claude-code"}
+// CREWSYNC_HOME lets two test identities live on one laptop.
+import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {homedir} from 'node:os';
+import {join, resolve} from 'node:path';
+import {randomUUID} from 'node:crypto';
+import type {AgentKind} from '@crewsync/shared';
+
+export type RoomConfig = {relay: string; roomId: string; sharing: boolean};
+export type Identity = {id: string; name: string; agent: AgentKind};
+
+export function projectDir(): string {
+  return resolve(process.env.CREWSYNC_PROJECT ?? process.cwd());
+}
+
+export function crewsyncHome(): string {
+  return resolve(process.env.CREWSYNC_HOME ?? join(homedir(), '.crewsync'));
+}
+
+export function loadRoomConfig(dir = projectDir()): RoomConfig | null {
+  const file = join(dir, '.crewsync', 'room.json');
+  if (!existsSync(file)) return null;
+  const raw = JSON.parse(readFileSync(file, 'utf8')) as Partial<RoomConfig>;
+  if (!raw.relay || !raw.roomId) return null;
+  return {relay: raw.relay.replace(/\/+$/, ''), roomId: raw.roomId, sharing: raw.sharing !== false};
+}
+
+export function loadIdentity(home = crewsyncHome()): Identity {
+  const file = join(home, 'identity.json');
+  if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8')) as Identity;
+  mkdirSync(home, {recursive: true});
+  const identity: Identity = {
+    id: randomUUID(),
+    name: process.env.CREWSYNC_NAME ?? process.env.USERNAME ?? process.env.USER ?? 'Me',
+    agent: (process.env.CREWSYNC_AGENT as AgentKind) ?? 'claude-code',
+  };
+  writeFileSync(file, JSON.stringify(identity, null, 2));
+  return identity;
+}
