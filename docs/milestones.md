@@ -145,3 +145,39 @@ Not covered yet:
 - You can only hand off to someone who has joined the room. The first attempt, to a person who had never joined,
   failed; Ana's Claude fell back to leaving the instructions as a note.
 - `ask_log` answers from the room log, which keeps the last 200 entries; older history is lost.
+
+## Milestone 6: invite, leave and "what's shared" (2026-12-20)
+
+- **Create a room:** the relay makes a new room with a random id (`room-` + 16 characters). Rooms made this way are
+  invite only: the creator, members and invited people get in, nobody else. The room's state is hidden from
+  non-members. (Rooms made the old way, by the first hello, stay open; only tests use them.)
+- **Invite codes** like `MLD7-8U7-PHC`: made by a member, work once, for 24 hours, typed in any case or spacing.
+  Each code lives in its own small Durable Object on the relay.
+- **Leave:** the room releases the person's claims, closes their open handoffs, drops their terminal, closes every
+  connection they have (app and MCP server) and refuses them until a new invite. They stay in the history, marked
+  as left, so old entries still show their name.
+- **On the leaving laptop**, the room settings file is deleted. The MCP server watches it and disconnects at once;
+  the hooks read it on every call, so they stop too. Turning **Share this project** off pauses the same way.
+- **In the window:** a first-run name screen, a "Create a room / Join with a code" screen, an **Invite** button with
+  the code and its expiry, and a **Sharing** panel (the cog) with the two sharing switches, exactly what leaves the
+  laptop, what is never sent, and **Leave room**.
+- Tests: 2 new relay tests (14 total) and a live invite check (`scripts/invite-smoke.mjs`, 14 checks: random room id,
+  strangers refused, state hidden, codes work once, made-up codes fail, leaving closes connections and refuses return).
+- Proof (`scripts/m6-invite-leave.mjs`, Playwright driving two real windows on screen 1, both starting with no name
+  and no room; output in `docs/evidence/m6-run.txt`, all 9 checks passed):
+  1. Ana typed her name, created a room and made an invite code.
+  2. Ben typed his name and joined with the code (typed in lower case); Ana's window showed 2 online.
+  3. Ben started real Claude Code from his window; it set its task and claimed `src/lib/dates.ts`; Ana saw the claim.
+  4. Ben clicked **Leave room** while his Claude was still running. Within about a second Ana's window showed 1 online,
+     his claim gone and his terminal gone; Ben's window went back to "not in a room" with nothing left from the room.
+  5. Ben's still-running Claude then called `room_status` and got "This project is not in a CrewSync room".
+
+Not covered yet:
+- Membership is proved by the member id (a random id on each laptop). Anyone who copies another person's
+  `identity.json` could act as them. Real sign-in keys come later.
+- The relay address is typed in by hand (it defaults to this laptop's test relay). Hosting it on Cloudflare is not
+  done and needs your OK.
+- `.crewsync/` holds the room settings in your project folder; CrewSync does not add it to `.gitignore` for you yet.
+- Leaving is only as fast as each laptop's connection: about a second here, on one laptop.
+- During testing the relay started with `nohup` died once partway through a run; it is now run as a proper
+  background task. The relay itself showed no error.

@@ -6,10 +6,19 @@ export type CrewsyncConfig = {
   room: {relay: string; roomId: string; sharing?: boolean} | null;
   identity: {id: string; name: string; agent: string} | null;
   versions: {electron: string; node: string};
+  defaultRelay: string;
 };
+
+export type Result<T = Record<string, unknown>> = {ok: boolean; error?: string; data?: T};
 
 const api = {
   config: (): Promise<CrewsyncConfig> => ipcRenderer.invoke('crewsync:config'),
+  setName: (name: string): Promise<Result> => ipcRenderer.invoke('crewsync:identity-set', name),
+  createRoom: (relay: string): Promise<Result> => ipcRenderer.invoke('crewsync:room-create', relay),
+  joinRoom: (relay: string, code: string): Promise<Result> => ipcRenderer.invoke('crewsync:room-join', relay, code),
+  makeInvite: (): Promise<Result<{code: string; expiresAt: number}>> => ipcRenderer.invoke('crewsync:room-invite'),
+  leaveRoom: (): Promise<Result> => ipcRenderer.invoke('crewsync:room-leave'),
+  setSharing: (on: boolean): Promise<Result> => ipcRenderer.invoke('crewsync:set-sharing', on),
   startAi: (id: string, agent: string): Promise<{ok: boolean; command?: string; error?: string}> =>
     ipcRenderer.invoke('crewsync:ai-start', id, agent),
   pty: {

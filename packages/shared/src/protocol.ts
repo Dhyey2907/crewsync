@@ -24,6 +24,7 @@ export type Member = {
   files: string[]; // project-relative paths the AI is working on
   online: boolean;
   lastSeen: number; // ms since epoch
+  hasLeft?: boolean; // left the room; kept only so their name shows in the history
 };
 
 export type Claim = {
@@ -71,7 +72,21 @@ export type RoomState = {
   notes: Note[];
   handoffs: Handoff[]; // newest last, capped
   log: LogEntry[]; // newest last, capped
+  /** Rooms made with "Create a room" only let in their creator and people with an invite. */
+  inviteOnly?: boolean;
+  allowed?: string[]; // member ids let in by an invite
+  left?: string[]; // member ids who left; they need a new invite to come back
 };
+
+export const INVITE_HOURS = 24;
+
+/** Invite codes look like TRIP-7K2-QX9: easy to read out, no 0/O or 1/I. */
+export function isValidInviteCode(code: string): boolean {
+  return /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{3}-[A-HJ-NP-Z2-9]{3}$/.test(code);
+}
+export function normalizeInviteCode(code: string): string {
+  return code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^(.{4})(.{3})(.{3})$/, '$1-$2-$3');
+}
 
 // ---- client -> relay ----
 
@@ -86,6 +101,7 @@ export type ClientMessage =
   | {type: 'handoff_answer'; id: string; accept: boolean}
   | {type: 'term'; data: string} // a chunk of this person's terminal output, already redacted
   | {type: 'term_stop'} // this person stopped sharing their terminal
+  | {type: 'leave'} // stop being in this room: claims released, handoffs closed, reconnects refused
   | {type: 'ping'};
 
 // ---- relay -> client ----
@@ -160,6 +176,8 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       return {type: 'term', data: m.data};
     case 'term_stop':
       return {type: 'term_stop'};
+    case 'leave':
+      return {type: 'leave'};
     case 'ping':
       return {type: 'ping'};
     default:

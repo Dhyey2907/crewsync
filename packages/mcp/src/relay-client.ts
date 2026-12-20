@@ -37,15 +37,29 @@ export class RelayClient {
           this.state = msg.state;
           done();
         }
-        if (msg.type === 'error') this.lastError = msg.message;
+        if (msg.type === 'error') {
+          this.lastError = msg.message;
+          // Refused by the room (left it, or no invite): stop trying until the settings change.
+          if (/left this room|invite only/.test(msg.message)) {
+            this.state = null;
+            this.closed = true;
+            done();
+          }
+        }
         this.waiters = this.waiters.filter(w => !w(msg));
       };
       ws.onerror = () => {
         this.lastError = `Can't reach the relay at ${this.room.relay}`;
         done();
       };
-      ws.onclose = () => {
+      ws.onclose = e => {
         this.connected = false;
+        if (e.code === 4001) {
+          // The relay closed us because this person left the room.
+          this.state = null;
+          this.closed = true;
+          this.lastError = 'You left this room.';
+        }
         if (!this.closed) setTimeout(() => void this.connect(), 3000);
       };
     });

@@ -1,0 +1,208 @@
+// Getting into and out of a room: your name, create or join, invite codes,
+// and the Sharing panel that says plainly what leaves this laptop.
+import {useState} from 'react';
+import {VStack, HStack} from '@astryxdesign/core/Layout';
+import {Center} from '@astryxdesign/core/Center';
+import {Text, Heading} from '@astryxdesign/core/Text';
+import {Card} from '@astryxdesign/core/Card';
+import {Grid} from '@astryxdesign/core/Grid';
+import {Button} from '@astryxdesign/core/Button';
+import {TextInput} from '@astryxdesign/core/TextInput';
+import {Dialog} from '@astryxdesign/core/Dialog';
+import {Switch} from '@astryxdesign/core/Switch';
+import {List, ListItem} from '@astryxdesign/core/List';
+import {Divider} from '@astryxdesign/core/Divider';
+import {normalizeInviteCode, isValidInviteCode, type ClientMessage} from '@crewsync/shared';
+import type {CrewsyncConfig} from '../electron/preload';
+
+/** First run: the name people in your rooms will see. */
+export function WelcomeName({onDone}: {onDone: () => void}) {
+  const [name, setName] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const save = async () => {
+    const r = await window.crewsync.setName(name);
+    if (r.ok) onDone();
+    else setError(r.error ?? 'Could not save');
+  };
+  return (
+    <Center axis="both" padding={6} style={{height: '100%'}}>
+      <Card padding={8} width={420}>
+        <VStack gap={4}>
+          <Heading level={2}>Welcome to CrewSync</Heading>
+          <Text color="secondary">Pick the name your crew will see. It stays on this laptop until you join a room.</Text>
+          <TextInput label="Your name" value={name} onChange={setName} onEnter={() => void save()} hasAutoFocus />
+          {error && <Text color="secondary">{error}</Text>}
+          <HStack gap={2}>
+            <Button label="Continue" variant="primary" isDisabled={!name.trim()} onClick={() => void save()} />
+          </HStack>
+        </VStack>
+      </Card>
+    </Center>
+  );
+}
+
+/** Not in a room yet: create one, or join with a code someone sent you. */
+export function JoinOrCreate({config, onDone}: {config: CrewsyncConfig; onDone: () => void}) {
+  const [code, setCode] = useState('');
+  const [relay, setRelay] = useState(config.defaultRelay);
+  const [busy, setBusy] = useState<'create' | 'join' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const normalized = normalizeInviteCode(code);
+  const run = async (kind: 'create' | 'join') => {
+    setBusy(kind);
+    setError(null);
+    const r = kind === 'create' ? await window.crewsync.createRoom(relay) : await window.crewsync.joinRoom(relay, normalized);
+    setBusy(null);
+    if (r.ok) onDone();
+    else setError(r.error ?? 'Something went wrong');
+  };
+  return (
+    <VStack gap={4} padding={6} maxWidth={820}>
+      <VStack gap={1}>
+        <Heading level={2}>This project isn't in a room yet</Heading>
+        <Text color="secondary">Nothing from this project leaves your laptop until you create or join a room.</Text>
+      </VStack>
+      <Grid columns={{minWidth: 300, max: 2, repeat: 'fit'}} gap={4}>
+        <Card padding={5}>
+          <VStack gap={3}>
+            <Heading level={4}>Create a room</Heading>
+            <Text color="secondary">A new private room for this project. Only people you invite can join.</Text>
+            <HStack gap={2}>
+              <Button label={busy === 'create' ? 'Creating…' : 'Create a room'} variant="primary" isDisabled={!!busy} onClick={() => void run('create')} />
+            </HStack>
+          </VStack>
+        </Card>
+        <Card padding={5}>
+          <VStack gap={3}>
+            <Heading level={4}>Join with a code</Heading>
+            <TextInput label="Invite code" value={code} onChange={setCode} placeholder="ABCD-EFG-HJK" onEnter={() => isValidInviteCode(normalized) && void run('join')} />
+            <HStack gap={2}>
+              <Button label={busy === 'join' ? 'Joining…' : 'Join'} variant="primary" isDisabled={!!busy || !isValidInviteCode(normalized)} onClick={() => void run('join')} />
+            </HStack>
+          </VStack>
+        </Card>
+      </Grid>
+      {error && <Text color="secondary">{error}</Text>}
+      <TextInput label="Relay address" description="The small server that passes messages between laptops." value={relay} onChange={setRelay} />
+    </VStack>
+  );
+}
+
+/** Make a one-time invite code for the room. */
+export function InviteButton({isDisabled}: {isDisabled: boolean}) {
+  const [invite, setInvite] = useState<{code: string; expiresAt: number} | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const make = async () => {
+    setError(null);
+    setCopied(false);
+    const r = await window.crewsync.makeInvite();
+    if (r.ok && r.data) setInvite(r.data);
+    else setError(r.error ?? 'Could not make a code');
+  };
+  return (
+    <>
+      <Button label="Invite" size="sm" isDisabled={isDisabled} onClick={() => void make()} />
+      {error && <Text color="secondary">{error}</Text>}
+      <Dialog isOpen={!!invite} onOpenChange={o => !o && setInvite(null)} width={440} padding={6}>
+        <VStack gap={4}>
+          <Heading level={3}>Invite someone</Heading>
+          <Text color="secondary">Send them this code. They open CrewSync, choose "Join with a code" and type it. No account needed.</Text>
+          <Heading level={2}>{invite?.code ?? ''}</Heading>
+          <Text type="supporting" color="secondary">
+            Works once, until {invite ? new Date(invite.expiresAt).toLocaleString() : ''}.
+          </Text>
+          <HStack gap={2}>
+            <Button
+              label={copied ? 'Copied' : 'Copy code'}
+              variant="primary"
+              onClick={() => {
+                if (invite) void navigator.clipboard.writeText(invite.code);
+                setCopied(true);
+              }}
+            />
+            <Button label="Done" onClick={() => setInvite(null)} />
+          </HStack>
+        </VStack>
+      </Dialog>
+    </>
+  );
+}
+
+/** What leaves this laptop, the switches that control it, and leaving the room. */
+export function SharingPanel(props: {
+  config: CrewsyncConfig;
+  shareTerminal: boolean;
+  onShareTerminal: (v: boolean) => void;
+  send: (m: ClientMessage) => boolean;
+  onChanged: () => void;
+}) {
+  const room = props.config.room;
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const sharing = !!room && room.sharing !== false;
+  if (!room) return <Text color="secondary">This project isn't in a room, so nothing is shared.</Text>;
+  return (
+    <VStack gap={4}>
+      <Switch
+        label="Share this project with the room"
+        description="Off pauses everything at once: you show as away and nothing is sent."
+        value={sharing}
+        onChange={v => void window.crewsync.setSharing(v).then(props.onChanged)}
+      />
+      <Switch
+        label="Let the room watch my terminal"
+        description="Live and read-only. Keys and passwords are blanked out first."
+        value={props.shareTerminal}
+        isDisabled={!sharing}
+        onChange={props.onShareTerminal}
+      />
+      <Divider />
+      <Text type="label" color="secondary">
+        Leaves your laptop while sharing is on
+      </Text>
+      <List density="compact">
+        <ListItem label={<Text>Your name and which AI you use</Text>} />
+        <ListItem label={<Text>Your task and the file names you work on</Text>} />
+        <ListItem label={<Text>Notes, claims and handoffs you make</Text>} />
+        <ListItem label={<Text>One line per edit or command your AI runs</Text>} />
+        <ListItem label={<Text>Your terminal, if the switch above is on</Text>} />
+      </List>
+      <Text type="label" color="secondary">
+        Never sent
+      </Text>
+      <List density="compact">
+        <ListItem label={<Text>The contents of your files</Text>} description={<Text type="supporting" color="secondary">File sharing arrives later and will ask first</Text>} />
+        <ListItem label={<Text>.env files and anything in .gitignore</Text>} />
+        <ListItem label={<Text>Your AI account or sign-in</Text>} />
+        <ListItem label={<Text>Your chat with your AI</Text>} description={<Text type="supporting" color="secondary">Except what shows in your terminal while terminal sharing is on</Text>} />
+      </List>
+      <Divider />
+      <HStack gap={2}>
+        <Button label="Leave room" variant="destructive" size="sm" onClick={() => setIsConfirmOpen(true)} />
+      </HStack>
+      <Dialog isOpen={isConfirmOpen} onOpenChange={setIsConfirmOpen} width={420} padding={6}>
+        <VStack gap={4}>
+          <Heading level={3}>Leave this room?</Heading>
+          <Text color="secondary">
+            Sharing stops at once. Your claims are released, open handoffs are closed, and your AI disconnects. Your files stay
+            on your laptop. To come back you need a new invite.
+          </Text>
+          <HStack gap={2}>
+            <Button
+              label="Leave"
+              variant="destructive"
+              onClick={() => {
+                props.send({type: 'leave'});
+                void window.crewsync.leaveRoom().then(() => {
+                  setIsConfirmOpen(false);
+                  props.onChanged();
+                });
+              }}
+            />
+            <Button label="Stay" onClick={() => setIsConfirmOpen(false)} />
+          </HStack>
+        </VStack>
+      </Dialog>
+    </VStack>
+  );
+}

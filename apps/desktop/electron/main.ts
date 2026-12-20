@@ -1,7 +1,8 @@
 // CrewSync desktop: Electron main process. Owns real terminals (node-pty)
 // and reads the project's room settings; the window only draws.
 import {app, BrowserWindow, ipcMain, nativeTheme, screen} from 'electron';
-import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {randomUUID} from 'node:crypto';
 import {homedir} from 'node:os';
 import {join, resolve} from 'node:path';
 import type {IPty} from 'node-pty';
@@ -114,11 +115,82 @@ function createWindow() {
   });
 }
 
+// ---- identity and room settings (all local files; the relay only gets what each call needs) ----
+
+const identityFile = () => join(crewsyncHome, 'identity.json');
+const roomFile = () => join(projectDir, '.crewsync', 'room.json');
+const DEFAULT_RELAY = process.env.CREWSYNC_RELAY ?? 'http://127.0.0.1:8787';
+
+function writeRoom(room: {relay: string; roomId: string; sharing: boolean}) {
+  mkdirSync(join(projectDir, '.crewsync'), {recursive: true});
+  writeFileSync(roomFile(), JSON.stringify(room, null, 2));
+}
+
+async function relayCall(relay: string, path: string, body: unknown) {
+  const res = await fetch(relay.replace(/\/+$/, '') + path, {
+    method: 'POST',
+    headers: {'content-type': 'application/json'},
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(8000),
+  }).catch(() => null);
+  if (!res) return {ok: false, error: `Can't reach the relay at ${relay}`};
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  return res.ok ? {ok: true, data} : {ok: false, error: String(data.error ?? `The relay said ${res.status}`)};
+}
+
+ipcMain.handle('crewsync:identity-set', (_e, name: string) => {
+  const clean = String(name).trim().slice(0, 60);
+  if (!clean) return {ok: false, error: 'Type a name'};
+  const current = readJson<{id: string; name: string; agent: string}>(identityFile());
+  mkdirSync(crewsyncHome, {recursive: true});
+  writeFileSync(identityFile(), JSON.stringify({id: current?.id ?? randomUUID(), name: clean, agent: current?.agent ?? 'claude-code'}, null, 2));
+  return {ok: true};
+});
+
+ipcMain.handle('crewsync:room-create', async (_e, relay: string) => {
+  const r = await relayCall(relay || DEFAULT_RELAY, '/rooms', {});
+  if (!r.ok) return r;
+  writeRoom({relay: relay || DEFAULT_RELAY, roomId: String(r.data!.roomId), sharing: true});
+  return {ok: true};
+});
+
+ipcMain.handle('crewsync:room-join', async (_e, relay: string, code: string) => {
+  const me = readJson<{id: string}>(identityFile());
+  if (!me) return {ok: false, error: 'Set your name first'};
+  const r = await relayCall(relay || DEFAULT_RELAY, `/invites/${encodeURIComponent(code.trim())}/redeem`, {memberId: me.id});
+  if (!r.ok) return r;
+  writeRoom({relay: relay || DEFAULT_RELAY, roomId: String(r.data!.roomId), sharing: true});
+  return {ok: true};
+});
+
+ipcMain.handle('crewsync:room-invite', async () => {
+  const room = readJson<{relay: string; roomId: string}>(roomFile());
+  const me = readJson<{id: string}>(identityFile());
+  if (!room || !me) return {ok: false, error: 'Not in a room'};
+  return relayCall(room.relay, `/rooms/${room.roomId}/invite`, {memberId: me.id});
+});
+
+// Leaving: the window has already told the relay; removing the settings stops the AI side
+// (MCP server and hooks read this file) at once.
+ipcMain.handle('crewsync:room-leave', () => {
+  rmSync(roomFile(), {force: true});
+  rmSync(join(projectDir, '.crewsync', 'claude-mcp.json'), {force: true});
+  return {ok: true};
+});
+
+ipcMain.handle('crewsync:set-sharing', (_e, on: boolean) => {
+  const room = readJson<{relay: string; roomId: string; sharing?: boolean}>(roomFile());
+  if (!room) return {ok: false, error: 'Not in a room'};
+  writeRoom({relay: room.relay, roomId: room.roomId, sharing: !!on});
+  return {ok: true};
+});
+
 ipcMain.handle('crewsync:config', () => ({
   projectDir,
   room: readJson<{relay: string; roomId: string; sharing?: boolean}>(join(projectDir, '.crewsync', 'room.json')),
   identity: readJson<{id: string; name: string; agent: string}>(join(crewsyncHome, 'identity.json')),
   versions: {electron: process.versions.electron, node: process.versions.node},
+  defaultRelay: DEFAULT_RELAY,
 }));
 
 ipcMain.handle('crewsync:pty-spawn', (_e, id: string, cols: number, rows: number) => {

@@ -19,7 +19,7 @@ let waiting = '';
 const me = loadIdentity();
 if (me) {
   try {
-    const state = await getState(room);
+    const state = await getState(room, me);
     const name = id => state?.members?.find(m => m.id === id)?.name ?? id;
     const open = (state?.handoffs ?? []).filter(h => h.to === me.id && h.status === 'open');
     if (open.length) {

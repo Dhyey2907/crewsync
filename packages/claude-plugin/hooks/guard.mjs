@@ -27,7 +27,7 @@ if (!path || path.startsWith('.crewsync/')) process.exit(0);
 
 let state;
 try {
-  state = await getState(room);
+  state = await getState(room, me);
 } catch {
   process.exit(0); // relay unreachable: never block work because of CrewSync being down
 }

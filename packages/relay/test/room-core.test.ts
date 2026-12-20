@@ -138,3 +138,38 @@ test('a declined handoff changes nothing, and handoffs to yourself or with secre
   assert.equal(room.handle('a', {type: 'handoff', to: 'b', task: 't', done: 'token: sk-ant-abcdefghijklmnopqrstuvwx', next: '', files: []}, 4).replies[0].msg.type, 'error');
   assert.equal(room.state.handoffs.length, 1);
 });
+
+test('an invite-only room lets in its creator, members and invited people only', () => {
+  const room = new RoomCore('test-room');
+  assert.equal(room.makeInviteOnly(), true);
+  assert.equal(room.handle(null, hello('a', 'Ana'), 0).memberId, 'a', 'the first person is the creator');
+  const stranger = room.handle(null, hello('x', 'Stranger'), 1);
+  assert.equal(stranger.memberId, null);
+  assert.match(String((stranger.replies[0].msg as {message?: string}).message), /invite only/);
+  room.allow('b');
+  assert.equal(room.handle(null, hello('b', 'Ben'), 2).memberId, 'b');
+  assert.equal(room.handle(null, hello('a', 'Ana'), 3).memberId, 'a', 'members can reconnect');
+});
+
+test('leaving releases claims, closes handoffs, stops the terminal and refuses reconnects until a new invite', () => {
+  const room = new RoomCore('test-room');
+  room.makeInviteOnly();
+  room.handle(null, hello('a', 'Ana'), 0);
+  room.allow('b');
+  room.handle(null, hello('b', 'Ben'), 0);
+  room.handle('b', {type: 'claim', paths: ['x.ts'], reason: 'r', minutes: 30}, 1);
+  room.handle('b', {type: 'handoff', to: 'a', task: 'Task', done: 'd', next: 'n', files: []}, 1);
+  room.handle('b', {type: 'term', data: 'hello'}, 1);
+  const {replies, memberId} = room.handle('b', {type: 'leave'}, 2);
+  assert.equal(memberId, null);
+  assert.deepEqual(replies[0], {to: 'others', msg: {type: 'term_stop', from: 'b'}});
+  assert.equal(room.state.claims.length, 0);
+  assert.equal(room.state.handoffs[0].status, 'declined');
+  assert.equal(room.terms.has('b'), false);
+  assert.equal(room.state.members.find(m => m.id === 'b')!.hasLeft, true);
+  assert.equal(room.handle('b', {type: 'activity', text: 'still here?'}, 3).replies[0].msg.type, 'error');
+  assert.equal(room.handle(null, hello('b', 'Ben'), 4).memberId, null, 'no coming back without an invite');
+  room.allow('b');
+  assert.equal(room.handle(null, hello('b', 'Ben'), 5).memberId, 'b');
+  assert.equal(room.state.members.find(m => m.id === 'b')!.hasLeft, false);
+});

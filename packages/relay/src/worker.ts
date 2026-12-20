@@ -1,12 +1,25 @@
 // CrewSync relay: one Durable Object per room. It passes room messages
 // between laptops and keeps only room state (members, claims, notes, log).
 // It never receives project files in milestone 0-6.
-import {isValidRoomId, parseClientMessage, type RoomState, type ServerMessage} from '@crewsync/shared';
+// Invites live in their own small Durable Object, one per code.
+import {INVITE_HOURS, isValidInviteCode, isValidRoomId, normalizeInviteCode, parseClientMessage, type RoomState, type ServerMessage} from '@crewsync/shared';
 import {RoomCore, type Reply} from './room-core';
 
 export interface Env {
   ROOMS: DurableObjectNamespace;
+  INVITES: DurableObjectNamespace;
 }
+
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function randomString(n: number): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(n));
+  return [...bytes].map(b => ALPHABET[b % ALPHABET.length]).join('');
+}
+const newRoomId = () => `room-${randomString(16).toLowerCase()}`;
+const newInviteCode = () => {
+  const r = randomString(10);
+  return `${r.slice(0, 4)}-${r.slice(4, 7)}-${r.slice(7)}`;
+};
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {status, headers: {'content-type': 'application/json'}});
@@ -16,9 +29,26 @@ export default {
     const url = new URL(req.url);
     if (url.pathname === '/health') return json({ok: true, service: 'crewsync-relay'});
 
-    // /rooms/:id/ws  |  /rooms/:id/state  |  /rooms/:id/send
-    const m = url.pathname.match(/^\/rooms\/([^/]+)\/(ws|state|send)$/);
+    // POST /rooms: create a new invite-only room with a random id.
+    if (url.pathname === '/rooms' && req.method === 'POST') {
+      const roomId = newRoomId();
+      const res = await env.ROOMS.get(env.ROOMS.idFromName(roomId)).fetch(`https://room/rooms/${roomId}/init`, {method: 'POST'});
+      return res.ok ? json({roomId}) : res;
+    }
+
+    // POST /invites/:code/redeem {memberId}: use a code, get the room it opens.
+    const inv = url.pathname.match(/^\/invites\/([^/]+)\/redeem$/);
+    if (inv && req.method === 'POST') {
+      const code = normalizeInviteCode(decodeURIComponent(inv[1]));
+      if (!isValidInviteCode(code)) return json({error: 'That is not an invite code'}, 400);
+      return env.INVITES.get(env.INVITES.idFromName(code)).fetch(`https://invite/redeem`, {method: 'POST', body: req.body, headers: req.headers});
+    }
+
+    // /rooms/:id/ws | state | send | invite | init | allow
+    const m = url.pathname.match(/^\/rooms\/([^/]+)\/(ws|state|send|invite|init|allow)$/);
     if (!m || !isValidRoomId(m[1])) return json({error: 'not found'}, 404);
+    // init and allow are only called by the relay itself, never from outside.
+    if (m[2] === 'init' || m[2] === 'allow') return json({error: 'not found'}, 404);
     const stub = env.ROOMS.get(env.ROOMS.idFromName(m[1]));
     return stub.fetch(req);
   },
@@ -81,7 +111,44 @@ export class Room implements DurableObject {
       return new Response(null, {status: 101, webSocket: pair[0]});
     }
 
+    if (kind === 'init') {
+      if (!core.makeInviteOnly()) return json({error: 'room already exists'}, 409);
+      await this.save();
+      return json({ok: true});
+    }
+
+    if (kind === 'allow') {
+      const {memberId} = (await req.json().catch(() => ({}))) as {memberId?: string};
+      if (typeof memberId !== 'string' || memberId.length > 64) return json({error: 'bad member'}, 400);
+      core.allow(memberId);
+      await this.save();
+      return json({ok: true});
+    }
+
+    // POST /rooms/:id/invite {memberId}: a member makes a one-time code that works for a day.
+    if (kind === 'invite' && req.method === 'POST') {
+      const {memberId} = (await req.json().catch(() => ({}))) as {memberId?: string};
+      if (typeof memberId !== 'string' || !core.isMember(memberId)) return json({error: 'Only people in the room can invite others'}, 403);
+      const expiresAt = Date.now() + INVITE_HOURS * 3_600_000;
+      for (let i = 0; i < 5; i++) {
+        const code = newInviteCode();
+        const res = await this.env.INVITES.get(this.env.INVITES.idFromName(code)).fetch('https://invite/create', {
+          method: 'POST',
+          body: JSON.stringify({roomId, createdBy: memberId, expiresAt}),
+        });
+        if (res.ok) {
+          core.state.log.push({id: `inv-${Date.now()}`, by: memberId, text: 'made an invite code', at: Date.now()});
+          await this.save();
+          this.deliver([{to: 'all', msg: {type: 'state', state: core.state}}], null);
+          return json({code, expiresAt});
+        }
+      }
+      return json({error: 'Could not make a code, try again'}, 500);
+    }
+
     if (kind === 'state') {
+      // In an invite-only room only members may read it (they pass their member id).
+      if (core.state.inviteOnly && !core.isMember(url.searchParams.get('member') ?? '')) return json({error: 'not a member'}, 403);
       if (core.expire(Date.now())) await this.save();
       return json(core.state);
     }
@@ -109,6 +176,20 @@ export class Room implements DurableObject {
     const {replies, memberId} = core.handle(att.memberId, msg, Date.now());
     if (memberId !== att.memberId) ws.serializeAttachment({memberId, roomId: att.roomId} satisfies Attachment);
     this.deliver(replies, ws);
+    if (msg.type === 'leave' && att.memberId) {
+      // Leaving stops everything at once: close every connection this person has (app, MCP server).
+      for (const other of this.ctx.getWebSockets()) {
+        // The sender's own socket was already detached from the member above, so match it directly.
+        if (other === ws || (other.deserializeAttachment() as Attachment).memberId === att.memberId) {
+          other.serializeAttachment({memberId: null, roomId: att.roomId} satisfies Attachment);
+          try {
+            other.close(4001, 'left the room');
+          } catch {
+            // already closed
+          }
+        }
+      }
+    }
     // Terminal output is passed along, not saved.
     if (msg.type !== 'ping' && msg.type !== 'term' && msg.type !== 'term_stop') await this.save();
   }
@@ -127,5 +208,41 @@ export class Room implements DurableObject {
 
   async webSocketError(ws: WebSocket) {
     await this.webSocketClose(ws);
+  }
+}
+
+type InviteRecord = {roomId: string; createdBy: string; expiresAt: number; used: boolean};
+
+/** One invite code: works once, for a day. */
+export class Invite implements DurableObject {
+  constructor(
+    private ctx: DurableObjectState,
+    private env: Env,
+  ) {}
+
+  async fetch(req: Request): Promise<Response> {
+    const url = new URL(req.url);
+    if (url.pathname === '/create') {
+      if (await this.ctx.storage.get('invite')) return json({error: 'code taken'}, 409);
+      const body = (await req.json()) as Omit<InviteRecord, 'used'>;
+      await this.ctx.storage.put('invite', {...body, used: false} satisfies InviteRecord);
+      return json({ok: true});
+    }
+    if (url.pathname === '/redeem') {
+      const {memberId} = (await req.json().catch(() => ({}))) as {memberId?: string};
+      if (typeof memberId !== 'string' || !/^[A-Za-z0-9-]{3,64}$/.test(memberId)) return json({error: 'bad member'}, 400);
+      const inv = await this.ctx.storage.get<InviteRecord>('invite');
+      if (!inv) return json({error: 'No invite with that code'}, 404);
+      if (inv.used) return json({error: 'That invite has already been used. Ask for a new one.'}, 410);
+      if (inv.expiresAt < Date.now()) return json({error: 'That invite has expired. Ask for a new one.'}, 410);
+      await this.ctx.storage.put('invite', {...inv, used: true});
+      const res = await this.env.ROOMS.get(this.env.ROOMS.idFromName(inv.roomId)).fetch(`https://room/rooms/${inv.roomId}/allow`, {
+        method: 'POST',
+        body: JSON.stringify({memberId}),
+      });
+      if (!res.ok) return json({error: 'The room could not be reached'}, 502);
+      return json({roomId: inv.roomId});
+    }
+    return json({error: 'not found'}, 404);
   }
 }

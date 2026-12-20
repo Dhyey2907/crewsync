@@ -18,6 +18,9 @@ export class TermStore {
     this.buffers.set(from, buf.length > TERM_BUFFER_LIMIT ? buf.slice(-TERM_BUFFER_LIMIT) : buf);
     for (const l of this.listeners) l(from, data);
   }
+  clear() {
+    for (const from of [...this.buffers.keys()]) this.stop(from);
+  }
   stop(from: string) {
     this.buffers.delete(from);
     for (const l of this.listeners) l(from, null);
@@ -41,6 +44,10 @@ export function useRoom(config: CrewsyncConfig | null) {
   useEffect(() => {
     if (!config) return;
     const {room, identity} = config;
+    // Changing rooms, leaving or pausing: forget everything about the previous room first.
+    setState(null);
+    setSharers([]);
+    terms.clear();
     if (!room || !identity) return setStatus('no-room');
     if (room.sharing === false) return setStatus('paused');
     let ws: WebSocket | null = null;

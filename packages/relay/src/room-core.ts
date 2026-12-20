@@ -27,6 +27,34 @@ export class RoomCore {
   constructor(roomId: string, saved?: RoomState) {
     this.state = saved ?? {roomId, members: [], claims: [], notes: [], handoffs: [], log: []};
     this.state.handoffs ??= []; // rooms saved before handoffs existed
+    this.state.allowed ??= [];
+    this.state.left ??= [];
+  }
+
+  /** Turn a new, empty room into an invite-only room (called by "Create a room"). */
+  makeInviteOnly(): boolean {
+    if (this.state.members.length || this.state.inviteOnly) return false;
+    this.state.inviteOnly = true;
+    return true;
+  }
+
+  isMember(id: string): boolean {
+    return this.state.members.some(m => m.id === id && !m.hasLeft);
+  }
+
+  /** An invite was redeemed: let this person in (again). */
+  allow(memberId: string) {
+    if (!this.state.allowed!.includes(memberId)) this.state.allowed!.push(memberId);
+    this.state.left = this.state.left!.filter(id => id !== memberId);
+  }
+
+  /** Who may say hello: anyone in an open room; in an invite-only room the first person (creator), members and invited people. */
+  private mayJoin(id: string): string | null {
+    if (this.state.left!.includes(id)) return 'You left this room. Ask someone in it for a new invite to come back.';
+    if (!this.state.inviteOnly) return null;
+    if (this.isMember(id) || this.state.allowed!.includes(id)) return null;
+    if (this.state.members.length === 0) return null; // the creator
+    return 'This room is invite only. Ask someone in it for an invite code.';
   }
 
   /** Drop claims that have run out. Returns true if anything changed. */
@@ -55,9 +83,12 @@ export class RoomCore {
     if (msg.type === 'ping') return {replies: [{to: 'sender', msg: {type: 'pong'}}], memberId};
 
     if (msg.type === 'hello') {
+      const refused = this.mayJoin(msg.member.id);
+      if (refused) return {replies: [{to: 'sender', msg: {type: 'error', message: refused}}], memberId: null};
       const existing = this.member(msg.member.id);
       if (existing) {
-        Object.assign(existing, {name: msg.member.name, agent: msg.member.agent, online: true, lastSeen: now});
+        if (existing.hasLeft) this.log(msg.member.id, 'joined the room again', now);
+        Object.assign(existing, {name: msg.member.name, agent: msg.member.agent, online: true, lastSeen: now, hasLeft: false});
       } else {
         this.state.members.push({...msg.member, task: null, files: [], online: true, lastSeen: now});
         this.log(msg.member.id, 'joined the room', now);
@@ -70,7 +101,10 @@ export class RoomCore {
     }
 
     if (!memberId) return {replies: [{to: 'sender', msg: {type: 'error', message: 'Say hello first'}}], memberId};
-    const me = this.member(memberId)!;
+    const me = this.member(memberId);
+    if (!me || me.hasLeft) {
+      return {replies: [{to: 'sender', msg: {type: 'error', message: 'You left this room. Ask someone in it for a new invite to come back.'}}], memberId: null};
+    }
     me.lastSeen = now;
 
     switch (msg.type) {
@@ -168,6 +202,22 @@ export class RoomCore {
         }
         return {replies: [this.snapshot()], memberId};
       }
+      case 'leave': {
+        // Everything this person shared stops: claims released, open handoffs closed, terminal withdrawn.
+        Object.assign(me, {hasLeft: true, online: false, task: null, files: [], lastSeen: now});
+        this.state.claims = this.state.claims.filter(c => c.owner !== memberId);
+        for (const h of this.state.handoffs) {
+          if (h.status === 'open' && (h.from === memberId || h.to === memberId)) {
+            h.status = 'declined';
+            h.answeredAt = now;
+          }
+        }
+        this.terms.delete(memberId);
+        this.state.allowed = this.state.allowed!.filter(id => id !== memberId);
+        this.state.left!.push(memberId);
+        this.log(memberId, 'left the room', now);
+        return {replies: [{to: 'others', msg: {type: 'term_stop', from: memberId}}, this.snapshot()], memberId: null};
+      }
       case 'term': {
         const buf = (this.terms.get(memberId) ?? '') + msg.data;
         this.terms.set(memberId, buf.length > TERM_BUFFER_LIMIT ? buf.slice(-TERM_BUFFER_LIMIT) : buf);
@@ -187,7 +237,7 @@ export class RoomCore {
   /** A connection closed. */
   disconnect(memberId: string, stillConnected: boolean, now: number): Reply[] {
     const me = this.member(memberId);
-    if (!me || stillConnected) return [];
+    if (!me || stillConnected || me.hasLeft) return [];
     me.online = false;
     me.lastSeen = now;
     this.log(memberId, 'went offline', now);

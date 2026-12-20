@@ -1,0 +1,11 @@
+ok   Ana named herself and created a room
+ok   Ana made an invite code (MLD7-8U7-PHC)
+ok   Ben joined with the code and Ana sees 2 online
+ok   Ben's Claude Code started
+ok   Ana sees Ben's claim made by his Claude
+ok   Ana's window shows Ben gone and his claim released (955 ms after Ben clicked Leave)
+ok   Ben's terminal disappeared from Ana's window
+ok   Ben's window is back to 'not in a room', with nothing left from the old room
+ok   Ben's running Claude reports it is no longer in a room (This project is not in a CrewSync room (no .crewsync/room.json in C:\dev\crewsync\test-fol)
+PASS
+exit 0

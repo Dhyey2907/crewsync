@@ -61,7 +61,7 @@ export function HandoffInbox({state, myId, canSend, send}: Props) {
 /** "Hand off my task": who to, what is done, what is next. */
 export function HandoffButton({state, myId, canSend, send}: Props) {
   const me = state.members.find(m => m.id === myId);
-  const others = state.members.filter(m => m.id !== myId);
+  const others = state.members.filter(m => m.id !== myId && !m.hasLeft);
   const [isOpen, setIsOpen] = useState(false);
   const [to, setTo] = useState<string>('');
   const [task, setTask] = useState('');

@@ -31,9 +31,10 @@ import Terminal from './Terminal';
 import NotesPanel from './NotesPanel';
 import WatchTerminal from './WatchTerminal';
 import {HandoffButton, HandoffInbox} from './Handoffs';
+import {InviteButton, JoinOrCreate, SharingPanel, WelcomeName} from './RoomAccess';
+import {Banner} from '@astryxdesign/core/Banner';
 import {TermStore} from './useRoom';
 import {Badge} from '@astryxdesign/core/Badge';
-import {Switch} from '@astryxdesign/core/Switch';
 import {Card} from '@astryxdesign/core/Card';
 import {Grid} from '@astryxdesign/core/Grid';
 import {redactSecrets, TERM_CHUNK_LIMIT, type ClientMessage, type RoomState} from '@crewsync/shared';
@@ -47,7 +48,7 @@ const styles: Record<string, CSSProperties> = {
   center: {overflow: 'auto', minHeight: 0},
 };
 
-type View = 'crew' | 'notes' | 'claims' | 'chat';
+type View = 'crew' | 'notes' | 'claims' | 'chat' | 'sharing';
 
 /** Batches your terminal output, hides secrets, and sends it to the room while sharing is on. */
 function useTerminalSharing(isOn: boolean, send: (m: ClientMessage) => boolean) {
@@ -198,16 +199,16 @@ export default function Workspace() {
   const [centerTab, setCenterTab] = useState('room');
   const [termTab, setTermTab] = useState('mine');
 
-  useEffect(() => {
-    void window.crewsync.config().then(setConfig);
-  }, []);
+  const reload = useCallback(() => void window.crewsync.config().then(setConfig), []);
+  useEffect(() => reload(), [reload]);
 
   const startPanel = useResizable({defaultSize: 280, minSize: 200, maxSize: 420, collapsible: true, collapsedSize: 0});
   const endPanel = useResizable({defaultSize: 300, minSize: 220, maxSize: 460, collapsible: true, collapsedSize: 0});
   const bottomPanel = useResizable({defaultSize: 280, minSize: 120, maxSize: Infinity, direction: 'vertical', collapsible: true, collapsedSize: 40});
 
   const me = config?.identity;
-  const online = state?.members.filter(m => m.online).length ?? 0;
+  const members = (state?.members ?? []).filter(m => !m.hasLeft);
+  const online = members.filter(m => m.online).length;
 
   const activity: Array<{id: View; label: string; icon: typeof UserGroupIcon}> = [
     {id: 'crew', label: 'Crew', icon: UserGroupIcon},
@@ -222,9 +223,9 @@ export default function Workspace() {
         {activity.find(a => a.id === view)?.label}
       </Text>
       {view === 'crew' &&
-        (state?.members.length ? (
+        (members.length ? (
           <List density="compact">
-            {state.members.map(m => (
+            {members.map(m => (
               <ListItem
                 key={m.id}
                 startContent={<Avatar name={m.name} size="sm" tooltip={false} status={<StatusDot variant={m.online ? 'success' : 'neutral'} label={m.online ? 'online' : 'offline'} />} />}
@@ -239,8 +240,22 @@ export default function Workspace() {
       {view === 'notes' && <NotesPanel state={state} canSend={status === 'connected'} send={send} lastError={lastError} />}
       {view === 'claims' && <ClaimsPanel state={state} myId={me?.id} canSend={status === 'connected'} send={send} />}
       {view === 'chat' && <Text color="secondary">Room chat arrives in milestone 9.</Text>}
+      {view === 'sharing' && config && (
+        <SharingPanel
+          config={config}
+          shareTerminal={shareTerminal}
+          onShareTerminal={v => {
+            setShareTerminal(v);
+            if (!v) send({type: 'term_stop'});
+          }}
+          send={send}
+          onChanged={reload}
+        />
+      )}
     </VStack>
   );
+
+  if (config && !config.identity) return <WelcomeName onDone={reload} />;
 
   return (
     <Layout
@@ -283,7 +298,14 @@ export default function Workspace() {
                     />
                   ))}
                   <StackItem size="fill" />
-                  <Button label="Settings" tooltip="Settings" isIconOnly variant="ghost" icon={<Icon icon={Cog6ToothIcon} size="md" />} />
+                  <Button
+                    label="Sharing"
+                    tooltip="Sharing"
+                    isIconOnly
+                    variant={view === 'sharing' && !startPanel.isCollapsed ? 'secondary' : 'ghost'}
+                    icon={<Icon icon={Cog6ToothIcon} size="md" />}
+                    onClick={() => setView('sharing')}
+                  />
                 </VStack>
                 <Divider orientation="vertical" />
                 {!startPanel.isCollapsed && (
@@ -308,16 +330,29 @@ export default function Workspace() {
                         <StackItem size="fill" style={styles.center}>
                           {centerTab === 'terminals' ? (
                             <WatchGrid state={state} sharers={sharers} terms={terms} />
-                          ) : state && state.members.length ? (
+                          ) : status === 'no-room' && config ? (
+                            <JoinOrCreate config={config} onDone={reload} />
+                          ) : status === 'paused' ? (
+                            <VStack padding={4}>
+                              <Banner
+                                status="info"
+                                title="Sharing is paused for this project"
+                                description="Nothing is sent and the room sees you as away. Your AI's CrewSync tools are off too."
+                                collapsible={false}
+                                endContent={<Button label="Resume sharing" size="sm" variant="primary" onClick={() => void window.crewsync.setSharing(true).then(reload)} />}
+                              />
+                            </VStack>
+                          ) : state && members.length ? (
                             <VStack gap={0}>
                               {me && <HandoffInbox state={state} myId={me.id} canSend={status === 'connected'} send={send} />}
                               {me && (
                                 <HStack gap={2} paddingInline={4} paddingBlockStart={3}>
                                   <HandoffButton state={state} myId={me.id} canSend={status === 'connected'} send={send} />
+                                  <InviteButton isDisabled={status !== 'connected'} />
                                 </HStack>
                               )}
                               <Table<Member>
-                                data={state.members}
+                                data={members}
                                 columns={crewColumns(me?.id, Date.now())}
                                 idKey="id"
                                 density="balanced"
@@ -385,15 +420,7 @@ export default function Workspace() {
                               <MetadataListItem label="Sharing">{config?.room ? (config.room.sharing === false ? 'Off' : 'On') : 'Off'}</MetadataListItem>
                               <MetadataListItem label="App">{config ? `Electron ${config.versions.electron}` : ''}</MetadataListItem>
                             </MetadataList>
-                            <Switch
-                              label="Let the room watch my terminal"
-                              description="Everyone in the room sees your terminal live, read-only. Keys and passwords are blanked out first. Turn off to stop at once."
-                              value={shareTerminal}
-                              onChange={v => {
-                                setShareTerminal(v);
-                                if (!v) send({type: 'term_stop'});
-                              }}
-                            />
+
                           </VStack>
                         </LayoutPanel>
                       )}

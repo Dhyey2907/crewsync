@@ -64,8 +64,10 @@ async function call(url, init) {
   }
 }
 
-export async function getState(room) {
-  const r = await call(`${room.relay}/rooms/${room.roomId}/state`);
+/** The room's state. In an invite-only room, only members can read it, so pass who is asking. */
+export async function getState(room, me) {
+  const who = me?.id ? `?member=${encodeURIComponent(me.id)}` : '';
+  const r = await call(`${room.relay}/rooms/${room.roomId}/state${who}`);
   return r.status === 200 ? r.body : null;
 }
 

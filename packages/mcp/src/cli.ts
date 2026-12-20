@@ -10,12 +10,29 @@ import {loadIdentity, loadRoomConfig, projectDir} from './config';
 import {RelayClient} from './relay-client';
 import {describeRoom} from './describe';
 import {looksSecret, normalizePath, type NoteKind, type ServerMessage} from '@crewsync/shared';
-import {isAbsolute, relative} from 'node:path';
+import {isAbsolute, join, relative} from 'node:path';
+import {unwatchFile, watchFile} from 'node:fs';
 
-const room = loadRoomConfig();
 const me = loadIdentity();
-const relay = room && room.sharing ? new RelayClient(room, me) : null;
+let room = loadRoomConfig();
+let relay = room && room.sharing ? new RelayClient(room, me) : null;
 if (relay) await relay.connect();
+
+// The room settings can change while the AI is running: leaving deletes them and pausing sets
+// sharing to false. Watch the file and drop the connection at once when that happens.
+const roomFile = join(projectDir(), '.crewsync', 'room.json');
+watchFile(roomFile, {interval: 1000}, () => {
+  const next = loadRoomConfig();
+  const same = next && room && next.roomId === room.roomId && next.relay === room.relay && next.sharing === room.sharing;
+  if (same) return;
+  relay?.close();
+  relay = null;
+  room = next;
+  if (room && room.sharing) {
+    relay = new RelayClient(room, me);
+    void relay.connect();
+  }
+});
 
 const server = new McpServer({name: 'crewsync', version: '0.0.0'});
 
@@ -189,7 +206,7 @@ server.registerTool(
   },
 );
 
-type State = NonNullable<typeof relay>['state'] & {};
+type State = NonNullable<RelayClient['state']>;
 
 /** Find a person by id or by (part of) their name. */
 function findMember(state: State, who: string) {
@@ -322,6 +339,7 @@ const transport = new StdioServerTransport();
 await server.connect(transport);
 
 const stop = () => {
+  unwatchFile(roomFile);
   relay?.close();
   process.exit(0);
 };
