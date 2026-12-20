@@ -1,7 +1,7 @@
 // CrewSync main window: an IDE-style workspace.
 // Activity bar | side panel (crew, notes, claims) | room tabs + terminals | details,
 // with a status bar along the bottom. Built from the Astryx "ide" template.
-import {useEffect, useState, type CSSProperties} from 'react';
+import {useCallback, useEffect, useRef, useState, type CSSProperties} from 'react';
 import {Layout, LayoutContent, LayoutPanel, LayoutFooter, Stack, StackItem, HStack, VStack} from '@astryxdesign/core/Layout';
 import {ResizeHandle, useResizable} from '@astryxdesign/core/Resizable';
 import {Text, Heading} from '@astryxdesign/core/Text';
@@ -29,6 +29,14 @@ import type {CrewsyncConfig} from '../electron/preload';
 import {useRoom, type RoomStatus} from './useRoom';
 import Terminal from './Terminal';
 import NotesPanel from './NotesPanel';
+import WatchTerminal from './WatchTerminal';
+import {HandoffButton, HandoffInbox} from './Handoffs';
+import {TermStore} from './useRoom';
+import {Badge} from '@astryxdesign/core/Badge';
+import {Switch} from '@astryxdesign/core/Switch';
+import {Card} from '@astryxdesign/core/Card';
+import {Grid} from '@astryxdesign/core/Grid';
+import {redactSecrets, TERM_CHUNK_LIMIT, type ClientMessage, type RoomState} from '@crewsync/shared';
 import ClaimsPanel from './ClaimsPanel';
 
 const styles: Record<string, CSSProperties> = {
@@ -40,6 +48,86 @@ const styles: Record<string, CSSProperties> = {
 };
 
 type View = 'crew' | 'notes' | 'claims' | 'chat';
+
+/** Batches your terminal output, hides secrets, and sends it to the room while sharing is on. */
+function useTerminalSharing(isOn: boolean, send: (m: ClientMessage) => boolean) {
+  const pending = useRef('');
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const on = useRef(isOn);
+  on.current = isOn;
+  return useCallback(
+    (data: string) => {
+      if (!on.current) return;
+      pending.current += data;
+      if (timer.current) return;
+      timer.current = setTimeout(() => {
+        timer.current = null;
+        let out = redactSecrets(pending.current);
+        pending.current = '';
+        while (out.length && on.current) {
+          send({type: 'term', data: out.slice(0, TERM_CHUNK_LIMIT)});
+          out = out.slice(TERM_CHUNK_LIMIT);
+        }
+      }, 120);
+    },
+    [send],
+  );
+}
+
+function LiveFeed({state, myId}: {state: RoomState; myId: string | undefined}) {
+  const name = (id: string) => (id === myId ? 'You' : (state.members.find(m => m.id === id)?.name ?? id));
+  const recent = state.log.slice(-12).reverse();
+  return (
+    <VStack gap={2} padding={4}>
+      <Text type="label" color="secondary">
+        Live
+      </Text>
+      <List density="compact">
+        {recent.map(l => (
+          <ListItem
+            key={l.id}
+            startContent={<Avatar name={name(l.by)} size="xsm" tooltip={false} />}
+            label={`${name(l.by)} ${l.by === myId ? l.text.replace(/\btheir\b/g, 'your') : l.text}`}
+            endContent={
+              <Text type="supporting" color="secondary">
+                {new Date(l.at).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', second: '2-digit'})}
+              </Text>
+            }
+          />
+        ))}
+      </List>
+    </VStack>
+  );
+}
+
+function WatchGrid({state, sharers, terms}: {state: RoomState | null; sharers: string[]; terms: TermStore}) {
+  if (!sharers.length) {
+    return (
+      <EmptyState
+        icon={<Icon icon={CommandLineIcon} size="lg" />}
+        title="Nobody is sharing a terminal"
+        description="When someone in the room starts their AI with sharing on, their terminal appears here live."
+      />
+    );
+  }
+  const name = (id: string) => state?.members.find(m => m.id === id)?.name ?? id;
+  return (
+    <Grid columns={{minWidth: 420, max: 2, repeat: 'fit'}} gap={3} style={{padding: 'var(--spacing-3)', height: '100%'}}>
+      {sharers.map(id => (
+        <Card key={id} padding={2} minHeight={360}>
+          <VStack gap={2} height="100%">
+            <HStack gap={2} vAlign="center">
+              <Avatar name={name(id)} size="sm" tooltip={false} />
+              <Text weight="semibold">{name(id)}</Text>
+              <Badge label="Watching" />
+            </HStack>
+            <WatchTerminal from={id} store={terms} />
+          </VStack>
+        </Card>
+      ))}
+    </Grid>
+  );
+}
 
 function seen(m: Member, now: number) {
   if (m.online) return 'Online';
@@ -102,7 +190,10 @@ const statusVariant: Record<RoomStatus, 'success' | 'warning' | 'error' | 'neutr
 
 export default function Workspace() {
   const [config, setConfig] = useState<CrewsyncConfig | null>(null);
-  const {state, status, send, lastError} = useRoom(config);
+  const {state, status, send, lastError, terms, sharers} = useRoom(config);
+  const [shareTerminal, setShareTerminal] = useState(true);
+  const [aiMessage, setAiMessage] = useState<string | null>(null);
+  const share = useTerminalSharing(shareTerminal && status === 'connected', send);
   const [view, setView] = useState<View>('crew');
   const [centerTab, setCenterTab] = useState('room');
   const [termTab, setTermTab] = useState('mine');
@@ -212,17 +303,29 @@ export default function Workspace() {
                       <Stack direction="vertical" style={styles.fill}>
                         <TabList value={centerTab} onChange={setCenterTab} size="sm" hasDivider style={styles.tabListPadding}>
                           <Tab label="Room" value="room" />
+                          <Tab label="Terminals" value="terminals" endContent={sharers.length ? <Badge label={String(sharers.length)} /> : undefined} />
                         </TabList>
                         <StackItem size="fill" style={styles.center}>
-                          {state && state.members.length ? (
-                            <Table<Member>
-                              data={state.members}
-                              columns={crewColumns(me?.id, Date.now())}
-                              idKey="id"
-                              density="balanced"
-                              dividers="rows"
-                              verticalAlign="top"
-                            />
+                          {centerTab === 'terminals' ? (
+                            <WatchGrid state={state} sharers={sharers} terms={terms} />
+                          ) : state && state.members.length ? (
+                            <VStack gap={0}>
+                              {me && <HandoffInbox state={state} myId={me.id} canSend={status === 'connected'} send={send} />}
+                              {me && (
+                                <HStack gap={2} paddingInline={4} paddingBlockStart={3}>
+                                  <HandoffButton state={state} myId={me.id} canSend={status === 'connected'} send={send} />
+                                </HStack>
+                              )}
+                              <Table<Member>
+                                data={state.members}
+                                columns={crewColumns(me?.id, Date.now())}
+                                idKey="id"
+                                density="balanced"
+                                dividers="rows"
+                                verticalAlign="top"
+                              />
+                              <LiveFeed state={state} myId={me?.id} />
+                            </VStack>
                           ) : (
                             <EmptyState
                               icon={<Icon icon={CommandLineIcon} size="lg" />}
@@ -238,10 +341,29 @@ export default function Workspace() {
                         <ResizeHandle direction="vertical" hasDivider isReversed isAlwaysVisible={false} resizable={bottomPanel.props} label="Resize terminal" />
                         {!bottomPanel.isCollapsed && (
                           <Stack direction="vertical" height={bottomPanel.size} style={styles.terminalPanel}>
-                            <TabList value={termTab} onChange={setTermTab} size="sm" hasDivider={false} style={styles.tabListPadding}>
-                              <Tab label={`${me?.name ?? 'You'} · terminal`} value="mine" />
-                            </TabList>
-                            {config && <Terminal id="mine" />}
+                            <HStack gap={2} vAlign="center" paddingInlineEnd={3}>
+                              <StackItem size="fill">
+                                <TabList value={termTab} onChange={setTermTab} size="sm" hasDivider={false} style={styles.tabListPadding}>
+                                  <Tab label={`${me?.name ?? 'You'} · terminal`} value="mine" />
+                                </TabList>
+                              </StackItem>
+                              {aiMessage && <Text type="supporting" color="secondary">{aiMessage}</Text>}
+                              <Badge
+                                label={shareTerminal && status === 'connected' ? 'Room can watch' : 'Only you'}
+                                variant={shareTerminal && status === 'connected' ? 'success' : 'neutral'}
+                              />
+                              <Button
+                                label="Start Claude Code"
+                                size="sm"
+                                variant="primary"
+                                icon={<Icon icon={CommandLineIcon} size="sm" />}
+                                isDisabled={!config?.room}
+                                onClick={() =>
+                                  void window.crewsync.startAi('mine', 'claude-code').then(r => setAiMessage(r.ok ? 'Claude Code started in your terminal' : (r.error ?? 'Could not start')))
+                                }
+                              />
+                            </HStack>
+                            {config && <Terminal id="mine" onOutput={share} />}
                           </Stack>
                         )}
                       </Stack>
@@ -263,6 +385,15 @@ export default function Workspace() {
                               <MetadataListItem label="Sharing">{config?.room ? (config.room.sharing === false ? 'Off' : 'On') : 'Off'}</MetadataListItem>
                               <MetadataListItem label="App">{config ? `Electron ${config.versions.electron}` : ''}</MetadataListItem>
                             </MetadataList>
+                            <Switch
+                              label="Let the room watch my terminal"
+                              description="Everyone in the room sees your terminal live, read-only. Keys and passwords are blanked out first. Turn off to stop at once."
+                              value={shareTerminal}
+                              onChange={v => {
+                                setShareTerminal(v);
+                                if (!v) send({type: 'term_stop'});
+                              }}
+                            />
                           </VStack>
                         </LayoutPanel>
                       )}

@@ -2,7 +2,7 @@
 // CrewSync MCP server. Any AI tool that speaks MCP (Claude Code, Gemini CLI,
 // OpenCode, ...) starts this over stdio inside a project folder.
 // Tools so far: room_status (milestone 0), set_task (milestone 1), add_note and read_notes (milestone 2),
-// claim_files and release_files (milestone 3).
+// claim_files and release_files (milestone 3), hand_off, accept_handoff and ask_log (milestone 5).
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {z} from 'zod';
 import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -186,6 +186,135 @@ server.registerTool(
       return text(String(err), true);
     }
     return text(`Released: ${wanted.join(', ')}`);
+  },
+);
+
+type State = NonNullable<typeof relay>['state'] & {};
+
+/** Find a person by id or by (part of) their name. */
+function findMember(state: State, who: string) {
+  const w = who.trim().toLowerCase();
+  return (
+    state.members.find(m => m.id === who) ??
+    state.members.find(m => m.name.toLowerCase() === w) ??
+    state.members.find(m => m.name.toLowerCase().startsWith(w)) ??
+    state.members.find(m => m.name.toLowerCase().includes(w))
+  );
+}
+
+const isStateWhere = (ok: (st: State) => boolean) => (m: ServerMessage): m is Extract<ServerMessage, {type: 'state'}> =>
+  m.type === 'state' && ok(m.state);
+
+server.registerTool(
+  'hand_off',
+  {
+    title: 'Hand a task to someone else',
+    description:
+      "Passes your current, unfinished task to another person in the room so their AI can carry on. Write what is done and what is left " +
+      'clearly enough that someone who has never seen your work can continue. Your claims on the listed files move to them when they accept.',
+    inputSchema: {
+      to: z.string().min(1).max(64).describe("The person's name (or id) as shown by room_status"),
+      task: z.string().min(3).max(300),
+      done: z.string().min(1).max(2000).describe('What is finished so far, concretely'),
+      next: z.string().min(1).max(2000).describe('What is left, in order'),
+      files: z.array(z.string().max(300)).max(50).default([]),
+    },
+  },
+  async ({to, task, done, next, files}) => {
+    const why = unavailable();
+    if (why) return why;
+    const target = findMember(relay!.state!, to);
+    if (!target) return text(`Nobody called "${to}" is in the room. People: ${relay!.state!.members.map(m => m.name).join(', ')}`, true);
+    if (target.id === me.id) return text('That is you. Pick someone else.', true);
+    const before = relay!.state!.handoffs.length;
+    try {
+      await relay!.request(
+        {type: 'handoff', to: target.id, task, done, next, files: files.map(projectPath)},
+        isStateWhere(st => st.handoffs.length > before || st.handoffs.some(h => h.from === me.id && h.task === task && h.status === 'open')),
+      );
+    } catch (err) {
+      return text(relay!.lastError ?? String(err), true);
+    }
+    return text(`Handed "${task}" to ${target.name}. Their AI sees it in the room and can take it over. Stop working on it now.`);
+  },
+);
+
+server.registerTool(
+  'accept_handoff',
+  {
+    title: 'Take over a handed task',
+    description:
+      'Lists tasks other people handed to you, or takes one over (accept=true) or turns it down (accept=false) by id. ' +
+      'Taking it over makes it your task, moves their claims on its files to you, and returns everything you need to continue.',
+    inputSchema: {
+      id: z.string().max(64).optional().describe('Handoff id from room_status; leave out to list them'),
+      accept: z.boolean().default(true),
+    },
+  },
+  async ({id, accept}) => {
+    const why = unavailable();
+    if (why) return why;
+    const st = relay!.state!;
+    const name = (mid: string) => st.members.find(m => m.id === mid)?.name ?? mid;
+    const open = st.handoffs.filter(h => h.to === me.id && h.status === 'open');
+    if (!id) {
+      if (!open.length) return text('Nothing has been handed to you.');
+      return text(open.map(h => `- [${h.id}] "${h.task}" from ${name(h.from)}`).join('\n'));
+    }
+    const h = open.find(x => x.id === id);
+    if (!h) return text('No open handoff for you with that id. Call accept_handoff without an id to list them.', true);
+    try {
+      await relay!.request({type: 'handoff_answer', id, accept}, isStateWhere(s2 => s2.handoffs.some(x => x.id === id && x.status !== 'open')));
+    } catch (err) {
+      return text(relay!.lastError ?? String(err), true);
+    }
+    if (!accept) return text(`Turned down "${h.task}". ${name(h.from)} will see that.`);
+    const notes = relay!.state!.notes.filter(n => h.files.some(f => n.text.includes(f)) || n.text.toLowerCase().includes(h.task.toLowerCase()));
+    return text(
+      [
+        `You took over "${h.task}" from ${name(h.from)}. It is now your task and their claims on its files are yours.`,
+        '',
+        `Done so far: ${h.done}`,
+        `Still to do: ${h.next}`,
+        `Files: ${h.files.length ? h.files.join(', ') : 'none listed'}`,
+        ...(notes.length ? ['', 'Related notes:', ...notes.map(n => `- ${n.text}`)] : []),
+        '',
+        'Read the files before changing them, finish the remaining steps, then release the files and record what you did with add_note.',
+      ].join('\n'),
+    );
+  },
+);
+
+server.registerTool(
+  'ask_log',
+  {
+    title: "Look up what people did",
+    description:
+      "Answers questions like \"what did Ana change today?\" from the room's log: tasks started and finished, files written, " +
+      'commands run, notes, claims and handoffs. Filter by person, by hours back, or by words.',
+    inputSchema: {
+      person: z.string().max(64).optional().describe('Name or id; leave out for everyone'),
+      hours: z.number().min(0.1).max(168).default(24),
+      search: z.string().max(100).optional(),
+    },
+  },
+  async ({person, hours, search}) => {
+    const why = unavailable();
+    if (why) return why;
+    const st = relay!.state!;
+    let who: string | undefined;
+    if (person) {
+      const m = findMember(st, person);
+      if (!m) return text(`Nobody called "${person}" is in the room. People: ${st.members.map(x => x.name).join(', ')}`, true);
+      who = m.id;
+    }
+    const since = Date.now() - hours * 3_600_000;
+    const words = (search ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+    const name = (mid: string) => st.members.find(m => m.id === mid)?.name ?? mid;
+    const rows = st.log.filter(l => l.at >= since && (!who || l.by === who) && words.every(w => l.text.toLowerCase().includes(w)));
+    if (!rows.length) return text('Nothing in the room log matches.');
+    const when = (t: number) => new Date(t).toISOString().slice(11, 16) + ' UTC';
+    return text(rows.map(l => `- ${when(l.at)} ${name(l.by)} ${l.text}`).join('\n'));
   },
 );
 

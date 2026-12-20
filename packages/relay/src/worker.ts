@@ -61,8 +61,8 @@ export class Room implements DurableObject {
         if (sender) this.send(sender, r.msg);
         toSender.push(r.msg);
       } else {
-        for (const ws of this.ctx.getWebSockets()) this.send(ws, r.msg);
-        toSender.push(r.msg);
+        for (const ws of this.ctx.getWebSockets()) if (r.to === 'all' || ws !== sender) this.send(ws, r.msg);
+        if (r.to === 'all') toSender.push(r.msg);
       }
     }
     return toSender;
@@ -109,7 +109,8 @@ export class Room implements DurableObject {
     const {replies, memberId} = core.handle(att.memberId, msg, Date.now());
     if (memberId !== att.memberId) ws.serializeAttachment({memberId, roomId: att.roomId} satisfies Attachment);
     this.deliver(replies, ws);
-    if (msg.type !== 'ping') await this.save();
+    // Terminal output is passed along, not saved.
+    if (msg.type !== 'ping' && msg.type !== 'term' && msg.type !== 'term_stop') await this.save();
   }
 
   async webSocketClose(ws: WebSocket) {

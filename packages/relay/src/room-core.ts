@@ -1,6 +1,7 @@
 // The room's rules, kept apart from Cloudflare so they can be tested in plain Node.
 import {
   LOG_LIMIT,
+  TERM_BUFFER_LIMIT,
   looksSecret,
   MAX_CLAIM_MINUTES,
   normalizePath,
@@ -11,17 +12,21 @@ import {
   type ServerMessage,
 } from '@crewsync/shared';
 
-export type Reply = {to: 'sender' | 'all'; msg: ServerMessage};
+export type Reply = {to: 'sender' | 'all' | 'others'; msg: ServerMessage};
 
 const NOTE_LIMIT = 300;
+const HANDOFF_LIMIT = 100;
 let counter = 0;
 const newId = (now: number) => `${now.toString(36)}-${(counter++).toString(36)}`;
 
 export class RoomCore {
   state: RoomState;
+  /** Recent terminal output per person: memory only, never saved, gone when the relay restarts. */
+  terms = new Map<string, string>();
 
   constructor(roomId: string, saved?: RoomState) {
-    this.state = saved ?? {roomId, members: [], claims: [], notes: [], log: []};
+    this.state = saved ?? {roomId, members: [], claims: [], notes: [], handoffs: [], log: []};
+    this.state.handoffs ??= []; // rooms saved before handoffs existed
   }
 
   /** Drop claims that have run out. Returns true if anything changed. */
@@ -57,7 +62,11 @@ export class RoomCore {
         this.state.members.push({...msg.member, task: null, files: [], online: true, lastSeen: now});
         this.log(msg.member.id, 'joined the room', now);
       }
-      return {replies: [this.snapshot()], memberId: msg.member.id};
+      const replies: Reply[] = [this.snapshot()];
+      for (const [from, data] of this.terms) {
+        if (from !== msg.member.id && data) replies.push({to: 'sender', msg: {type: 'term', from, data}});
+      }
+      return {replies, memberId: msg.member.id};
     }
 
     if (!memberId) return {replies: [{to: 'sender', msg: {type: 'error', message: 'Say hello first'}}], memberId};
@@ -108,6 +117,65 @@ export class RoomCore {
         this.state.notes.push({id: newId(now), kind: msg.kind, text: msg.text, by: memberId, at: now});
         this.log(memberId, `wrote a note: ${msg.text}`, now);
         return {replies: [this.snapshot()], memberId};
+      }
+      case 'handoff': {
+        const to = this.member(msg.to);
+        if (!to) return {replies: [{to: 'sender', msg: {type: 'error', message: 'Nobody with that id is in the room'}}], memberId};
+        if (msg.to === memberId) return {replies: [{to: 'sender', msg: {type: 'error', message: 'You cannot hand a task to yourself'}}], memberId};
+        const secret = looksSecret(`${msg.task}\n${msg.done}\n${msg.next}`);
+        if (secret) return {replies: [{to: 'sender', msg: {type: 'error', message: `Handoff not sent: it looks like it contains ${secret}.`}}], memberId};
+        this.state.handoffs.push({
+          id: newId(now),
+          from: memberId,
+          to: msg.to,
+          task: msg.task,
+          done: msg.done,
+          next: msg.next,
+          files: msg.files.map(normalizePath),
+          status: 'open',
+          at: now,
+        });
+        if (this.state.handoffs.length > HANDOFF_LIMIT) this.state.handoffs.shift();
+        this.log(memberId, `handed "${msg.task}" to ${to.name}`, now);
+        return {replies: [this.snapshot()], memberId};
+      }
+      case 'handoff_answer': {
+        const h = this.state.handoffs.find(x => x.id === msg.id);
+        if (!h || h.to !== memberId || h.status !== 'open') {
+          return {replies: [{to: 'sender', msg: {type: 'error', message: 'No open handoff for you with that id'}}], memberId};
+        }
+        h.status = msg.accept ? 'accepted' : 'declined';
+        h.answeredAt = now;
+        const from = this.member(h.from);
+        if (msg.accept) {
+          // The task, its files and the giver's claims on them move to the person taking it over.
+          me.task = h.task;
+          me.files = [...h.files];
+          for (const c of this.state.claims) {
+            if (c.owner === h.from && h.files.includes(c.path)) {
+              c.owner = memberId;
+              c.reason = `taken over: ${h.task}`;
+              c.expiresAt = Math.max(c.expiresAt, now + 60 * 60_000);
+            }
+          }
+          if (from && from.task === h.task) {
+            from.task = null;
+            from.files = [];
+          }
+          this.log(memberId, `took over "${h.task}" from ${from?.name ?? h.from}`, now);
+        } else {
+          this.log(memberId, `turned down "${h.task}" from ${from?.name ?? h.from}`, now);
+        }
+        return {replies: [this.snapshot()], memberId};
+      }
+      case 'term': {
+        const buf = (this.terms.get(memberId) ?? '') + msg.data;
+        this.terms.set(memberId, buf.length > TERM_BUFFER_LIMIT ? buf.slice(-TERM_BUFFER_LIMIT) : buf);
+        return {replies: [{to: 'others', msg: {type: 'term', from: memberId, data: msg.data}}], memberId};
+      }
+      case 'term_stop': {
+        this.terms.delete(memberId);
+        return {replies: [{to: 'others', msg: {type: 'term_stop', from: memberId}}], memberId};
       }
       case 'activity': {
         this.log(memberId, msg.text, now);

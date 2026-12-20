@@ -10,6 +10,8 @@ export type CrewsyncConfig = {
 
 const api = {
   config: (): Promise<CrewsyncConfig> => ipcRenderer.invoke('crewsync:config'),
+  startAi: (id: string, agent: string): Promise<{ok: boolean; command?: string; error?: string}> =>
+    ipcRenderer.invoke('crewsync:ai-start', id, agent),
   pty: {
     spawn: (id: string, cols: number, rows: number): Promise<{ok: boolean; shell?: string; error?: string}> =>
       ipcRenderer.invoke('crewsync:pty-spawn', id, cols, rows),

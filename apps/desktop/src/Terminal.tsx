@@ -7,7 +7,7 @@ import {StackItem} from '@astryxdesign/core/Layout';
 import {Text} from '@astryxdesign/core/Text';
 
 // Read colours from the theme so the terminal matches the app.
-function themeColors() {
+export function themeColors() {
   const css = getComputedStyle(document.documentElement);
   const v = (name: string) => css.getPropertyValue(name).trim() || undefined;
   return {
@@ -18,25 +18,33 @@ function themeColors() {
   };
 }
 
-export default function Terminal({id}: {id: string}) {
+export const xtermOptions = () => ({
+  fontFamily: 'Cascadia Mono, Consolas, monospace',
+  fontSize: 13,
+  theme: themeColors(),
+  allowProposedApi: false,
+});
+
+/** Your own terminal. `onOutput` gets everything the shell prints (used to share it with the room). */
+export default function Terminal({id, onOutput}: {id: string; onOutput?: (data: string) => void}) {
+  const output = useRef(onOutput);
+  output.current = onOutput;
   const host = useRef<HTMLElement | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!host.current) return;
-    const term = new XTerm({
-      fontFamily: 'Cascadia Mono, Consolas, monospace',
-      fontSize: 13,
-      cursorBlink: true,
-      theme: themeColors(),
-      allowProposedApi: false,
-    });
+    const term = new XTerm({...xtermOptions(), cursorBlink: true});
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(host.current as HTMLElement);
     fit.fit();
 
-    const offData = window.crewsync.pty.onData((tid, data) => tid === id && term.write(data));
+    const offData = window.crewsync.pty.onData((tid, data) => {
+      if (tid !== id) return;
+      term.write(data);
+      output.current?.(data);
+    });
     const offExit = window.crewsync.pty.onExit((tid, code) => tid === id && term.write(`\r\n[shell ended with code ${code}]\r\n`));
     void window.crewsync.pty.spawn(id, term.cols, term.rows).then(r => {
       if (!r.ok) setError(r.error ?? 'The terminal could not start');

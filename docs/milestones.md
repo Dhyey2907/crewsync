@@ -86,3 +86,62 @@ Not covered yet:
 - The plugin's hooks run without the MCP server, but the plugin does not yet start the MCP server itself;
   test runs passed `--mcp-config`.
 - The plugin tests need the local relay running.
+
+## Milestone 4: live window with real terminals (2026-12-20)
+
+- **Start Claude Code** button: starts real Claude Code in your own CrewSync terminal, already connected to the room
+  (the CrewSync plugin plus a generated MCP config in `.crewsync/claude-mcp.json`). CrewSync's own tools are allowed
+  without a prompt; everything else asks as usual.
+- **Terminal sharing:** what your terminal shows is sent to the room in small batches, with keys and passwords
+  blanked out first (`redactSecrets`). Others watch it read-only in the **Terminals** tab. The relay passes it on
+  and keeps only the last 32,000 characters per person in memory for latecomers; it is never saved.
+  A **Let the room watch my terminal** switch (on by default, shown as "Room can watch") stops it at once.
+- **Live feed:** a new plugin hook (PostToolUse) reports each edit and command in one line
+  ("wrote src/lib/format.ts", "ran: npm test"). The Room tab shows the last 12 steps from everyone.
+- The terminal no longer inherits the Claude Code session markers of whatever opened CrewSync.
+- 4 new tests: 2 relay (terminal pass-through, buffer cap), 1 hook (activity lines, secrets hidden), plus the
+  redaction rule. Totals: 10 relay, 7 plugin.
+- Proof (`scripts/m4-two-windows.mjs`, Playwright driving two real CrewSync windows on screen 1 at the same time):
+  1. Ana's and Ben's windows both connected ("2 online"). Each pressed **Start Claude Code**, answered Claude's
+     folder-trust question and typed a task.
+  2. Ana's Claude added a footer to `src/pages/Home.tsx`; Ben's Claude wrote `formatRupees` in `src/lib/format.ts`
+     and ran it to check. Both worked at the same time; the room log interleaves their steps within seconds
+     (claimed, wrote, ran, note, released, finished).
+  3. Ben's Terminals tab showed Ana's terminal live, and Ana's showed Ben's.
+- Screenshots: `docs/evidence/m4-ben-terminals.png`, `docs/evidence/m4-ben-room.png`.
+
+Not covered yet:
+- The test pinned `--model claude-opus-5-5` and `--permission-mode acceptEdits` (through `CREWSYNC_AI_ARGS`, test only).
+  The default model on this laptop asked for usage credits; normal use leaves model and permissions to the person.
+- The watched terminal re-wraps to the viewer's pane width, so full-screen programs can look off when sizes differ.
+- Redaction works on batches of output; a secret split across two batches could slip through.
+- Only Claude Code has a Start button; other AIs are milestone 8.
+- The CrewSync parts are found relative to the repo, so the app must run from this repo for now (packaging later).
+- The red "hook failed" lines in the screenshots come from hooks in this laptop's own Claude Code settings
+  (Coucou, Codenotch and one on port 43822), not from CrewSync.
+
+## Milestone 5: handoff and "ask across" (2026-12-20)
+
+- **Handoffs** in the room: task, what's done, what's next, files. Only the person it was handed to can take it
+  over or turn it down. Taking over makes it their task, moves the giver's claims on those files to them and clears
+  the giver's task. Handoffs with secret-looking text are refused. 2 new relay tests (12 total).
+- New MCP tools: `hand_off`, `accept_handoff` (list, take over or turn down, returns the full context plus related
+  notes) and `ask_log` (what a person did, by hours back or words). `room_status` lists handoffs waiting for you.
+- The plugin's reminder now tells Claude when something was handed to you (1 new hook test, 8 total).
+- In the window: a **Hand off my task** dialog (who, task, done, next) and a notice with **Take it over** /
+  **Turn down** for tasks handed to you.
+- Proof (room `m5-room`, real headless Claude Code with the plugin, plus two real windows):
+  1. Ana's Claude started `src/pages/Trips.tsx` (list with title and dates), then, as asked, handed the rest to
+     Ben with a precise "done" and "next".
+  2. Ben's window showed the handoff with Take it over / Turn down (`docs/evidence/m5-ben-handoff.png`).
+  3. Ben's Claude, asked only "Anything waiting for me?", found it, took it over (Ana's claim moved to Ben), added
+     the budget column with `formatRupees` and the empty-state message, released the file and left a note.
+  4. Ana's Claude, asked "What did Ben change today?", used `ask_log` and answered correctly.
+  5. In the windows, Ana handed a task off with the dialog and Ben clicked Take it over: Ben got the task and the
+     claim (`docs/evidence/m5-ana-dialog.png`, `docs/evidence/m5-ben-took-over.png`).
+
+Not covered yet:
+- Ben's copy of `Trips.tsx` was copied over by hand, standing in for file sharing (milestone 7).
+- You can only hand off to someone who has joined the room. The first attempt, to a person who had never joined,
+  failed; Ana's Claude fell back to leaving the instructions as a note.
+- `ask_log` answers from the room log, which keeps the last 200 entries; older history is lost.

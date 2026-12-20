@@ -50,11 +50,26 @@ export type LogEntry = {
   at: number;
 };
 
+/** A half-finished task passed from one person to another, with what the next AI needs to carry on. */
+export type Handoff = {
+  id: string;
+  from: string; // member id
+  to: string; // member id
+  task: string;
+  done: string; // what is finished so far
+  next: string; // what is left to do
+  files: string[]; // project-relative paths involved
+  status: 'open' | 'accepted' | 'declined';
+  at: number;
+  answeredAt?: number;
+};
+
 export type RoomState = {
   roomId: string;
   members: Member[];
   claims: Claim[];
   notes: Note[];
+  handoffs: Handoff[]; // newest last, capped
   log: LogEntry[]; // newest last, capped
 };
 
@@ -67,6 +82,10 @@ export type ClientMessage =
   | {type: 'release'; paths: string[]}
   | {type: 'add_note'; kind: NoteKind; text: string}
   | {type: 'activity'; text: string}
+  | {type: 'handoff'; to: string; task: string; done: string; next: string; files: string[]}
+  | {type: 'handoff_answer'; id: string; accept: boolean}
+  | {type: 'term'; data: string} // a chunk of this person's terminal output, already redacted
+  | {type: 'term_stop'} // this person stopped sharing their terminal
   | {type: 'ping'};
 
 // ---- relay -> client ----
@@ -76,8 +95,14 @@ export type ClaimConflict = {path: string; owner: string; ownerName: string; rea
 export type ServerMessage =
   | {type: 'state'; state: RoomState}
   | {type: 'claim_result'; granted: string[]; conflicts: ClaimConflict[]}
+  | {type: 'term'; from: string; data: string}
+  | {type: 'term_stop'; from: string}
   | {type: 'error'; message: string}
   | {type: 'pong'};
+
+/** Most terminal output sent in one message, and kept per person for latecomers. */
+export const TERM_CHUNK_LIMIT = 16_000;
+export const TERM_BUFFER_LIMIT = 32_000;
 
 export const LOG_LIMIT = 200;
 export const MAX_CLAIM_MINUTES = 240;
@@ -124,6 +149,17 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case 'activity':
       if (!str(m.text)) return null;
       return {type: 'activity', text: m.text as string};
+    case 'handoff':
+      if (!str(m.to, 64) || !str(m.task, 300) || !str(m.done, 2000) || !str(m.next, 2000) || !strArr(m.files)) return null;
+      return {type: 'handoff', to: m.to as string, task: m.task as string, done: m.done as string, next: m.next as string, files: m.files as string[]};
+    case 'handoff_answer':
+      if (!str(m.id, 64) || typeof m.accept !== 'boolean') return null;
+      return {type: 'handoff_answer', id: m.id as string, accept: m.accept};
+    case 'term':
+      if (typeof m.data !== 'string' || m.data.length > TERM_CHUNK_LIMIT) return null;
+      return {type: 'term', data: m.data};
+    case 'term_stop':
+      return {type: 'term_stop'};
     case 'ping':
       return {type: 'ping'};
     default:
@@ -148,4 +184,20 @@ export function looksSecret(text: string): string | null {
   ];
   for (const [re, what] of checks) if (re.test(text)) return what;
   return null;
+}
+
+/**
+ * Blanks out things that look like keys, tokens or passwords in terminal output
+ * before it is shared. Like looksSecret, a guard against accidents, not a guarantee.
+ */
+export function redactSecrets(text: string): string {
+  return text
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g, '[private key hidden]')
+    .replace(/\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}/g, '[key hidden]')
+    .replace(/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, '[key hidden]')
+    .replace(/\bgh[pousr]_[A-Za-z0-9]{30,}\b/g, '[token hidden]')
+    .replace(/\bxox[abposr]-[A-Za-z0-9-]{10,}/g, '[token hidden]')
+    .replace(/\bAIza[0-9A-Za-z_-]{30,}\b/g, '[key hidden]')
+    .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, '[token hidden]')
+    .replace(/\b((?:password|passwd|pwd|secret|api[_-]?key|token)\s*[:=]\s*)\S{6,}/gi, '$1[hidden]');
 }

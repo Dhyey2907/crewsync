@@ -1,7 +1,32 @@
 // Live room state for the window: one WebSocket to the relay, as this person.
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {PROTOCOL_VERSION, type ClientMessage, type RoomState, type ServerMessage} from '@crewsync/shared';
+import {PROTOCOL_VERSION, TERM_BUFFER_LIMIT, type ClientMessage, type RoomState, type ServerMessage} from '@crewsync/shared';
 import type {CrewsyncConfig} from '../electron/preload';
+
+/** Other people's terminal output as it arrives, with a short history for panes opened later. */
+export class TermStore {
+  private buffers = new Map<string, string>();
+  private listeners = new Set<(from: string, data: string | null) => void>();
+  history(from: string) {
+    return this.buffers.get(from) ?? '';
+  }
+  has(from: string) {
+    return this.buffers.has(from);
+  }
+  push(from: string, data: string) {
+    const buf = (this.buffers.get(from) ?? '') + data;
+    this.buffers.set(from, buf.length > TERM_BUFFER_LIMIT ? buf.slice(-TERM_BUFFER_LIMIT) : buf);
+    for (const l of this.listeners) l(from, data);
+  }
+  stop(from: string) {
+    this.buffers.delete(from);
+    for (const l of this.listeners) l(from, null);
+  }
+  subscribe(l: (from: string, data: string | null) => void) {
+    this.listeners.add(l);
+    return () => this.listeners.delete(l);
+  }
+}
 
 export type RoomStatus = 'no-room' | 'paused' | 'connecting' | 'connected' | 'offline';
 
@@ -10,6 +35,8 @@ export function useRoom(config: CrewsyncConfig | null) {
   const [status, setStatus] = useState<RoomStatus>('connecting');
   const [lastError, setLastError] = useState<string | null>(null);
   const socket = useRef<WebSocket | null>(null);
+  const terms = useRef(new TermStore()).current;
+  const [sharers, setSharers] = useState<string[]>([]);
 
   useEffect(() => {
     if (!config) return;
@@ -31,6 +58,14 @@ export function useRoom(config: CrewsyncConfig | null) {
         const msg = JSON.parse(String(e.data)) as ServerMessage;
         if (msg.type === 'state') setState(msg.state);
         if (msg.type === 'error') setLastError(msg.message);
+        if (msg.type === 'term') {
+          if (!terms.has(msg.from)) setSharers(x => (x.includes(msg.from) ? x : [...x, msg.from]));
+          terms.push(msg.from, msg.data);
+        }
+        if (msg.type === 'term_stop') {
+          terms.stop(msg.from);
+          setSharers(x => x.filter(f => f !== msg.from));
+        }
       };
       ws.onclose = () => {
         if (stopped) return;
@@ -56,5 +91,5 @@ export function useRoom(config: CrewsyncConfig | null) {
     return true;
   }, []);
 
-  return {state, status, send, lastError};
+  return {state, status, send, lastError, terms, sharers};
 }

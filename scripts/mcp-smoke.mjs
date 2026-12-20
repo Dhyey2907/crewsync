@@ -32,11 +32,15 @@ console.log('secret refused:', !!secret.isError, '| read_notes:', notes.content[
 const claim = await client.callTool({name: 'claim_files', arguments: {paths: ['src/smoke.ts'], reason: 'smoke', minutes: 5}});
 const release = await client.callTool({name: 'release_files', arguments: {paths: ['src/smoke.ts']}});
 console.log('claim:', claim.content[0].text, '| release:', release.content[0].text);
+const log = await client.callTool({name: 'ask_log', arguments: {person: 'Smoke', hours: 1}});
+const self = await client.callTool({name: 'hand_off', arguments: {to: 'Smoke Tester', task: 'x task', done: 'a', next: 'b'}});
+console.log('ask_log lines:', log.content[0].text.split('\n').length, '| hand to yourself refused:', !!self.isError);
 const res = await client.callTool({name: 'room_status', arguments: {}});
 console.log(res.content[0].text);
 await client.close();
 const out = res.content[0].text;
 const ok = out.includes('Smoke Tester (you)') && out.includes('task: Smoke test task; files: src/smoke.ts')
+  && log.content[0].text.includes('Smoke Tester started: Smoke test task') && !!self.isError
   && claim.content[0].text.startsWith('Claimed') && release.content[0].text.startsWith('Released')
   && !!secret.isError && notes.content[0].text.includes('Smoke decision note') && !out.includes('sk-ant');
 console.log(ok ? 'PASS' : 'FAIL');

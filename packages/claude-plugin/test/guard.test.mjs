@@ -66,3 +66,26 @@ test('the reminder names the room', () => {
   const out = run(remind, ana, {hook_event_name: 'UserPromptSubmit', cwd: join(project, 'src'), prompt: 'hi'});
   assert.match(out.hookSpecificOutput.additionalContext, new RegExp(roomId));
 });
+
+test('each edit and command shows up in the room log, with secrets hidden', async () => {
+  const activity = fileURLToPath(new URL('../hooks/activity.mjs', import.meta.url));
+  run(activity, ana, {tool_name: 'Edit', cwd: project, tool_input: {file_path: join(project, 'src/Home.tsx')}});
+  run(activity, ana, {tool_name: 'Bash', cwd: project, tool_input: {command: 'API_KEY=sk-ant-abcdefghijklmnopqrstuvwxyz npm test'}});
+  run(activity, ana, {tool_name: 'Read', cwd: project, tool_input: {file_path: join(project, 'src/Home.tsx')}});
+  const state = await fetch(`http://127.0.0.1:8787/rooms/${roomId}/state`).then(r => r.json());
+  const lines = state.log.filter(l => l.by === `ana-${roomId}`).map(l => l.text);
+  assert.ok(lines.includes('edited src/Home.tsx'), lines.join(' | '));
+  assert.ok(lines.some(l => l.startsWith('ran: API_KEY=[hidden] npm test')), lines.join(' | '));
+  assert.ok(!lines.some(l => l.includes('Read') || l.includes('sk-ant')));
+});
+
+test('the reminder mentions a task handed to you', async () => {
+  const post = (memberId, message) =>
+    fetch(`http://127.0.0.1:8787/rooms/${roomId}/send`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({memberId, message})});
+  await post(`ben-${roomId}`, {type: 'hello', version: 1, member: {id: `ben-${roomId}`, name: 'Ben', agent: 'claude-code'}});
+  await post(`ana-${roomId}`, {type: 'handoff', to: `ben-${roomId}`, task: 'Trips page', done: 'markup', next: 'budget column', files: []});
+  const out = run(remind, ben, {hook_event_name: 'UserPromptSubmit', cwd: project, prompt: 'hi'});
+  assert.match(out.hookSpecificOutput.additionalContext, /Ana handed you "Trips page"/);
+  const ana2 = run(remind, ana, {hook_event_name: 'UserPromptSubmit', cwd: project, prompt: 'hi'});
+  assert.doesNotMatch(ana2.hookSpecificOutput.additionalContext, /Waiting for you/);
+});

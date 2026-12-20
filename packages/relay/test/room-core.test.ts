@@ -81,3 +81,60 @@ test('claiming again never shortens an existing claim', () => {
   room.handle('a', {type: 'claim', paths: ['src/Home.tsx'], reason: 'editing', minutes: 90}, 2000);
   assert.equal(room.state.claims[0].expiresAt, 2000 + 90 * 60_000);
 });
+
+test('terminal output goes to the others, is kept briefly for latecomers, and can be withdrawn', () => {
+  const room = new RoomCore('test-room');
+  room.handle(null, hello('a', 'Ana'), 0);
+  const {replies} = room.handle('a', {type: 'term', data: 'npm test\r\n'}, 1);
+  assert.deepEqual(replies, [{to: 'others', msg: {type: 'term', from: 'a', data: 'npm test\r\n'}}]);
+  const late = room.handle(null, hello('b', 'Ben'), 2).replies;
+  assert.deepEqual(late[1], {to: 'sender', msg: {type: 'term', from: 'a', data: 'npm test\r\n'}});
+  room.handle('a', {type: 'term_stop'}, 3);
+  assert.equal(room.handle(null, hello('c', 'Cy'), 4).replies.length, 1);
+  assert.equal(JSON.stringify(room.state).includes('npm test'), false, 'terminal output is not part of saved state');
+});
+
+test('the terminal buffer keeps only the most recent output', () => {
+  const room = new RoomCore('test-room');
+  room.handle(null, hello('a', 'Ana'), 0);
+  for (let i = 0; i < 5; i++) room.handle('a', {type: 'term', data: String(i).repeat(10_000)}, i);
+  const kept = room.terms.get('a')!;
+  assert.ok(kept.length <= 32_000);
+  assert.ok(kept.endsWith('4'.repeat(10_000)));
+});
+
+test('a handoff moves the task, the files and the claims to the person who accepts it', () => {
+  const room = new RoomCore('test-room');
+  room.handle(null, hello('a', 'Ana'), 0);
+  room.handle(null, hello('b', 'Ben'), 0);
+  room.handle('a', {type: 'set_task', task: 'Trips page', files: ['src/Trips.tsx']}, 1);
+  room.handle('a', {type: 'claim', paths: ['src/Trips.tsx', 'src/other.ts'], reason: 'trips page', minutes: 30}, 1);
+  room.handle('a', {type: 'handoff', to: 'b', task: 'Trips page', done: 'List markup', next: 'Add budget column', files: ['src/Trips.tsx']}, 2);
+  const h = room.state.handoffs[0];
+  assert.equal(h.status, 'open');
+  // Only the person it was handed to can answer it.
+  assert.equal(room.handle('a', {type: 'handoff_answer', id: h.id, accept: true}, 3).replies[0].msg.type, 'error');
+  room.handle('b', {type: 'handoff_answer', id: h.id, accept: true}, 4);
+  const [ana, ben] = room.state.members;
+  assert.equal(h.status, 'accepted');
+  assert.equal(ben.task, 'Trips page');
+  assert.deepEqual(ben.files, ['src/Trips.tsx']);
+  assert.equal(ana.task, null);
+  assert.equal(room.state.claims.find(c => c.path === 'src/Trips.tsx')!.owner, 'b');
+  assert.equal(room.state.claims.find(c => c.path === 'src/other.ts')!.owner, 'a', 'claims outside the handoff stay put');
+  assert.equal(room.handle('b', {type: 'handoff_answer', id: h.id, accept: true}, 5).replies[0].msg.type, 'error');
+});
+
+test('a declined handoff changes nothing, and handoffs to yourself or with secrets are refused', () => {
+  const room = new RoomCore('test-room');
+  room.handle(null, hello('a', 'Ana'), 0);
+  room.handle(null, hello('b', 'Ben'), 0);
+  room.handle('a', {type: 'set_task', task: 'Trips page', files: []}, 1);
+  room.handle('a', {type: 'handoff', to: 'b', task: 'Trips page', done: 'x', next: 'y', files: []}, 2);
+  room.handle('b', {type: 'handoff_answer', id: room.state.handoffs[0].id, accept: false}, 3);
+  assert.equal(room.state.members[0].task, 'Trips page');
+  assert.equal(room.state.members[1].task, null);
+  assert.equal(room.handle('a', {type: 'handoff', to: 'a', task: 't', done: '', next: '', files: []}, 4).replies[0].msg.type, 'error');
+  assert.equal(room.handle('a', {type: 'handoff', to: 'b', task: 't', done: 'token: sk-ant-abcdefghijklmnopqrstuvwx', next: '', files: []}, 4).replies[0].msg.type, 'error');
+  assert.equal(room.state.handoffs.length, 1);
+});

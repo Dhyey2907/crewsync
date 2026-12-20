@@ -1,7 +1,7 @@
 // CrewSync desktop: Electron main process. Owns real terminals (node-pty)
 // and reads the project's room settings; the window only draws.
 import {app, BrowserWindow, ipcMain, nativeTheme, screen} from 'electron';
-import {existsSync, readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join, resolve} from 'node:path';
 import type {IPty} from 'node-pty';
@@ -26,6 +26,51 @@ function readJson<T>(file: string): T | null {
 }
 
 const terminals = new Map<string, IPty>();
+
+/**
+ * The environment for terminals: this app's environment, minus the markers a Claude Code
+ * session puts on its child processes (present when CrewSync itself was opened from one),
+ * so the AI started here behaves like one started from a normal terminal.
+ */
+function terminalEnv(): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (v === undefined) continue;
+    if (/^(CLAUDECODE|CLAUDE_CODE_|CLAUDE_PID|CLAUDE_AGENT_SDK|CLAUDE_EFFORT|CLAUDE_PREVIEW_)/.test(k)) continue;
+    env[k] = v;
+  }
+  env.CREWSYNC_HOME = crewsyncHome;
+  return env;
+}
+
+// Where the CrewSync parts live. During development the app runs from the repo.
+const repoRoot = resolve(__dirname, '..', '..', '..');
+const pluginDir = join(repoRoot, 'packages', 'claude-plugin');
+const mcpCli = join(repoRoot, 'packages', 'mcp', 'src', 'cli.ts');
+const tsxCli = join(repoRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs');
+
+const CREWSYNC_TOOLS = ['room_status', 'set_task', 'add_note', 'read_notes', 'claim_files', 'release_files']
+  .map(t => `mcp__crewsync__${t}`)
+  .join(',');
+
+const psQuote = (s: string) => `'${s.replace(/'/g, "''")}'`;
+
+/** Writes the MCP config Claude Code needs to reach this room, and returns the command that starts Claude. */
+function claudeCommand(): string {
+  const dir = join(projectDir, '.crewsync');
+  mkdirSync(dir, {recursive: true});
+  const mcpFile = join(dir, 'claude-mcp.json');
+  writeFileSync(
+    mcpFile,
+    JSON.stringify(
+      {mcpServers: {crewsync: {command: process.execPath.endsWith('electron.exe') ? 'node' : process.execPath, args: [tsxCli, mcpCli], env: {CREWSYNC_HOME: crewsyncHome, CREWSYNC_PROJECT: projectDir}}}},
+      null,
+      2,
+    ),
+  );
+  const extra = process.env.CREWSYNC_AI_ARGS ? ` ${process.env.CREWSYNC_AI_ARGS}` : '';
+  return `claude --plugin-dir ${psQuote(pluginDir)} --mcp-config ${psQuote(mcpFile)} --allowedTools ${psQuote(CREWSYNC_TOOLS)}${extra}`;
+}
 let win: BrowserWindow | null = null;
 
 function createWindow() {
@@ -81,7 +126,7 @@ ipcMain.handle('crewsync:pty-spawn', (_e, id: string, cols: number, rows: number
   try {
     const shell = process.platform === 'win32' ? 'powershell.exe' : process.env.SHELL || 'bash';
     const args = process.platform === 'win32' ? ['-NoLogo'] : [];
-    const term = pty().spawn(shell, args, {name: 'xterm-256color', cols, rows, cwd: projectDir, env: process.env as Record<string, string>});
+    const term = pty().spawn(shell, args, {name: 'xterm-256color', cols, rows, cwd: projectDir, env: terminalEnv()});
     terminals.set(id, term);
     term.onData(data => win?.webContents.send('crewsync:pty-data', id, data));
     // Self-test: type a command into the first terminal so a screenshot can prove it ran.
@@ -96,6 +141,16 @@ ipcMain.handle('crewsync:pty-spawn', (_e, id: string, cols: number, rows: number
   } catch (err) {
     return {ok: false, error: String(err)};
   }
+});
+
+// Start the person's AI inside their own terminal, connected to the room.
+ipcMain.handle('crewsync:ai-start', (_e, id: string, agent: string) => {
+  const term = terminals.get(id);
+  if (!term) return {ok: false, error: 'The terminal is not running'};
+  if (agent !== 'claude-code') return {ok: false, error: `${agent} arrives in milestone 8`};
+  const cmd = claudeCommand();
+  term.write(cmd + '\r');
+  return {ok: true, command: cmd};
 });
 
 ipcMain.on('crewsync:pty-write', (_e, id: string, data: string) => terminals.get(id)?.write(data));
