@@ -14,6 +14,7 @@ import {List, ListItem} from '@astryxdesign/core/List';
 import {Divider} from '@astryxdesign/core/Divider';
 import {normalizeInviteCode, isValidInviteCode, type ClientMessage} from '@crewsync/shared';
 import type {CrewsyncConfig} from '../electron/preload';
+import {noticesOn, setNoticesOn} from './Together';
 
 /** First run: the name people in your rooms will see. */
 export function WelcomeName({onDone}: {onDone: () => void}) {
@@ -139,6 +140,7 @@ export function SharingPanel(props: {
 }) {
   const room = props.config.room;
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const [notices, setNotices] = useState(noticesOn());
   const sharing = !!room && room.sharing !== false;
   if (!room) return <Text color="secondary">This project isn't in a room, so nothing is shared.</Text>;
   return (
@@ -156,6 +158,25 @@ export function SharingPanel(props: {
         isDisabled={!sharing}
         onChange={props.onShareTerminal}
       />
+      <Switch
+        label="Back up my AI chat to the room"
+        description="After each answer, the last few turns of your AI chat (text only) are kept by the room, so your crew can carry on if your laptop dies. Off by default."
+        value={!!room.aiBackup}
+        isDisabled={!sharing}
+        onChange={v => {
+          if (!v) props.send({type: 'ai_backup_clear'});
+          void window.crewsync.setAiBackup(v).then(props.onChanged);
+        }}
+      />
+      <Switch
+        label="Tell me when teammates go offline or come back"
+        description="A notice on this laptop's desktop. Nothing is sent."
+        value={notices}
+        onChange={v => {
+          setNoticesOn(v);
+          setNotices(v);
+        }}
+      />
       <Divider />
       <Text type="label" color="secondary">
         Leaves your laptop while sharing is on
@@ -167,6 +188,9 @@ export function SharingPanel(props: {
         <ListItem label={<Text>One line per edit or command your AI runs</Text>} />
         <ListItem label={<Text>Your terminal, if the switch above is on</Text>} />
         <ListItem label={<Text>Files you save, if file sharing is on (Files panel)</Text>} />
+        <ListItem label={<Text>Room chat messages you write</Text>} />
+        <ListItem label={<Text>How much your AI has used this session (cost and tokens)</Text>} />
+        <ListItem label={<Text>The last few turns of your AI chat, if backups are on</Text>} />
       </List>
       <Text type="label" color="secondary">
         Never sent
@@ -175,7 +199,7 @@ export function SharingPanel(props: {
         <ListItem label={<Text>The contents of your files, unless you turn on file sharing</Text>} description={<Text type="supporting" color="secondary">In the Files panel. Even then: never .env or key files, anything in .gitignore, or files that look like they contain a key</Text>} />
         <ListItem label={<Text>.env files and anything in .gitignore</Text>} />
         <ListItem label={<Text>Your AI account or sign-in</Text>} />
-        <ListItem label={<Text>Your chat with your AI</Text>} description={<Text type="supporting" color="secondary">Except what shows in your terminal while terminal sharing is on</Text>} />
+        <ListItem label={<Text>Your chat with your AI</Text>} description={<Text type="supporting" color="secondary">Except what shows in your terminal while terminal sharing is on, and the last few turns if backups are on</Text>} />
       </List>
       <Divider />
       <HStack gap={2}>

@@ -2,13 +2,17 @@
 // - Another person holds a claim on the file: the edit is blocked and Claude is told who and why.
 // - Nobody holds it: the file is claimed for this person (20 min) and the edit goes ahead.
 // - Not in a room, sharing off, or the relay can't be reached: the edit goes ahead untouched.
-import {findProject, getState, loadIdentity, loadRoom, readStdin, send, toProjectPath} from './room.mjs';
+import {findProject, forGemini, getState, loadIdentity, loadRoom, readStdin, send, toProjectPath} from './room.mjs';
 
 const AUTO_CLAIM_MINUTES = 20;
 
 const deny = reason => {
   process.stdout.write(
-    JSON.stringify({hookSpecificOutput: {hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason}}),
+    JSON.stringify(
+      forGemini
+        ? {decision: 'deny', reason}
+        : {hookSpecificOutput: {hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason}},
+    ),
   );
   process.exit(0);
 };

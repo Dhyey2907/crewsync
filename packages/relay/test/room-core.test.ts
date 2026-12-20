@@ -185,3 +185,32 @@ test('file messages go to the others or to one person, and are never stored', ()
   assert.equal(JSON.stringify(room.state).includes('YWJj'), false);
   assert.equal(room.state.log.some(l => l.text.includes('src/a.ts')), false);
 });
+
+test('chat is kept for people who are away, refuses secrets, and marks AI answers', () => {
+  const room = new RoomCore('test-room');
+  room.handle(null, hello('a', 'Ana'), 0);
+  room.handle('a', {type: 'chat', text: 'Packing list next?'}, 1);
+  room.handle('a', {type: 'chat', text: 'Kabir is free.', ai: true}, 2);
+  assert.equal(room.handle('a', {type: 'chat', text: 'key sk-ant-abcdefghijklmnopqrstuvwx'}, 3).replies[0].msg.type, 'error');
+  assert.deepEqual(room.state.chat!.map(c => [c.text, !!c.ai]), [['Packing list next?', false], ['Kabir is free.', true]]);
+});
+
+test('an AI chat backup keeps the newest turns, drops secrets, and is removed when the person leaves', () => {
+  const room = new RoomCore('test-room');
+  room.handle(null, hello('a', 'Ana'), 0);
+  room.handle(null, hello('b', 'Ben'), 0);
+  room.handle('b', {type: 'ai_backup', lines: [
+    {role: 'person', text: 'old ' + 'x'.repeat(9000)},
+    {role: 'ai', text: 'token: sk-ant-abcdefghijklmnopqrstuvwx'},
+    {role: 'person', text: 'add the members table'},
+    {role: 'ai', text: 'Wrote the migration, not run yet.'},
+  ]}, 5);
+  room.handle('b', {type: 'usage', costUSD: 0.42, tokens: 120000}, 5);
+  const lines = room.state.backups!.b.lines.map(l => l.text);
+  assert.deepEqual(lines.slice(-2), ['add the members table', 'Wrote the migration, not run yet.']);
+  assert.ok(!lines.some(t => t.includes('sk-ant')));
+  assert.equal(room.state.members[1].usage!.tokens, 120000);
+  room.handle('b', {type: 'leave'}, 6);
+  assert.equal(room.state.backups!.b, undefined);
+  assert.equal(room.state.members[1].usage, undefined);
+});

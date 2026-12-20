@@ -80,3 +80,15 @@ test('paths that try to leave the project are ignored', async () => {
   A.stop();
   B.stop();
 });
+
+test('.gemini (CrewSync settings with this laptop\'s paths) is never shared', async () => {
+  const {FileSync: FS} = await import('../electron/files');
+  const dir = mkdtempSync(join(tmpdir(), 'crewsync-gem-'));
+  mkdirSync(join(dir, '.gemini'), {recursive: true});
+  writeFileSync(join(dir, '.gemini', 'settings.json'), '{"mcpServers":{}}');
+  writeFileSync(join(dir, 'index.ts'), 'x');
+  const fs2 = new FS(dir, () => {}, () => {}, () => {});
+  fs2.start();
+  assert.deepEqual(fs2.manifest().map(f => f.path), ['index.ts']);
+  fs2.stop();
+});

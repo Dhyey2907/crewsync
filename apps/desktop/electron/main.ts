@@ -1,9 +1,11 @@
 // CrewSync desktop: Electron main process. Owns real terminals (node-pty)
 // and reads the project's room settings; the window only draws.
-import {app, BrowserWindow, ipcMain, nativeTheme, screen} from 'electron';
+import {app, BrowserWindow, ipcMain, nativeTheme, screen, shell} from 'electron';
 import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
+import {spawn} from 'node:child_process';
 import {FileSync} from './files';
+import {detectAgents, removeGeminiSettings, writeGeminiSettings} from './agents';
 import type {PeerPayload} from '@crewsync/shared';
 import {homedir} from 'node:os';
 import {join, resolve} from 'node:path';
@@ -29,6 +31,8 @@ function readJson<T>(file: string): T | null {
 }
 
 const terminals = new Map<string, IPty>();
+/** Extra listeners on a terminal's output (the preview watches for the app's address). */
+const outputWatchers = new Map<string, (data: string) => void>();
 
 /**
  * The environment for terminals: this app's environment, minus the markers a Claude Code
@@ -52,14 +56,14 @@ const pluginDir = join(repoRoot, 'packages', 'claude-plugin');
 const mcpCli = join(repoRoot, 'packages', 'mcp', 'src', 'cli.ts');
 const tsxCli = join(repoRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs');
 
-const CREWSYNC_TOOLS = ['room_status', 'set_task', 'add_note', 'read_notes', 'claim_files', 'release_files']
+const CREWSYNC_TOOLS = ['room_status', 'set_task', 'add_note', 'read_notes', 'claim_files', 'release_files', 'hand_off', 'accept_handoff', 'ask_log', 'chat_read', 'chat_post']
   .map(t => `mcp__crewsync__${t}`)
   .join(',');
 
 const psQuote = (s: string) => `'${s.replace(/'/g, "''")}'`;
 
-/** Writes the MCP config Claude Code needs to reach this room, and returns the command that starts Claude. */
-function claudeCommand(): string {
+/** Writes the MCP config Claude Code needs to reach this room, and returns its path. */
+function writeClaudeMcp(): string {
   const dir = join(projectDir, '.crewsync');
   mkdirSync(dir, {recursive: true});
   const mcpFile = join(dir, 'claude-mcp.json');
@@ -71,9 +75,77 @@ function claudeCommand(): string {
       2,
     ),
   );
+  return mcpFile;
+}
+
+/** The command that starts Claude Code in the person's terminal, connected to the room. */
+function claudeCommand(): string {
+  const mcpFile = writeClaudeMcp();
   const extra = process.env.CREWSYNC_AI_ARGS ? ` ${process.env.CREWSYNC_AI_ARGS}` : '';
   return `claude --plugin-dir ${psQuote(pluginDir)} --mcp-config ${psQuote(mcpFile)} --allowedTools ${psQuote(CREWSYNC_TOOLS)}${extra}`;
 }
+/**
+ * One background question to the person's own Claude Code, with only read-only room tools.
+ * Used for "@ai" in room chat and for splitting work. Runs on their own plan, like everything else.
+ */
+const READ_ONLY_TOOLS = ['room_status', 'read_notes', 'ask_log', 'chat_read'].map(t => `mcp__crewsync__${t}`).join(',');
+function askClaude(prompt: string, timeoutMs = 180_000): Promise<{ok: boolean; text?: string; error?: string}> {
+  return new Promise(resolve => {
+    const mcpFile = writeClaudeMcp();
+    const extra = (process.env.CREWSYNC_AI_ARGS ?? '').split(' ').filter(a => a && a !== '--permission-mode' && a !== 'acceptEdits');
+    const args = ['-p', prompt, '--mcp-config', mcpFile, '--strict-mcp-config', '--allowedTools', READ_ONLY_TOOLS, '--output-format', 'json', ...extra];
+    const child = spawn('claude', args, {cwd: projectDir, env: terminalEnv(), windowsHide: true});
+    let out = '';
+    let err = '';
+    child.stdout.on('data', d => (out += d));
+    child.stderr.on('data', d => (err += d));
+    child.stdin.end();
+    const timer = setTimeout(() => child.kill(), timeoutMs);
+    child.on('error', e => resolve({ok: false, error: `Could not start Claude Code: ${e.message}`}));
+    child.on('close', () => {
+      clearTimeout(timer);
+      try {
+        const r = JSON.parse(out) as {result?: string; is_error?: boolean};
+        if (r.is_error || !r.result) return resolve({ok: false, error: r.result || 'Claude Code gave no answer'});
+        resolve({ok: true, text: r.result.trim()});
+      } catch {
+        resolve({ok: false, error: (err || out).trim().slice(0, 300) || 'Claude Code gave no answer'});
+      }
+    });
+  });
+}
+
+ipcMain.handle('crewsync:ask-ai', async (_e, question: string) => {
+  const me = readJson<{name: string}>(identityFile());
+  return askClaude(
+    `You are answering in the CrewSync room chat on behalf of ${me?.name ?? 'this person'}. ` +
+      'Use the crewsync tools (room_status, read_notes, ask_log, chat_read) to answer only from what the room knows. ' +
+      'Reply in at most three short sentences of plain text, no headings or lists.\n\nQuestion: ' +
+      question,
+  );
+});
+
+export type SplitTask = {person: string; task: string; why: string};
+ipcMain.handle('crewsync:split-work', async (_e, goal: string) => {
+  const r = await askClaude(
+    'Split the following goal into one task per person currently in the CrewSync room. First call the crewsync ' +
+      'room_status tool to see who is in the room, what each is working on, which files are claimed, and the notes. ' +
+      'Give each person exactly one concrete task that does not overlap with the others, fits what they already work on, ' +
+      'and avoids files someone else claimed. Answer with only a JSON array, no other text, like ' +
+      '[{"person":"<exact name from room_status>","task":"<short task>","why":"<one short reason>"}].\n\nGoal: ' +
+      goal,
+  );
+  if (!r.ok) return r;
+  const m = r.text!.match(/\[[\s\S]*\]/);
+  try {
+    const tasks = JSON.parse(m ? m[0] : r.text!) as SplitTask[];
+    if (!Array.isArray(tasks) || !tasks.every(t => t.person && t.task)) throw new Error('bad shape');
+    return {ok: true, tasks};
+  } catch {
+    return {ok: false, error: 'Claude did not answer with a task list. Try again.'};
+  }
+});
+
 let win: BrowserWindow | null = null;
 
 function createWindow() {
@@ -123,7 +195,7 @@ const identityFile = () => join(crewsyncHome, 'identity.json');
 const roomFile = () => join(projectDir, '.crewsync', 'room.json');
 const DEFAULT_RELAY = process.env.CREWSYNC_RELAY ?? 'http://127.0.0.1:8787';
 
-type RoomSettings = {relay: string; roomId: string; sharing: boolean; files?: boolean};
+type RoomSettings = {relay: string; roomId: string; sharing: boolean; files?: boolean; aiBackup?: boolean};
 
 function writeRoom(room: RoomSettings) {
   mkdirSync(join(projectDir, '.crewsync'), {recursive: true});
@@ -199,6 +271,7 @@ ipcMain.handle('crewsync:room-leave', () => {
   rmSync(roomFile(), {force: true});
   syncFiles();
   rmSync(join(projectDir, '.crewsync', 'claude-mcp.json'), {force: true});
+  removeGeminiSettings(projectDir);
   return {ok: true};
 });
 
@@ -206,6 +279,13 @@ ipcMain.handle('crewsync:set-sharing', (_e, on: boolean) => {
   const room = readJson<{relay: string; roomId: string; sharing?: boolean}>(roomFile());
   if (!room) return {ok: false, error: 'Not in a room'};
   writeRoom({...room, sharing: !!on});
+  return {ok: true};
+});
+
+ipcMain.handle('crewsync:set-ai-backup', (_e, on: boolean) => {
+  const room = readJson<RoomSettings & {aiBackup?: boolean}>(roomFile());
+  if (!room) return {ok: false, error: 'Not in a room'};
+  writeRoom({...room, aiBackup: !!on} as RoomSettings);
   return {ok: true};
 });
 
@@ -231,6 +311,7 @@ ipcMain.handle('crewsync:config', () => ({
   identity: readJson<{id: string; name: string; agent: string}>(join(crewsyncHome, 'identity.json')),
   versions: {electron: process.versions.electron, node: process.versions.node},
   defaultRelay: DEFAULT_RELAY,
+  agents: detectAgents(),
 }));
 
 ipcMain.handle('crewsync:pty-spawn', (_e, id: string, cols: number, rows: number) => {
@@ -240,7 +321,10 @@ ipcMain.handle('crewsync:pty-spawn', (_e, id: string, cols: number, rows: number
     const args = process.platform === 'win32' ? ['-NoLogo'] : [];
     const term = pty().spawn(shell, args, {name: 'xterm-256color', cols, rows, cwd: projectDir, env: terminalEnv()});
     terminals.set(id, term);
-    term.onData(data => win?.webContents.send('crewsync:pty-data', id, data));
+    term.onData(data => {
+      win?.webContents.send('crewsync:pty-data', id, data);
+      outputWatchers.get(id)?.(data);
+    });
     // Self-test: type a command into the first terminal so a screenshot can prove it ran.
     if (process.env.CREWSYNC_SELFTEST && terminals.size === 1) {
       setTimeout(() => term.write('Write-Output ("crewsync terminal ok: " + (6*7))\r'), 2500);
@@ -259,8 +343,49 @@ ipcMain.handle('crewsync:pty-spawn', (_e, id: string, cols: number, rows: number
 ipcMain.handle('crewsync:ai-start', (_e, id: string, agent: string) => {
   const term = terminals.get(id);
   if (!term) return {ok: false, error: 'The terminal is not running'};
-  if (agent !== 'claude-code') return {ok: false, error: `${agent} arrives in milestone 8`};
-  const cmd = claudeCommand();
+  let cmd: string;
+  if (agent === 'claude-code') {
+    cmd = claudeCommand();
+  } else if (agent === 'gemini-cli') {
+    writeGeminiSettings({
+      projectDir,
+      pluginDir,
+      mcpArgs: [tsxCli, mcpCli],
+      env: {CREWSYNC_HOME: crewsyncHome, CREWSYNC_PROJECT: projectDir, CREWSYNC_AGENT: 'gemini-cli'},
+    });
+    // CREWSYNC_AGENT tells the hooks which AI is acting; it is removed again when Gemini exits.
+    // gemini.cmd, not gemini: PowerShell's script policy blocks npm's gemini.ps1 shim on many Windows setups.
+    const exe = process.platform === 'win32' ? 'gemini.cmd' : 'gemini';
+    cmd = `$env:CREWSYNC_AGENT='gemini-cli'; ${exe}${process.env.CREWSYNC_AI_ARGS_GEMINI ? ' ' + process.env.CREWSYNC_AI_ARGS_GEMINI : ''}; Remove-Item Env:CREWSYNC_AGENT`;
+  } else {
+    return {ok: false, error: `CrewSync can't start ${agent} yet`};
+  }
+  term.write(cmd + '\r');
+  return {ok: true, command: cmd};
+});
+
+// One-click preview: run the project's dev (or start) script in the given terminal and open the
+// local address it prints in the browser.
+ipcMain.handle('crewsync:preview-start', (_e, id: string) => {
+  const term = terminals.get(id);
+  if (!term) return {ok: false, error: 'The preview terminal is not running'};
+  const pkg = readJson<{scripts?: Record<string, string>}>(join(projectDir, 'package.json'));
+  const script = pkg?.scripts?.dev ? 'dev' : pkg?.scripts?.start ? 'start' : null;
+  if (!script) return {ok: false, error: 'This project has no "dev" or "start" script in package.json'};
+  let seen = '';
+  let opened = false;
+  outputWatchers.set(id, data => {
+    if (opened) return;
+    // eslint-disable-next-line no-control-regex
+    seen = (seen + data.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')).slice(-4000);
+    const m = seen.match(/https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):\d+[^\s'"]*/);
+    if (!m) return;
+    opened = true;
+    win?.webContents.send('crewsync:preview-url', m[0]);
+    if (!process.env.CREWSYNC_NO_OPEN) void shell.openExternal(m[0]);
+  });
+  // npm.cmd, not npm: PowerShell's script policy blocks npm.ps1 on many Windows setups.
+  const cmd = `${process.platform === 'win32' ? 'npm.cmd' : 'npm'} run ${script}`;
   term.write(cmd + '\r');
   return {ok: true, command: cmd};
 });
@@ -270,6 +395,7 @@ ipcMain.on('crewsync:pty-resize', (_e, id: string, cols: number, rows: number) =
   if (cols > 0 && rows > 0) terminals.get(id)?.resize(cols, rows);
 });
 ipcMain.on('crewsync:pty-kill', (_e, id: string) => {
+  outputWatchers.delete(id);
   terminals.get(id)?.kill();
   terminals.delete(id);
 });

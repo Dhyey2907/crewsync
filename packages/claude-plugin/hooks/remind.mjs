@@ -1,5 +1,5 @@
 // UserPromptSubmit hook: reminds Claude it works in a shared room, once per prompt.
-import {findProject, getState, loadIdentity, loadRoom, readStdin} from './room.mjs';
+import {findProject, forGemini, getState, loadIdentity, loadRoom, readStdin} from './room.mjs';
 
 const input = await readStdin();
 const project = findProject(input.cwd);
@@ -33,4 +33,6 @@ if (me) {
   }
 }
 
-process.stdout.write(JSON.stringify({hookSpecificOutput: {hookEventName: 'UserPromptSubmit', additionalContext: context + waiting}}));
+process.stdout.write(
+  JSON.stringify({hookSpecificOutput: {hookEventName: forGemini ? 'BeforeAgent' : 'UserPromptSubmit', additionalContext: context + waiting}}),
+);

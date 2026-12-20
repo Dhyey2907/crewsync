@@ -32,6 +32,7 @@ import Terminal from './Terminal';
 import NotesPanel from './NotesPanel';
 import WatchTerminal from './WatchTerminal';
 import {HandoffButton, HandoffInbox} from './Handoffs';
+import {BackupNotices, ChatPanel, SplitWorkButton, usageText, useOnlineNotices} from './Together';
 import {InviteButton, JoinOrCreate, SharingPanel, WelcomeName} from './RoomAccess';
 import {Banner} from '@astryxdesign/core/Banner';
 import {TermStore} from './useRoom';
@@ -152,6 +153,11 @@ function crewColumns(myId: string | undefined, now: number): TableColumn<Member>
             <Text type="supporting" color="secondary">
               {m.agent} · {seen(m, now)}
             </Text>
+            {usageText(m) && (
+              <Text type="supporting" color="secondary">
+                {usageText(m)}
+              </Text>
+            )}
           </VStack>
         </HStack>
       ),
@@ -196,6 +202,12 @@ export default function Workspace() {
   const {state, status, send, lastError, terms, sharers} = useRoom(config);
   const [shareTerminal, setShareTerminal] = useState(true);
   const [aiMessage, setAiMessage] = useState<string | null>(null);
+  useEffect(() => {
+    if (!aiMessage) return;
+    const t = setTimeout(() => setAiMessage(null), 6000);
+    return () => clearTimeout(t);
+  }, [aiMessage]);
+  useOnlineNotices(state, config?.identity?.id);
   const share = useTerminalSharing(shareTerminal && status === 'connected', send);
   const [view, setView] = useState<View>('crew');
   const [centerTab, setCenterTab] = useState('room');
@@ -203,6 +215,30 @@ export default function Workspace() {
 
   const reload = useCallback(() => void window.crewsync.config().then(setConfig), []);
   const files = useFiles();
+  const [previewOn, setPreviewOn] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  useEffect(() => {
+    const off = window.crewsync.onPreviewUrl(setPreviewUrl);
+    return () => {
+      off();
+    };
+  }, []);
+  // The preview terminal needs a moment to start its shell before the dev script can be typed in.
+  useEffect(() => {
+    if (!previewOn) return;
+    let tries = 0;
+    const t = setInterval(() => {
+      tries++;
+      void window.crewsync.startPreview('preview').then(r => {
+        if (r.ok || tries > 12 || r.error !== 'The preview terminal is not running') {
+          clearInterval(t);
+          setAiMessage(r.ok ? 'Starting the app…' : (r.error ?? 'Could not start the preview'));
+          if (!r.ok) setPreviewOn(false);
+        }
+      });
+    }, 500);
+    return () => clearInterval(t);
+  }, [previewOn]);
   useEffect(() => reload(), [reload]);
 
   const startPanel = useResizable({defaultSize: 280, minSize: 200, maxSize: 420, collapsible: true, collapsedSize: 0});
@@ -244,7 +280,7 @@ export default function Workspace() {
       {view === 'files' && <FilesPanel view={files.view} refresh={files.refresh} state={state} inRoom={!!config?.room} onChanged={reload} />}
       {view === 'notes' && <NotesPanel state={state} canSend={status === 'connected'} send={send} lastError={lastError} />}
       {view === 'claims' && <ClaimsPanel state={state} myId={me?.id} canSend={status === 'connected'} send={send} />}
-      {view === 'chat' && <Text color="secondary">Room chat arrives in milestone 9.</Text>}
+      {view === 'chat' && <ChatPanel state={state} myId={me?.id} canSend={status === 'connected'} send={send} lastError={lastError} />}
       {view === 'sharing' && config && (
         <SharingPanel
           config={config}
@@ -350,11 +386,13 @@ export default function Workspace() {
                           ) : state && members.length ? (
                             <VStack gap={0}>
                               <IncomingNotice view={files.view} state={state} onOpen={() => setView('files')} />
+                              <BackupNotices state={state} myId={me?.id} />
                               {me && <HandoffInbox state={state} myId={me.id} canSend={status === 'connected'} send={send} />}
                               {me && (
                                 <HStack gap={2} paddingInline={4} paddingBlockStart={3}>
                                   <HandoffButton state={state} myId={me.id} canSend={status === 'connected'} send={send} />
                                   <InviteButton isDisabled={status !== 'connected'} />
+                                  <SplitWorkButton state={state} myId={me.id} canSend={status === 'connected'} send={send} />
                                 </HStack>
                               )}
                               <Table<Member>
@@ -386,6 +424,7 @@ export default function Workspace() {
                               <StackItem size="fill">
                                 <TabList value={termTab} onChange={setTermTab} size="sm" hasDivider={false} style={styles.tabListPadding}>
                                   <Tab label={`${me?.name ?? 'You'} · terminal`} value="mine" />
+                                  {previewOn && <Tab label={previewUrl ? `Preview · ${previewUrl}` : 'Preview'} value="preview" />}
                                 </TabList>
                               </StackItem>
                               {aiMessage && <Text type="supporting" color="secondary">{aiMessage}</Text>}
@@ -394,17 +433,31 @@ export default function Workspace() {
                                 variant={shareTerminal && status === 'connected' ? 'success' : 'neutral'}
                               />
                               <Button
-                                label="Start Claude Code"
+                                label="Preview the app"
                                 size="sm"
-                                variant="primary"
-                                icon={<Icon icon={CommandLineIcon} size="sm" />}
-                                isDisabled={!config?.room}
-                                onClick={() =>
-                                  void window.crewsync.startAi('mine', 'claude-code').then(r => setAiMessage(r.ok ? 'Claude Code started in your terminal' : (r.error ?? 'Could not start')))
-                                }
+                                isDisabled={previewOn}
+                                onClick={() => {
+                                  setPreviewUrl(null);
+                                  setPreviewOn(true);
+                                  setTermTab('preview');
+                                }}
                               />
+                              {(config?.agents ?? []).filter(a => a.installed).map((a, i) => (
+                                <Button
+                                  key={a.id}
+                                  label={`Start ${a.name}`}
+                                  size="sm"
+                                  variant={i === 0 ? 'primary' : 'secondary'}
+                                  icon={<Icon icon={CommandLineIcon} size="sm" />}
+                                  isDisabled={!config?.room}
+                                  onClick={() =>
+                                    void window.crewsync.startAi('mine', a.id).then(r => setAiMessage(r.ok ? `${a.name} started in your terminal` : (r.error ?? 'Could not start')))
+                                  }
+                                />
+                              ))}
                             </HStack>
-                            {config && <Terminal id="mine" onOutput={share} />}
+                            {config && <Terminal id="mine" onOutput={share} isHidden={termTab !== 'mine'} />}
+                            {config && previewOn && <Terminal id="preview" isHidden={termTab !== 'preview'} />}
                           </Stack>
                         )}
                       </Stack>
@@ -420,7 +473,7 @@ export default function Workspace() {
                               Details
                             </Heading>
                             <MetadataList>
-                              <MetadataListItem label="You">{me ? `${me.name} (${me.agent})` : 'No identity yet'}</MetadataListItem>
+                              <MetadataListItem label="You">{me ? `${me.name} (${members.find(m => m.id === me.id)?.agent ?? me.agent})` : 'No identity yet'}</MetadataListItem>
                               <MetadataListItem label="Room">{config?.room?.roomId ?? 'None'}</MetadataListItem>
                               <MetadataListItem label="Relay">{config?.room?.relay ?? 'None'}</MetadataListItem>
                               <MetadataListItem label="Sharing">{config?.room ? (config.room.sharing === false ? 'Off' : 'On') : 'Off'}</MetadataListItem>

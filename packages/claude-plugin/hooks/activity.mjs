@@ -19,6 +19,18 @@ const t = input.tool_input ?? {};
 const file = t.file_path ?? t.notebook_path;
 let text = null;
 switch (input.tool_name) {
+  // Gemini CLI's file tools
+  case 'replace':
+    text = `edited ${toProjectPath(project, file) ?? 'a file outside the project'}`;
+    break;
+  case 'write_file':
+    text = `wrote ${toProjectPath(project, file) ?? 'a file outside the project'}`;
+    break;
+  case 'run_shell_command': {
+    const cmd = hide(String(t.command ?? '').split('\n')[0]).slice(0, 80);
+    text = cmd ? `ran: ${cmd}` : null;
+    break;
+  }
   case 'Edit':
   case 'MultiEdit':
   case 'NotebookEdit':

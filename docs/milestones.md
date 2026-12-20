@@ -228,3 +228,84 @@ Not covered yet:
 - Only the project's top-level `.gitignore` is read; `.gitignore` files in subfolders are not.
 - Going back to a restore point changes only your copy; to share that version, save the file again.
 - Very large projects were not tried; every catch-up sends whole files.
+
+## Milestone 8: other AIs, Gemini CLI (2026-12-21)
+
+Scope you chose: Gemini CLI only (OpenCode and Ollama skipped). Then, when Google refused your login, you chose to
+finish without a live Gemini model.
+
+- **Start Gemini CLI** button next to **Start Claude Code**. The window shows a Start button only for AI tools that are
+  installed (looked up on this laptop's PATH).
+- Gemini joins the room through the same parts as Claude Code: CrewSync writes its MCP server and the plugin's three
+  hooks into the project's `.gemini/settings.json` (merged with anything already there, no duplicates when started
+  again, and taken out again when you leave the room). Gemini refuses a settings file in a folder an administrator
+  doesn't own, so a private file in `.crewsync` is not an option.
+- The hooks run for Gemini with `--for=gemini`: the edit guard covers Gemini's `write_file` and `replace` and answers
+  in Gemini's format (`{"decision": "deny", "reason": ...}`); the activity hook reports `write_file`, `replace` and
+  `run_shell_command`; the reminder runs as Gemini's `BeforeAgent` hook.
+- The room shows the AI actually in use: the MCP server and hooks read `CREWSYNC_AGENT`, so Ben shows as `gemini-cli`.
+- `.gemini/` is never file-shared (it holds paths that only make sense on one laptop).
+- Gemini is started as `gemini.cmd` on Windows: PowerShell's script policy blocked npm's `gemini.ps1` shim here.
+- Tests: 1 new hook test (Gemini's deny format and activity lines; 9 total), 2 settings tests (merge, no duplicates,
+  clean removal), 1 file-sharing test (`.gemini` never shared). Desktop tests: 7.
+- Proof (`scripts/m8-gemini-window.mjs`, two real windows on screen 1, all 4 checks passed):
+  1. Ben's window offered **Start Claude Code** and **Start Gemini CLI**.
+  2. Pressing **Start Gemini CLI** wrote the settings (MCP server plus 3 hooks) and started Gemini CLI in Ben's CrewSync
+     terminal (`docs/evidence/m8-ben-gemini.png`).
+  3. Gemini's CrewSync connection joined the room: Ana's window listed Ben as `gemini-cli · Online`
+     (`docs/evidence/m8-ana-sees-gemini.png`). From a terminal, `gemini mcp list` showed `crewsync … Connected`.
+
+Not tested (and why):
+- **No live Gemini work.** Google answered this laptop's personal login with "This client is no longer supported for
+  Gemini Code Assist for individuals. To continue using Gemini, please migrate to the Antigravity suite of products."
+  So Gemini never ran a model: it never called CrewSync's tools, and its edit guard and reminder never fired inside a
+  real Gemini session. They were tested by feeding them Gemini-format input directly. A Gemini API key (or another
+  supported sign-in) is needed for a live run.
+- Gemini's hook config format was taken from its docs and `gemini mcp list`; only the MCP server part was confirmed
+  by Gemini itself.
+- OpenCode and Ollama were not built or tested (skipped). Other AI tools are not covered.
+- Gemini asks whether to trust the project folder before it reads `.gemini/settings.json`; CrewSync leaves that answer
+  to the person.
+
+## Milestone 9: chat, backups, notices, task split, usage, preview (2026-12-21)
+
+- **Room chat** (Chat panel): messages are kept by the room (last 300), so they wait for people who are away. Secret-looking
+  messages are refused. **@ai**: start a message with `@ai` and your own Claude Code answers in the chat, running once in the
+  background on your own plan with read-only room tools (`room_status`, `read_notes`, `ask_log`, `chat_read`). Your AI's answers
+  show as "Your AI" to you and "<name>'s AI" to others. Two new MCP tools, `chat_read` and `chat_post`, let any AI use the chat.
+- **AI chat backups** (off by default, switch in the Sharing panel): after each Claude turn a new plugin hook (Stop) sends the last
+  12 turns of the chat, text only (no tool output), with secret-looking turns dropped, capped at 16,000 characters. When someone is
+  offline, the Room tab says so and offers **Read their last chat**. Leaving the room deletes your backup.
+- **Online/offline notices** (switch in the Sharing panel, on by default; nothing is sent): a desktop notice when a teammate goes
+  offline (mentioning their backup if there is one) or comes back.
+- **Split work** (Room tab): say what to build; your Claude reads the room and proposes one task per person with a reason. **Send
+  to everyone** sets your own task and gives each friend theirs as a handoff they can take over or turn down, and posts a summary in
+  the chat.
+- **Usage**: the same Stop hook reports what your AI has used this session: tokens counted from Claude's replies, plus the cost
+  once Claude Code has recorded it (it writes its cost record just after the hook, so the first turn shows tokens only). The crew
+  table shows "$0.42 · 1.2M tokens this session".
+- **Preview the app**: runs the project's `dev` (or `start`) script in a Preview terminal tab, spots the local address it prints,
+  and opens it in the browser.
+- Fixes found while testing: preview and Gemini are started through `npm.cmd` / `gemini.cmd`, because PowerShell's script policy
+  blocks npm's `.ps1` shims here; usage no longer waits for a cost record that is written after the hook.
+- Tests: 2 new relay tests (17 total), 1 new hook test (usage plus opt-in backup; 10 total).
+- Proof (`scripts/m9-together.mjs`, two real windows on screen 1, real Claude Code three times, all 10 checks passed,
+  `docs/evidence/m9-run.txt`):
+  1. Ben's chat message reached Ana. Ana asked "@ai what did Ben just ask in the chat?" and her Claude answered in the chat:
+     'Ben asked: "Should trips have a budget field?"'.
+  2. Ben turned backups on and his real Claude finished a turn: Ana saw "336k tokens this session" for Ben.
+  3. Ben's window went away: Ana got the desktop notice "Ben (test) went offline. Their last AI chat backup is kept in the room.",
+     and **Read their last chat** showed what Ben asked his AI and its answer.
+  4. Ana wrote while Ben was away; when he came back the message was waiting, and Ana got "Ben (test) is back online."
+  5. Ana's Claude split "Add a shared packing list to each trip" into one task each; Ben received his as a handoff.
+  6. **Preview the app** ran `npm run dev`, found `http://localhost:5199/`, and the app answered 200.
+- Screenshots: `docs/evidence/m9-chat.png`, `m9-backup.png`, `m9-split.png`, `m9-preview.png`.
+
+Not covered yet:
+- The usage meter shows what was **used**, not what is **left**: Claude Code does not record the remaining allowance.
+- @ai, split work, usage and backups work with Claude Code only. Gemini CLI has the chat tools but could not be run live (milestone 8).
+- @ai and split work use the person's default Claude model unless set otherwise; the test pinned Opus 5.5 because this laptop's
+  default asks for usage credits.
+- Backups are only as fresh as the last finished turn: a laptop that dies mid-answer loses that answer.
+- Desktop notices were captured in the test, not shown on screen; how Windows displays them was not checked.
+- Preview runs one script and opens the first local address it prints; projects with several servers are not handled.

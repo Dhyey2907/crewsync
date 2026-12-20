@@ -32,7 +32,12 @@ export function loadRoomConfig(dir = projectDir()): RoomConfig | null {
 
 export function loadIdentity(home = crewsyncHome()): Identity {
   const file = join(home, 'identity.json');
-  if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8')) as Identity;
+  if (existsSync(file)) {
+    const me = JSON.parse(readFileSync(file, 'utf8')) as Identity;
+    // The AI in use right now (CrewSync sets this when it starts Gemini CLI, for example).
+    if (process.env.CREWSYNC_AGENT) me.agent = process.env.CREWSYNC_AGENT as AgentKind;
+    return me;
+  }
   mkdirSync(home, {recursive: true});
   const identity: Identity = {
     id: randomUUID(),

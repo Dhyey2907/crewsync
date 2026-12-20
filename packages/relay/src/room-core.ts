@@ -16,6 +16,8 @@ export type Reply = {to: 'sender' | 'all' | 'others' | {member: string}; msg: Se
 
 const NOTE_LIMIT = 300;
 const HANDOFF_LIMIT = 100;
+const CHAT_LIMIT = 300;
+const BACKUP_CHARS = 16_000;
 let counter = 0;
 const newId = (now: number) => `${now.toString(36)}-${(counter++).toString(36)}`;
 
@@ -28,6 +30,8 @@ export class RoomCore {
     this.state = saved ?? {roomId, members: [], claims: [], notes: [], handoffs: [], log: []};
     this.state.handoffs ??= []; // rooms saved before handoffs existed
     this.state.allowed ??= [];
+    this.state.chat ??= [];
+    this.state.backups ??= {};
     this.state.left ??= [];
   }
 
@@ -202,6 +206,34 @@ export class RoomCore {
         }
         return {replies: [this.snapshot()], memberId};
       }
+      case 'chat': {
+        const secret = looksSecret(msg.text);
+        if (secret) return {replies: [{to: 'sender', msg: {type: 'error', message: `Message not sent: it looks like it contains ${secret}.`}}], memberId};
+        this.state.chat!.push({id: newId(now), by: memberId, text: msg.text.trim(), at: now, ...(msg.ai ? {ai: true} : {})});
+        if (this.state.chat!.length > CHAT_LIMIT) this.state.chat!.splice(0, this.state.chat!.length - CHAT_LIMIT);
+        return {replies: [this.snapshot()], memberId};
+      }
+      case 'ai_backup': {
+        // Keep only the newest turns, within a size cap, with secret-looking turns dropped.
+        const lines: Array<{role: 'person' | 'ai'; text: string}> = [];
+        let size = 0;
+        for (const l of [...msg.lines].reverse()) {
+          if (looksSecret(l.text)) continue;
+          size += l.text.length;
+          if (size > BACKUP_CHARS) break;
+          lines.unshift(l);
+        }
+        this.state.backups![memberId] = {at: now, lines};
+        return {replies: [this.snapshot()], memberId};
+      }
+      case 'ai_backup_clear': {
+        delete this.state.backups![memberId];
+        return {replies: [this.snapshot()], memberId};
+      }
+      case 'usage': {
+        me.usage = {tokens: msg.tokens, at: now, ...(msg.costUSD !== undefined ? {costUSD: msg.costUSD} : {})};
+        return {replies: [this.snapshot()], memberId};
+      }
       case 'leave': {
         // Everything this person shared stops: claims released, open handoffs closed, terminal withdrawn.
         Object.assign(me, {hasLeft: true, online: false, task: null, files: [], lastSeen: now});
@@ -213,6 +245,8 @@ export class RoomCore {
           }
         }
         this.terms.delete(memberId);
+        delete this.state.backups![memberId];
+        delete me.usage;
         this.state.allowed = this.state.allowed!.filter(id => id !== memberId);
         this.state.left!.push(memberId);
         this.log(memberId, 'left the room', now);

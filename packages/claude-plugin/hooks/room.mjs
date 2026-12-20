@@ -30,7 +30,7 @@ export function loadRoom(project) {
   try {
     const raw = JSON.parse(readFileSync(join(project, '.crewsync', 'room.json'), 'utf8'));
     if (!raw.relay || !raw.roomId) return null;
-    return {relay: String(raw.relay).replace(/\/+$/, ''), roomId: raw.roomId, sharing: raw.sharing !== false};
+    return {relay: String(raw.relay).replace(/\/+$/, ''), roomId: raw.roomId, sharing: raw.sharing !== false, aiBackup: raw.aiBackup === true};
   } catch {
     return null;
   }
@@ -39,11 +39,20 @@ export function loadRoom(project) {
 export function loadIdentity() {
   const home = resolve(process.env.CREWSYNC_HOME ?? join(homedir(), '.crewsync'));
   try {
-    return JSON.parse(readFileSync(join(home, 'identity.json'), 'utf8'));
+    const me = JSON.parse(readFileSync(join(home, 'identity.json'), 'utf8'));
+    // The AI in use right now (set when CrewSync starts Gemini CLI, for example).
+    if (process.env.CREWSYNC_AGENT) me.agent = process.env.CREWSYNC_AGENT;
+    return me;
   } catch {
     return null;
   }
 }
+
+/**
+ * Which AI tool is running this hook. Claude Code is the default; Gemini CLI hooks pass --for=gemini.
+ * The two read the same input fields but expect different answers.
+ */
+export const forGemini = process.argv.includes('--for=gemini');
 
 /** Project-relative path with forward slashes, or null if outside the project. */
 export function toProjectPath(project, file) {

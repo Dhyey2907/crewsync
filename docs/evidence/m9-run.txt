@@ -1,0 +1,12 @@
+ok   Ben's chat message reaches Ana
+ok   @ai: Ana's own Claude answered in the chat from what the room knows (Your AI AI 02:53 AM Ben asked: "Should trips have a budget field?")
+ok   Ana sees Ben's AI usage (cost and tokens this session) (336k tokens this session)
+ok   Ana got a desktop notice that Ben went offline (Ben (test) went offline. Their last AI chat backup is kept in the room.)
+ok   Ana's Room tab says Ben is offline and offers his last AI chat
+ok   Ben's last AI chat backup is readable, with what he asked his AI
+ok   A message written while Ben was away is waiting for him
+ok   Ana got a notice that Ben is back online
+ok   Split work: Ana's AI gave each person a task and Ben received his as a handoff
+ok   Preview: the dev script ran and the app answers at the address it printed (http://localhost:5199/ -> 200)
+PASS
+exit 0

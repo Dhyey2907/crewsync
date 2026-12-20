@@ -5,10 +5,11 @@ import type {FilesView} from './files';
 
 export type CrewsyncConfig = {
   projectDir: string;
-  room: {relay: string; roomId: string; sharing?: boolean; files?: boolean} | null;
+  room: {relay: string; roomId: string; sharing?: boolean; files?: boolean; aiBackup?: boolean} | null;
   identity: {id: string; name: string; agent: string} | null;
   versions: {electron: string; node: string};
   defaultRelay: string;
+  agents: Array<{id: 'claude-code' | 'gemini-cli'; name: string; installed: boolean}>;
 };
 
 export type Result<T = Record<string, unknown>> = {ok: boolean; error?: string; data?: T};
@@ -46,6 +47,16 @@ const api = {
       ipcRenderer.on('crewsync:files-activity', h);
       return () => ipcRenderer.off('crewsync:files-activity', h);
     },
+  },
+  askAi: (question: string): Promise<{ok: boolean; text?: string; error?: string}> => ipcRenderer.invoke('crewsync:ask-ai', question),
+  splitWork: (goal: string): Promise<{ok: boolean; tasks?: Array<{person: string; task: string; why: string}>; error?: string}> =>
+    ipcRenderer.invoke('crewsync:split-work', goal),
+  setAiBackup: (on: boolean): Promise<Result> => ipcRenderer.invoke('crewsync:set-ai-backup', on),
+  startPreview: (id: string): Promise<{ok: boolean; command?: string; error?: string}> => ipcRenderer.invoke('crewsync:preview-start', id),
+  onPreviewUrl: (cb: (url: string) => void) => {
+    const h = (_: unknown, url: string) => cb(url);
+    ipcRenderer.on('crewsync:preview-url', h);
+    return () => ipcRenderer.off('crewsync:preview-url', h);
   },
   startAi: (id: string, agent: string): Promise<{ok: boolean; command?: string; error?: string}> =>
     ipcRenderer.invoke('crewsync:ai-start', id, agent),

@@ -25,7 +25,20 @@ export type Member = {
   online: boolean;
   lastSeen: number; // ms since epoch
   hasLeft?: boolean; // left the room; kept only so their name shows in the history
+  /** What this person's AI has used in its current session, as the AI tool reports it. */
+  usage?: {costUSD?: number; tokens: number; at: number};
 };
+
+export type ChatMessage = {
+  id: string;
+  by: string; // member id
+  text: string;
+  at: number;
+  ai?: boolean; // written by that person's AI (for example an @ai answer), not by them
+};
+
+/** The last few turns of someone's AI chat, kept by the room only if they switched backups on. */
+export type AiBackup = {at: number; lines: Array<{role: 'person' | 'ai'; text: string}>};
 
 export type Claim = {
   path: string; // project-relative, forward slashes
@@ -72,6 +85,8 @@ export type RoomState = {
   notes: Note[];
   handoffs: Handoff[]; // newest last, capped
   log: LogEntry[]; // newest last, capped
+  chat?: ChatMessage[]; // newest last, capped
+  backups?: Record<string, AiBackup>; // by member id
   /** Rooms made with "Create a room" only let in their creator and people with an invite. */
   inviteOnly?: boolean;
   allowed?: string[]; // member ids let in by an invite
@@ -102,6 +117,10 @@ export type ClientMessage =
   | {type: 'term'; data: string} // a chunk of this person's terminal output, already redacted
   | {type: 'term_stop'} // this person stopped sharing their terminal
   | {type: 'peer'; to?: string; payload: PeerPayload} // passed straight to others (or one person); never stored
+  | {type: 'chat'; text: string; ai?: boolean}
+  | {type: 'ai_backup'; lines: Array<{role: 'person' | 'ai'; text: string}>} // replaces this person's backup
+  | {type: 'ai_backup_clear'}
+  | {type: 'usage'; costUSD?: number; tokens: number}
   | {type: 'leave'} // stop being in this room: claims released, handoffs closed, reconnects refused
   | {type: 'ping'};
 
@@ -185,6 +204,21 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       if (raw.length > PEER_MESSAGE_LIMIT) return null;
       return {type: 'peer', ...(m.to ? {to: m.to as string} : {}), payload: payload as PeerPayload};
     }
+    case 'chat':
+      if (!str(m.text, 4000) || !(m.text as string).trim()) return null;
+      return {type: 'chat', text: m.text as string, ...(m.ai === true ? {ai: true} : {})};
+    case 'ai_backup': {
+      const lines = m.lines as Array<{role?: unknown; text?: unknown}>;
+      if (!Array.isArray(lines) || lines.length > 40) return null;
+      if (!lines.every(l => (l.role === 'person' || l.role === 'ai') && str(l.text, 4000))) return null;
+      return {type: 'ai_backup', lines: lines as Array<{role: 'person' | 'ai'; text: string}>};
+    }
+    case 'ai_backup_clear':
+      return {type: 'ai_backup_clear'};
+    case 'usage':
+      if (typeof m.tokens !== 'number' || m.tokens < 0) return null;
+      if (m.costUSD !== undefined && (typeof m.costUSD !== 'number' || m.costUSD < 0)) return null;
+      return {type: 'usage', tokens: m.tokens, ...(m.costUSD !== undefined ? {costUSD: m.costUSD} : {})};
     case 'leave':
       return {type: 'leave'};
     case 'ping':

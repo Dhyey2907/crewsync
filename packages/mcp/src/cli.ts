@@ -2,7 +2,8 @@
 // CrewSync MCP server. Any AI tool that speaks MCP (Claude Code, Gemini CLI,
 // OpenCode, ...) starts this over stdio inside a project folder.
 // Tools so far: room_status (milestone 0), set_task (milestone 1), add_note and read_notes (milestone 2),
-// claim_files and release_files (milestone 3), hand_off, accept_handoff and ask_log (milestone 5).
+// claim_files and release_files (milestone 3), hand_off, accept_handoff and ask_log (milestone 5),
+// chat_read and chat_post (milestone 9).
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {z} from 'zod';
 import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -332,6 +333,47 @@ server.registerTool(
     if (!rows.length) return text('Nothing in the room log matches.');
     const when = (t: number) => new Date(t).toISOString().slice(11, 16) + ' UTC';
     return text(rows.map(l => `- ${when(l.at)} ${name(l.by)} ${l.text}`).join('\n'));
+  },
+);
+
+server.registerTool(
+  'chat_read',
+  {
+    title: 'Read the room chat',
+    description: "Shows the room's recent chat messages: what people (and their AIs) said to each other, newest last.",
+    inputSchema: {count: z.number().int().min(1).max(100).default(20)},
+  },
+  async ({count}) => {
+    const why = unavailable();
+    if (why) return why;
+    const st = relay!.state!;
+    const name = (id: string) => st.members.find(m => m.id === id)?.name ?? id;
+    const rows = (st.chat ?? []).slice(-count);
+    if (!rows.length) return text('Nobody has written in the room chat yet.');
+    const when = (t: number) => new Date(t).toISOString().slice(11, 16) + ' UTC';
+    return text(rows.map(c => `- ${when(c.at)} ${name(c.by)}${c.ai ? "'s AI" : ''}: ${c.text}`).join('\n'));
+  },
+);
+
+server.registerTool(
+  'chat_post',
+  {
+    title: 'Write in the room chat',
+    description: "Posts a short message in the room chat, marked as written by this person's AI. Use it only when the person asks you to tell the room something.",
+    inputSchema: {text: z.string().min(1).max(2000)},
+  },
+  async ({text: msg}) => {
+    const why = unavailable();
+    if (why) return why;
+    const secret = looksSecret(msg);
+    if (secret) return text(`Not posted: it looks like it contains ${secret}.`, true);
+    const before = relay!.state!.chat?.length ?? 0;
+    try {
+      await relay!.request({type: 'chat', text: msg, ai: true}, isStateWhere(st => (st.chat?.length ?? 0) > before || !!st.chat?.some(c => c.by === me.id && c.text === msg.trim())));
+    } catch (err) {
+      return text(relay!.lastError ?? String(err), true);
+    }
+    return text('Posted in the room chat.');
   },
 );
 

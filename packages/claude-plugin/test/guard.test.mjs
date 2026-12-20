@@ -89,3 +89,43 @@ test('the reminder mentions a task handed to you', async () => {
   const ana2 = run(remind, ana, {hook_event_name: 'UserPromptSubmit', cwd: project, prompt: 'hi'});
   assert.doesNotMatch(ana2.hookSpecificOutput.additionalContext, /Waiting for you/);
 });
+
+test('for Gemini CLI the guard answers in its format, and its file tools are reported', async () => {
+  const r = spawnSync(process.execPath, [guard, '--for=gemini'], {
+    input: JSON.stringify({hook_event_name: 'BeforeTool', tool_name: 'write_file', cwd: project, tool_input: {file_path: join(project, 'src/Home.tsx'), content: 'x'}}),
+    env: {...process.env, CREWSYNC_HOME: ben, CREWSYNC_PROJECT: '', CREWSYNC_AGENT: 'gemini-cli'},
+    encoding: 'utf8',
+  });
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.decision, 'deny');
+  assert.match(out.reason, /claimed by Ana/);
+  const activity = fileURLToPath(new URL('../hooks/activity.mjs', import.meta.url));
+  spawnSync(process.execPath, [activity, '--for=gemini'], {
+    input: JSON.stringify({tool_name: 'replace', cwd: project, tool_input: {file_path: join(project, 'server/api.ts')}}),
+    env: {...process.env, CREWSYNC_HOME: ben, CREWSYNC_PROJECT: '', CREWSYNC_AGENT: 'gemini-cli'},
+  });
+  const state = await fetch(`http://127.0.0.1:8787/rooms/${roomId}/state`).then(r2 => r2.json());
+  assert.ok(state.log.some(l => l.by === `ben-${roomId}` && l.text === 'edited server/api.ts'));
+});
+
+test('at the end of a turn: usage is reported, and the chat is backed up only when switched on', async () => {
+  const turnEnd = fileURLToPath(new URL('../hooks/turn-end.mjs', import.meta.url));
+  const transcript = join(base, 'transcript.jsonl');
+  writeFileSync(transcript, [
+    {type: 'user', message: {content: 'add a members table'}},
+    {type: 'assistant', message: {id: 'm1', usage: {input_tokens: 10, output_tokens: 20, cache_read_input_tokens: 70}, content: [{type: 'text', text: 'Added trip_members.'}]}},
+    {type: 'assistant', message: {id: 'm1', usage: {input_tokens: 10, output_tokens: 20, cache_read_input_tokens: 70}, content: [{type: 'tool_use', name: 'Write'}]}},
+    {type: 'user', message: {content: [{type: 'tool_result', content: 'file written'}]}},
+    {type: 'cost-state', totalCostUSD: 0.5, modelUsage: {m: {inputTokens: 10, outputTokens: 20, cacheReadInputTokens: 70, cacheCreationInputTokens: 0}}},
+  ].map(x => JSON.stringify(x)).join('\n'));
+  const state = () => fetch(`http://127.0.0.1:8787/rooms/${roomId}/state`).then(r => r.json());
+  run(turnEnd, ana, {hook_event_name: 'Stop', cwd: project, transcript_path: transcript});
+  let s = await state();
+  const anaM = s.members.find(m => m.id === `ana-${roomId}`);
+  assert.deepEqual([anaM.usage.costUSD, anaM.usage.tokens], [0.5, 100]);
+  assert.equal(s.backups?.[`ana-${roomId}`], undefined, 'no backup while the switch is off');
+  writeFileSync(join(project, '.crewsync', 'room.json'), JSON.stringify({relay: 'http://127.0.0.1:8787', roomId, sharing: true, aiBackup: true}));
+  run(turnEnd, ana, {hook_event_name: 'Stop', cwd: project, transcript_path: transcript});
+  s = await state();
+  assert.deepEqual(s.backups[`ana-${roomId}`].lines, [{role: 'person', text: 'add a members table'}, {role: 'ai', text: 'Added trip_members.'}]);
+});
