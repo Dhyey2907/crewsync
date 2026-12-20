@@ -34,6 +34,12 @@ export class TermStore {
 export type RoomStatus = 'no-room' | 'paused' | 'connecting' | 'connected' | 'offline';
 
 export function useRoom(config: CrewsyncConfig | null) {
+  // Reconnect only when something that matters for the connection changes (not, say, the files switch).
+  const roomKey = config
+    ? JSON.stringify([config.room?.relay, config.room?.roomId, config.room?.sharing !== false, config.identity?.id, config.identity?.name])
+    : null;
+  const configRef = useRef(config);
+  configRef.current = config;
   const [state, setState] = useState<RoomState | null>(null);
   const [status, setStatus] = useState<RoomStatus>('connecting');
   const [lastError, setLastError] = useState<string | null>(null);
@@ -42,6 +48,7 @@ export function useRoom(config: CrewsyncConfig | null) {
   const [sharers, setSharers] = useState<string[]>([]);
 
   useEffect(() => {
+    const config = configRef.current;
     if (!config) return;
     const {room, identity} = config;
     // Changing rooms, leaving or pausing: forget everything about the previous room first.
@@ -51,6 +58,14 @@ export function useRoom(config: CrewsyncConfig | null) {
     if (!room || !identity) return setStatus('no-room');
     if (room.sharing === false) return setStatus('paused');
     let ws: WebSocket | null = null;
+    let askedFiles = false;
+    // File sharing lives in the main process; it talks to the room through this connection.
+    const offSend = window.crewsync.files.onSend((payload, to) => {
+      if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({type: 'peer', ...(to ? {to} : {}), payload}));
+    });
+    const offActivity = window.crewsync.files.onActivity(text => {
+      if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({type: 'activity', text}));
+    });
     let stopped = false;
     let retry: ReturnType<typeof setTimeout>;
     const open = () => {
@@ -58,12 +73,21 @@ export function useRoom(config: CrewsyncConfig | null) {
       ws = new WebSocket(`${room.relay.replace(/^http/, 'ws')}/rooms/${room.roomId}/ws`);
       socket.current = ws;
       ws.onopen = () => {
+        askedFiles = false;
         setStatus('connected');
         ws?.send(JSON.stringify({type: 'hello', version: PROTOCOL_VERSION, member: identity}));
       };
       ws.onmessage = e => {
         const msg = JSON.parse(String(e.data)) as ServerMessage;
-        if (msg.type === 'state') setState(msg.state);
+        if (msg.type === 'state') {
+          setState(msg.state);
+          // First room state after connecting: ask the others what files they have.
+          if (!askedFiles) {
+            askedFiles = true;
+            window.crewsync.files.connected();
+          }
+        }
+        if (msg.type === 'peer') window.crewsync.files.peer(msg.from, msg.payload);
         if (msg.type === 'error') setLastError(msg.message);
         if (msg.type === 'term') {
           if (!terms.has(msg.from)) setSharers(x => (x.includes(msg.from) ? x : [...x, msg.from]));
@@ -82,11 +106,13 @@ export function useRoom(config: CrewsyncConfig | null) {
     };
     open();
     return () => {
+      offSend();
+      offActivity();
       stopped = true;
       clearTimeout(retry);
       ws?.close();
     };
-  }, [config]);
+  }, [roomKey]);
 
   const send = useCallback((msg: ClientMessage) => {
     setLastError(null);

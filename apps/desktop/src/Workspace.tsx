@@ -19,6 +19,7 @@ import {Divider} from '@astryxdesign/core/Divider';
 import {VisuallyHidden} from '@astryxdesign/core/VisuallyHidden';
 import {
   UserGroupIcon,
+  FolderIcon,
   DocumentTextIcon,
   LockClosedIcon,
   ChatBubbleLeftRightIcon,
@@ -39,6 +40,7 @@ import {Card} from '@astryxdesign/core/Card';
 import {Grid} from '@astryxdesign/core/Grid';
 import {redactSecrets, TERM_CHUNK_LIMIT, type ClientMessage, type RoomState} from '@crewsync/shared';
 import ClaimsPanel from './ClaimsPanel';
+import FilesPanel, {IncomingNotice, useFiles} from './FilesPanel';
 
 const styles: Record<string, CSSProperties> = {
   fill: {height: '100%'},
@@ -48,7 +50,7 @@ const styles: Record<string, CSSProperties> = {
   center: {overflow: 'auto', minHeight: 0},
 };
 
-type View = 'crew' | 'notes' | 'claims' | 'chat' | 'sharing';
+type View = 'crew' | 'files' | 'notes' | 'claims' | 'chat' | 'sharing';
 
 /** Batches your terminal output, hides secrets, and sends it to the room while sharing is on. */
 function useTerminalSharing(isOn: boolean, send: (m: ClientMessage) => boolean) {
@@ -200,6 +202,7 @@ export default function Workspace() {
   const [termTab, setTermTab] = useState('mine');
 
   const reload = useCallback(() => void window.crewsync.config().then(setConfig), []);
+  const files = useFiles();
   useEffect(() => reload(), [reload]);
 
   const startPanel = useResizable({defaultSize: 280, minSize: 200, maxSize: 420, collapsible: true, collapsedSize: 0});
@@ -212,6 +215,7 @@ export default function Workspace() {
 
   const activity: Array<{id: View; label: string; icon: typeof UserGroupIcon}> = [
     {id: 'crew', label: 'Crew', icon: UserGroupIcon},
+    {id: 'files', label: 'Files', icon: FolderIcon},
     {id: 'notes', label: 'Notes', icon: DocumentTextIcon},
     {id: 'claims', label: 'Claims', icon: LockClosedIcon},
     {id: 'chat', label: 'Chat', icon: ChatBubbleLeftRightIcon},
@@ -237,6 +241,7 @@ export default function Workspace() {
         ) : (
           <Text color="secondary">Nobody here yet.</Text>
         ))}
+      {view === 'files' && <FilesPanel view={files.view} refresh={files.refresh} state={state} inRoom={!!config?.room} onChanged={reload} />}
       {view === 'notes' && <NotesPanel state={state} canSend={status === 'connected'} send={send} lastError={lastError} />}
       {view === 'claims' && <ClaimsPanel state={state} myId={me?.id} canSend={status === 'connected'} send={send} />}
       {view === 'chat' && <Text color="secondary">Room chat arrives in milestone 9.</Text>}
@@ -344,6 +349,7 @@ export default function Workspace() {
                             </VStack>
                           ) : state && members.length ? (
                             <VStack gap={0}>
+                              <IncomingNotice view={files.view} state={state} onOpen={() => setView('files')} />
                               {me && <HandoffInbox state={state} myId={me.id} canSend={status === 'connected'} send={send} />}
                               {me && (
                                 <HStack gap={2} paddingInline={4} paddingBlockStart={3}>

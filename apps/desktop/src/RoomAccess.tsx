@@ -166,12 +166,13 @@ export function SharingPanel(props: {
         <ListItem label={<Text>Notes, claims and handoffs you make</Text>} />
         <ListItem label={<Text>One line per edit or command your AI runs</Text>} />
         <ListItem label={<Text>Your terminal, if the switch above is on</Text>} />
+        <ListItem label={<Text>Files you save, if file sharing is on (Files panel)</Text>} />
       </List>
       <Text type="label" color="secondary">
         Never sent
       </Text>
       <List density="compact">
-        <ListItem label={<Text>The contents of your files</Text>} description={<Text type="supporting" color="secondary">File sharing arrives later and will ask first</Text>} />
+        <ListItem label={<Text>The contents of your files, unless you turn on file sharing</Text>} description={<Text type="supporting" color="secondary">In the Files panel. Even then: never .env or key files, anything in .gitignore, or files that look like they contain a key</Text>} />
         <ListItem label={<Text>.env files and anything in .gitignore</Text>} />
         <ListItem label={<Text>Your AI account or sign-in</Text>} />
         <ListItem label={<Text>Your chat with your AI</Text>} description={<Text type="supporting" color="secondary">Except what shows in your terminal while terminal sharing is on</Text>} />

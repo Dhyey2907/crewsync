@@ -173,3 +173,15 @@ test('leaving releases claims, closes handoffs, stops the terminal and refuses r
   assert.equal(room.handle(null, hello('b', 'Ben'), 5).memberId, 'b');
   assert.equal(room.state.members.find(m => m.id === 'b')!.hasLeft, false);
 });
+
+test('file messages go to the others or to one person, and are never stored', () => {
+  const room = new RoomCore('test-room');
+  room.handle(null, hello('a', 'Ana'), 0);
+  room.handle(null, hello('b', 'Ben'), 0);
+  const payload = {kind: 'file', path: 'src/a.ts', hash: 'h', prevHash: null, size: 3, chunk: 0, chunks: 1, data: 'YWJj', reason: 'changed'} as const;
+  assert.deepEqual(room.handle('a', {type: 'peer', payload}, 1).replies, [{to: 'others', msg: {type: 'peer', from: 'a', payload}}]);
+  assert.deepEqual(room.handle('a', {type: 'peer', to: 'b', payload: {kind: 'manifest_request'}}, 1).replies[0].to, {member: 'b'});
+  assert.equal(room.handle('a', {type: 'peer', to: 'zz', payload: {kind: 'manifest_request'}}, 1).replies[0].msg.type, 'error');
+  assert.equal(JSON.stringify(room.state).includes('YWJj'), false);
+  assert.equal(room.state.log.some(l => l.text.includes('src/a.ts')), false);
+});

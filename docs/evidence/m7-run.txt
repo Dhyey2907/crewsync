@@ -1,0 +1,12 @@
+ok   Ana and Ben are in one room (9TY8-GRN-Q2W)
+ok   Ben is offered Ana's files to bring in (2 files)
+ok   Ana's src/a.ts is now in Ben's folder, byte for byte
+ok   .env, the ignored files and the file with a key never reached Ben (none of them)
+ok   nothing secret sits in Ben's incoming folder either
+ok   Ana's Claude edited src/a.ts and the change came into Ben's folder by itself
+ok   A file changed on both sides shows as a conflict for Ben
+ok   Ben keeps his own version until he picks
+ok   Take theirs puts Ana's version in Ben's folder
+ok   Go back restores Ben's own version from the restore point
+PASS
+exit 0

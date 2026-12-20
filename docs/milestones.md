@@ -181,3 +181,50 @@ Not covered yet:
 - Leaving is only as fast as each laptop's connection: about a second here, on one laptop.
 - During testing the relay started with `nohup` died once partway through a run; it is now run as a proper
   background task. The relay itself showed no error.
+
+## Milestone 7: files between laptops without Git (2026-12-21)
+
+- **File sharing** (off until you turn it on in the new **Files** panel; it explains what it does first). When you save
+  a file, its new version goes to everyone in the room; their saves come to you. No Git, no GitHub.
+- **Never sent:** `.crewsync/`, `.git/`, `node_modules/`, `.env` files, key files (`.pem`, `.key`, `id_rsa`, …),
+  anything in the project's `.gitignore`, files over 2 MB, and files whose text looks like it holds a key or password.
+  The Files panel lists everything held back and why. The receiving side refuses those too, and refuses any path that
+  tries to leave the project.
+- **The relay only passes files along** (a new `peer` message, sent to the others or to one person). It never stores,
+  logs or reads them. Files go in 192 KB pieces and are checked against their sha256 when they arrive.
+- **Catching up:** when you connect or turn sharing on, CrewSync asks the others what they have and requests anything
+  you don't, so a newcomer gets the project.
+- **Bringing changes in:** changes wait under **Incoming** with **Bring in** / **Bring all in**, or come in by
+  themselves with **Bring in changes automatically**. The Room tab says "Ana changed N files" with **Review**.
+- **Conflicts:** a file changed on both sides since the last version both had never comes in by itself. You pick
+  **Take theirs** or **Keep mine**.
+- **Restore points:** saved by themselves before anything is overwritten (and before going back). **Go back** puts
+  the files back. Going back is not sent to the room.
+- Bug found and fixed: one record served as both "last version I sent" and "last version we both had", so after
+  sharing your own edit a friend's different edit would have overwritten yours without asking. They are now separate.
+- Bug found and fixed: changing a setting (like turning file sharing on) reconnected the window to the room, so
+  everyone briefly showed as offline. It now reconnects only when the room, sharing or your name changes.
+- Tests: 1 new relay test (15 total); 4 file-engine tests that run two engines in two temp folders
+  (`apps/desktop/test/files.test.ts`): newcomer catch-up with nothing secret or ignored sent (the `.env` file is never
+  even named), automatic bring-in, conflict plus take-theirs plus go-back, and paths that try to leave the project.
+- Proof (`scripts/m7-files.mjs`, Playwright driving two real windows on screen 1, all 10 checks passed,
+  `docs/evidence/m7-run.txt`):
+  1. Ana and Ben in one room; both turned file sharing on.
+  2. Ben was offered Ana's 2 shareable files and brought them in; `src/a.ts` arrived byte for byte.
+  3. `.env`, `dist/bundle.js`, `private-notes.txt` (both in `.gitignore`) and `src/config.ts` (holds a key) never
+     reached Ben's folder, nor his incoming store.
+  4. With automatic mode on, Ana's real Claude Code added `double()` to `src/a.ts`; the change came into Ben's folder
+     by itself.
+  5. Both changed `src/a.ts`: Ben saw a conflict and kept his version until he picked; **Take theirs** brought Ana's in;
+     **Go back** restored his.
+- Screenshots: `docs/evidence/m7-ben-incoming.png`, `m7-ana-not-shared.png`, `m7-ben-feed.png`, `m7-ben-conflict.png`,
+  `m7-ben-restore.png`.
+
+Not covered yet:
+- Files pass through the relay without end-to-end encryption. The relay does not keep them, but whoever runs it could
+  read them in transit. Encrypting with a key only the room's people hold is the next privacy step.
+- Deleted and renamed files are not shared yet; only saved files are.
+- Catching up only works while someone who has the files is online. Nothing is kept for people who are offline.
+- Only the project's top-level `.gitignore` is read; `.gitignore` files in subfolders are not.
+- Going back to a restore point changes only your copy; to share that version, save the file again.
+- Very large projects were not tried; every catch-up sends whole files.

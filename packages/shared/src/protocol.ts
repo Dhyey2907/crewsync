@@ -101,6 +101,7 @@ export type ClientMessage =
   | {type: 'handoff_answer'; id: string; accept: boolean}
   | {type: 'term'; data: string} // a chunk of this person's terminal output, already redacted
   | {type: 'term_stop'} // this person stopped sharing their terminal
+  | {type: 'peer'; to?: string; payload: PeerPayload} // passed straight to others (or one person); never stored
   | {type: 'leave'} // stop being in this room: claims released, handoffs closed, reconnects refused
   | {type: 'ping'};
 
@@ -113,6 +114,7 @@ export type ServerMessage =
   | {type: 'claim_result'; granted: string[]; conflicts: ClaimConflict[]}
   | {type: 'term'; from: string; data: string}
   | {type: 'term_stop'; from: string}
+  | {type: 'peer'; from: string; payload: PeerPayload}
   | {type: 'error'; message: string}
   | {type: 'pong'};
 
@@ -176,6 +178,13 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       return {type: 'term', data: m.data};
     case 'term_stop':
       return {type: 'term_stop'};
+    case 'peer': {
+      if (m.to !== undefined && !str(m.to, 64)) return null;
+      const payload = m.payload as {kind?: unknown} | undefined;
+      if (!payload || typeof payload !== 'object' || typeof payload.kind !== 'string') return null;
+      if (raw.length > PEER_MESSAGE_LIMIT) return null;
+      return {type: 'peer', ...(m.to ? {to: m.to as string} : {}), payload: payload as PeerPayload};
+    }
     case 'leave':
       return {type: 'leave'};
     case 'ping':
@@ -218,4 +227,33 @@ export function redactSecrets(text: string): string {
     .replace(/\bAIza[0-9A-Za-z_-]{30,}\b/g, '[key hidden]')
     .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, '[token hidden]')
     .replace(/\b((?:password|passwd|pwd|secret|api[_-]?key|token)\s*[:=]\s*)\S{6,}/gi, '$1[hidden]');
+}
+
+// ---- file sharing between laptops (milestone 7) ----
+// The relay only passes these along; it never stores or reads them.
+
+/** Largest single message the relay accepts, and the file-content slice sent per message. */
+export const PEER_MESSAGE_LIMIT = 400_000;
+export const FILE_CHUNK_BYTES = 192_000;
+/** Files bigger than this are not shared. */
+export const FILE_SIZE_LIMIT = 2_000_000;
+
+export type FileEntry = {path: string; hash: string; size: number};
+
+export type PeerPayload =
+  /** "Tell me what you have": sent when someone connects or turns file sharing on. */
+  | {kind: 'manifest_request'}
+  /** The files this person shares, by hash. */
+  | {kind: 'manifest'; files: FileEntry[]}
+  /** "Send me these." */
+  | {kind: 'file_request'; paths: string[]}
+  /** One slice of one file version. prevHash is the version the sender changed (null if new to them). */
+  | {kind: 'file'; path: string; hash: string; prevHash: string | null; size: number; chunk: number; chunks: number; data: string; reason: 'changed' | 'catch-up'};
+
+/** sha256 hex is 64 characters; paths must stay inside the project. */
+export function isSafeSharedPath(p: string): boolean {
+  if (!p || p.length > 400 || p.includes('\0')) return false;
+  const n = normalizePath(p);
+  if (n.startsWith('/') || /^[A-Za-z]:/.test(n)) return false;
+  return !n.split('/').some(part => part === '..' || part === '');
 }

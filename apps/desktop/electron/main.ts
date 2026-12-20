@@ -3,6 +3,8 @@
 import {app, BrowserWindow, ipcMain, nativeTheme, screen} from 'electron';
 import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
+import {FileSync} from './files';
+import type {PeerPayload} from '@crewsync/shared';
 import {homedir} from 'node:os';
 import {join, resolve} from 'node:path';
 import type {IPty} from 'node-pty';
@@ -121,9 +123,30 @@ const identityFile = () => join(crewsyncHome, 'identity.json');
 const roomFile = () => join(projectDir, '.crewsync', 'room.json');
 const DEFAULT_RELAY = process.env.CREWSYNC_RELAY ?? 'http://127.0.0.1:8787';
 
-function writeRoom(room: {relay: string; roomId: string; sharing: boolean}) {
+type RoomSettings = {relay: string; roomId: string; sharing: boolean; files?: boolean};
+
+function writeRoom(room: RoomSettings) {
   mkdirSync(join(projectDir, '.crewsync'), {recursive: true});
   writeFileSync(roomFile(), JSON.stringify(room, null, 2));
+  syncFiles();
+}
+
+// ---- file sharing (milestone 7): on only when the room settings say files: true ----
+
+let fileSync: FileSync | null = null;
+function syncFiles() {
+  const room = readJson<RoomSettings>(roomFile());
+  const want = !!room && room.sharing !== false && room.files === true;
+  if (want && !fileSync) {
+    fileSync = new FileSync(
+      projectDir,
+      (payload, to) => win?.webContents.send('crewsync:files-send', payload, to),
+      () => win?.webContents.send('crewsync:files-changed'),
+      text => win?.webContents.send('crewsync:files-activity', text),
+    );
+  }
+  if (want) fileSync!.start();
+  else fileSync?.stop();
 }
 
 async function relayCall(relay: string, path: string, body: unknown) {
@@ -174,6 +197,7 @@ ipcMain.handle('crewsync:room-invite', async () => {
 // (MCP server and hooks read this file) at once.
 ipcMain.handle('crewsync:room-leave', () => {
   rmSync(roomFile(), {force: true});
+  syncFiles();
   rmSync(join(projectDir, '.crewsync', 'claude-mcp.json'), {force: true});
   return {ok: true};
 });
@@ -181,9 +205,25 @@ ipcMain.handle('crewsync:room-leave', () => {
 ipcMain.handle('crewsync:set-sharing', (_e, on: boolean) => {
   const room = readJson<{relay: string; roomId: string; sharing?: boolean}>(roomFile());
   if (!room) return {ok: false, error: 'Not in a room'};
-  writeRoom({relay: room.relay, roomId: room.roomId, sharing: !!on});
+  writeRoom({...room, sharing: !!on});
   return {ok: true};
 });
+
+ipcMain.handle('crewsync:files-enable', (_e, on: boolean) => {
+  const room = readJson<RoomSettings>(roomFile());
+  if (!room) return {ok: false, error: 'Not in a room'};
+  writeRoom({...room, files: !!on});
+  if (on) fileSync?.connected();
+  return {ok: true};
+});
+const filesOff = {enabled: false, auto: false, shared: 0, inbox: [], heldBack: [], restorePoints: []};
+ipcMain.handle('crewsync:files-view', () => fileSync?.view() ?? filesOff);
+ipcMain.handle('crewsync:files-auto', (_e, on: boolean) => fileSync?.setAuto(!!on));
+ipcMain.handle('crewsync:files-bring-in', (_e, ids: string[]) => fileSync?.bringIn(ids) ?? 0);
+ipcMain.handle('crewsync:files-keep-mine', (_e, id: string) => fileSync?.keepMine(id));
+ipcMain.handle('crewsync:files-go-back', (_e, id: string) => fileSync?.goBack(id) ?? false);
+ipcMain.on('crewsync:files-peer', (_e, from: string, payload: PeerPayload) => fileSync?.onPeer(from, payload));
+ipcMain.on('crewsync:files-connected', () => fileSync?.connected());
 
 ipcMain.handle('crewsync:config', () => ({
   projectDir,
@@ -234,7 +274,10 @@ ipcMain.on('crewsync:pty-kill', (_e, id: string) => {
   terminals.delete(id);
 });
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  createWindow();
+  syncFiles();
+});
 app.on('window-all-closed', () => {
   for (const t of terminals.values()) t.kill();
   app.quit();

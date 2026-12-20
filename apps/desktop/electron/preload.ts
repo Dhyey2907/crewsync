@@ -1,9 +1,11 @@
 // The only bridge between the window and the main process.
 import {contextBridge, ipcRenderer} from 'electron';
+import type {PeerPayload} from '@crewsync/shared';
+import type {FilesView} from './files';
 
 export type CrewsyncConfig = {
   projectDir: string;
-  room: {relay: string; roomId: string; sharing?: boolean} | null;
+  room: {relay: string; roomId: string; sharing?: boolean; files?: boolean} | null;
   identity: {id: string; name: string; agent: string} | null;
   versions: {electron: string; node: string};
   defaultRelay: string;
@@ -19,6 +21,32 @@ const api = {
   makeInvite: (): Promise<Result<{code: string; expiresAt: number}>> => ipcRenderer.invoke('crewsync:room-invite'),
   leaveRoom: (): Promise<Result> => ipcRenderer.invoke('crewsync:room-leave'),
   setSharing: (on: boolean): Promise<Result> => ipcRenderer.invoke('crewsync:set-sharing', on),
+  files: {
+    view: (): Promise<FilesView> => ipcRenderer.invoke('crewsync:files-view'),
+    enable: (on: boolean): Promise<Result> => ipcRenderer.invoke('crewsync:files-enable', on),
+    setAuto: (on: boolean) => ipcRenderer.invoke('crewsync:files-auto', on),
+    bringIn: (ids: string[]): Promise<number> => ipcRenderer.invoke('crewsync:files-bring-in', ids),
+    keepMine: (id: string) => ipcRenderer.invoke('crewsync:files-keep-mine', id),
+    goBack: (id: string): Promise<boolean> => ipcRenderer.invoke('crewsync:files-go-back', id),
+    /** A file message arrived from the room. */
+    peer: (from: string, payload: PeerPayload) => ipcRenderer.send('crewsync:files-peer', from, payload),
+    connected: () => ipcRenderer.send('crewsync:files-connected'),
+    onSend: (cb: (payload: PeerPayload, to?: string) => void) => {
+      const h = (_: unknown, payload: PeerPayload, to?: string) => cb(payload, to);
+      ipcRenderer.on('crewsync:files-send', h);
+      return () => ipcRenderer.off('crewsync:files-send', h);
+    },
+    onChanged: (cb: () => void) => {
+      const h = () => cb();
+      ipcRenderer.on('crewsync:files-changed', h);
+      return () => ipcRenderer.off('crewsync:files-changed', h);
+    },
+    onActivity: (cb: (text: string) => void) => {
+      const h = (_: unknown, text: string) => cb(text);
+      ipcRenderer.on('crewsync:files-activity', h);
+      return () => ipcRenderer.off('crewsync:files-activity', h);
+    },
+  },
   startAi: (id: string, agent: string): Promise<{ok: boolean; command?: string; error?: string}> =>
     ipcRenderer.invoke('crewsync:ai-start', id, agent),
   pty: {

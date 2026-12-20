@@ -9,7 +9,8 @@
     "build": "vite build && npm run build:main",
     "build:main": "esbuild electron/main.ts electron/preload.ts --bundle --platform=node --format=cjs --outdir=dist-electron --out-extension:.js=.cjs --external:electron --external:node-pty",
     "start": "npm run build && electron .",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "test": "node --import tsx --test test/*.test.ts"
   },
   "dependencies": {
     "@astryxdesign/core": "^0.7.28",
@@ -18,6 +19,7 @@
     "@heroicons/react": "^2.2.0",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
+    "ignore": "^7.0.18",
     "node-pty": "^1.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

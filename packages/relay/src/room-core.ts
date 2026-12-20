@@ -12,7 +12,7 @@ import {
   type ServerMessage,
 } from '@crewsync/shared';
 
-export type Reply = {to: 'sender' | 'all' | 'others'; msg: ServerMessage};
+export type Reply = {to: 'sender' | 'all' | 'others' | {member: string}; msg: ServerMessage};
 
 const NOTE_LIMIT = 300;
 const HANDOFF_LIMIT = 100;
@@ -217,6 +217,14 @@ export class RoomCore {
         this.state.left!.push(memberId);
         this.log(memberId, 'left the room', now);
         return {replies: [{to: 'others', msg: {type: 'term_stop', from: memberId}}, this.snapshot()], memberId: null};
+      }
+      case 'peer': {
+        // File sharing between laptops: passed along as is, never stored or logged.
+        if (msg.to) {
+          if (!this.isMember(msg.to)) return {replies: [{to: 'sender', msg: {type: 'error', message: 'That person is not in the room'}}], memberId};
+          return {replies: [{to: {member: msg.to}, msg: {type: 'peer', from: memberId, payload: msg.payload}}], memberId};
+        }
+        return {replies: [{to: 'others', msg: {type: 'peer', from: memberId, payload: msg.payload}}], memberId};
       }
       case 'term': {
         const buf = (this.terms.get(memberId) ?? '') + msg.data;
