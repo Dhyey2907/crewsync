@@ -8,7 +8,9 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 const results = [];
 const check = (name, ok, extra = '') => { results.push(ok); console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${extra ? ` (${extra})` : ''}`); };
 async function open(who) {
-  const app = await electron.launch({executablePath: `${ROOT}/node_modules/electron/dist/electron.exe`, args: ['.'], cwd: `${ROOT}/apps/desktop`, colorScheme: 'dark',
+  // PACKAGED=1: the built app (release/win-unpacked), which uses the online relay.
+  const exe = process.env.PACKAGED ? {executablePath: `${ROOT}/apps/desktop/release/win-unpacked/CrewSync.exe`} : {executablePath: `${ROOT}/node_modules/electron/dist/electron.exe`, args: ['.'], cwd: `${ROOT}/apps/desktop`};
+  const app = await electron.launch({...exe, colorScheme: 'dark',
     env: {...process.env, CREWSYNC_PROJECT: `${ROOT}/test-folders/${who}/project`, CREWSYNC_HOME: `${ROOT}/test-folders/${who}/home`}});
   return {who, app, win: await app.firstWindow()};
 }
