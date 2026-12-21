@@ -8,6 +8,14 @@
     "typecheck": "tsc -p .",
     "test": "node --import tsx --test test/*.test.ts"
   },
-  "dependencies": {"@crewsync/shared": "*"},
-  "devDependencies": {"wrangler": "^4.176.0", "@cloudflare/workers-types": "^5.20261216.1", "typescript": "^7.1.2", "tsx": "^4.23.16"}
+  "dependencies": {
+    "@crewsync/shared": "*"
+  },
+  "devDependencies": {
+    "wrangler": "^4.176.0",
+    "@cloudflare/workers-types": "^5.20261216.1",
+    "typescript": "^7.1.2",
+    "tsx": "^4.23.16"
+  },
+  "license": "MIT"
 }

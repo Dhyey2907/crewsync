@@ -18,5 +18,6 @@
     "workerd@1.20261216.1": true,
     "node-pty@1.1.0": true,
     "electron@45.8.1": true
-  }
+  },
+  "license": "MIT"
 }

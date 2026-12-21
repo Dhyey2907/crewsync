@@ -1,1 +1,10 @@
-{"name": "@crewsync/claude-plugin", "version": "0.1.0", "private": true, "type": "module", "scripts": {"test": "node --test test/*.test.mjs"}}
+{
+  "name": "@crewsync/claude-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "license": "MIT"
+}

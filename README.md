@@ -45,3 +45,7 @@ Macs, more than two people at once, and laptops on different networks.
 - `apps/desktop`: the Electron app; `npm run dist` in it builds the Windows installer
 
 `npm test` runs the unit tests. `docs/milestones.md` describes what was built and how it was tested.
+
+## Licence
+
+MIT: anyone may use, copy, change and share CrewSync, as long as the licence notice stays with it. See [LICENSE](LICENSE).

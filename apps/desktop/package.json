@@ -82,5 +82,6 @@
     },
     "electronVersion": "45.8.1",
     "electronDist": "../../node_modules/electron/dist"
-  }
+  },
+  "license": "MIT"
 }

@@ -3,12 +3,23 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "bin": {"crewsync-mcp": "src/cli.ts"},
+  "bin": {
+    "crewsync-mcp": "src/cli.ts"
+  },
   "scripts": {
     "start": "tsx src/cli.ts",
     "typecheck": "tsc -p .",
     "test": "node --import tsx --test test/*.test.ts"
   },
-  "dependencies": {"@crewsync/shared": "*", "@modelcontextprotocol/sdk": "^1.32.3", "zod": "^4.6.7", "tsx": "^4.23.16"},
-  "devDependencies": {"typescript": "^7.1.2", "@types/node": "^26.6.12"}
+  "dependencies": {
+    "@crewsync/shared": "*",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7",
+    "tsx": "^4.23.16"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "@types/node": "^26.6.12"
+  },
+  "license": "MIT"
 }
