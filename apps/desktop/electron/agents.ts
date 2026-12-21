@@ -49,7 +49,7 @@ const isOurs = (e: HookEntry) => e.hooks?.some(h => h.command.includes(MARK) && 
  * in a folder an administrator doesn't own, so a private file is not an option). We merge our MCP
  * server and hooks into it, keeping anything already there.
  */
-export function writeGeminiSettings(o: {projectDir: string; pluginDir: string; mcpArgs: string[]; env: Record<string, string>}) {
+export function writeGeminiSettings(o: {projectDir: string; pluginDir: string; mcpCommand?: string; mcpArgs: string[]; env: Record<string, string>}) {
   const file = geminiFile(o.projectDir);
   const s = readSettings(file);
   const hook = (name: string) => ({
@@ -57,7 +57,7 @@ export function writeGeminiSettings(o: {projectDir: string; pluginDir: string; m
     command: `node "${join(o.pluginDir, 'hooks', name).replace(/\\/g, '/')}" --for=gemini`,
     timeout: 10000,
   });
-  s.mcpServers = {...(s.mcpServers ?? {}), [MARK]: {command: 'node', args: o.mcpArgs, env: o.env, trust: true}};
+  s.mcpServers = {...(s.mcpServers ?? {}), [MARK]: {command: o.mcpCommand ?? 'node', args: o.mcpArgs, env: o.env, trust: true}};
   const ours: Record<string, HookEntry> = {
     BeforeTool: {matcher: 'write_file|replace', hooks: [hook('guard.mjs')]},
     AfterTool: {matcher: 'write_file|replace|run_shell_command', hooks: [hook('activity.mjs')]},

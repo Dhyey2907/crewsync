@@ -1,16 +1,18 @@
 {
   "name": "@crewsync/desktop",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "main": "dist-electron/main.cjs",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && npm run build:main",
+    "build": "vite build && npm run build:main && npm run build:mcp",
     "build:main": "esbuild electron/main.ts electron/preload.ts --bundle --platform=node --format=cjs --outdir=dist-electron --out-extension:.js=.cjs --external:electron --external:node-pty",
     "start": "npm run build && electron .",
     "typecheck": "tsc -p .",
-    "test": "node --import tsx --test test/*.test.ts"
+    "test": "node --import tsx --test test/*.test.ts",
+    "build:mcp": "esbuild ../../packages/mcp/src/cli.ts --bundle --platform=node --format=esm --outfile=dist-electron/mcp.mjs --banner:js=\"import {createRequire} from 'node:module'; const require = createRequire(import.meta.url);\"",
+    "dist": "npm run build && electron-builder --win nsis"
   },
   "dependencies": {
     "@astryxdesign/core": "^0.7.28",
@@ -31,8 +33,54 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "electron": "^45.8.1",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
     "typescript": "^7.1.2",
     "vite": "^8.4.4"
+  },
+  "productName": "CrewSync",
+  "description": "Work on one project with friends, each with your own AI.",
+  "author": "Dhyey",
+  "build": {
+    "appId": "app.crewsync.desktop",
+    "productName": "CrewSync",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**",
+      "dist-electron/main.cjs",
+      "dist-electron/preload.cjs",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "dist-electron/mcp.mjs",
+        "to": "mcp.mjs"
+      },
+      {
+        "from": "../../packages/claude-plugin",
+        "to": "claude-plugin",
+        "filter": [
+          "**/*",
+          "!test/**",
+          "!node_modules/**"
+        ]
+      }
+    ],
+    "asarUnpack": [
+      "**/node_modules/node-pty/**"
+    ],
+    "npmRebuild": false,
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "electronVersion": "45.8.1",
+    "electronDist": "../../node_modules/electron/dist"
   }
 }

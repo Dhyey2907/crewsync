@@ -1,6 +1,6 @@
 // CrewSync desktop: Electron main process. Owns real terminals (node-pty)
 // and reads the project's room settings; the window only draws.
-import {app, BrowserWindow, ipcMain, nativeTheme, screen, shell} from 'electron';
+import {app, BrowserWindow, dialog, ipcMain, nativeTheme, screen, shell} from 'electron';
 import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {spawn} from 'node:child_process';
@@ -19,8 +19,27 @@ function pty() {
   return ptyModule;
 }
 
-const projectDir = resolve(process.env.CREWSYNC_PROJECT ?? process.cwd());
+// The project folder: set by CREWSYNC_PROJECT, the folder the app was started in during development,
+// or (installed app) the folder the person picks when CrewSync opens.
+let projectDir = resolve(process.env.CREWSYNC_PROJECT ?? process.cwd());
 const crewsyncHome = resolve(process.env.CREWSYNC_HOME ?? join(homedir(), '.crewsync'));
+
+async function chooseProject(): Promise<boolean> {
+  if (process.env.CREWSYNC_PROJECT || !app.isPackaged) return true;
+  const lastFile = join(crewsyncHome, 'last-project.json');
+  const last = readJson<{dir: string}>(lastFile)?.dir;
+  const r = await dialog.showOpenDialog({
+    title: 'Choose the project folder to work on with your crew',
+    buttonLabel: 'Open project',
+    defaultPath: last && existsSync(last) ? last : homedir(),
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  if (r.canceled || !r.filePaths[0]) return false;
+  projectDir = r.filePaths[0];
+  mkdirSync(crewsyncHome, {recursive: true});
+  writeFileSync(lastFile, JSON.stringify({dir: projectDir}));
+  return true;
+}
 
 function readJson<T>(file: string): T | null {
   try {
@@ -50,11 +69,14 @@ function terminalEnv(): Record<string, string> {
   return env;
 }
 
-// Where the CrewSync parts live. During development the app runs from the repo.
+// Where the CrewSync parts live. During development the app runs from the repo; the installed app
+// carries the Claude plugin and a bundled MCP server in its resources folder, and runs the MCP server
+// with its own copy of Node (ELECTRON_RUN_AS_NODE), so nothing else has to be installed for it.
 const repoRoot = resolve(__dirname, '..', '..', '..');
-const pluginDir = join(repoRoot, 'packages', 'claude-plugin');
-const mcpCli = join(repoRoot, 'packages', 'mcp', 'src', 'cli.ts');
-const tsxCli = join(repoRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs');
+const pluginDir = app.isPackaged ? join(process.resourcesPath, 'claude-plugin') : join(repoRoot, 'packages', 'claude-plugin');
+const mcpServer: {command: string; args: string[]; env: Record<string, string>} = app.isPackaged
+  ? {command: process.execPath, args: [join(process.resourcesPath, 'mcp.mjs')], env: {ELECTRON_RUN_AS_NODE: '1'}}
+  : {command: 'node', args: [join(repoRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs'), join(repoRoot, 'packages', 'mcp', 'src', 'cli.ts')], env: {}};
 
 const CREWSYNC_TOOLS = ['room_status', 'set_task', 'add_note', 'read_notes', 'claim_files', 'release_files', 'hand_off', 'accept_handoff', 'ask_log', 'chat_read', 'chat_post']
   .map(t => `mcp__crewsync__${t}`)
@@ -70,7 +92,7 @@ function writeClaudeMcp(): string {
   writeFileSync(
     mcpFile,
     JSON.stringify(
-      {mcpServers: {crewsync: {command: process.execPath.endsWith('electron.exe') ? 'node' : process.execPath, args: [tsxCli, mcpCli], env: {CREWSYNC_HOME: crewsyncHome, CREWSYNC_PROJECT: projectDir}}}},
+      {mcpServers: {crewsync: {command: mcpServer.command, args: mcpServer.args, env: {...mcpServer.env, CREWSYNC_HOME: crewsyncHome, CREWSYNC_PROJECT: projectDir}}}},
       null,
       2,
     ),
@@ -193,7 +215,8 @@ function createWindow() {
 
 const identityFile = () => join(crewsyncHome, 'identity.json');
 const roomFile = () => join(projectDir, '.crewsync', 'room.json');
-const DEFAULT_RELAY = process.env.CREWSYNC_RELAY ?? 'http://127.0.0.1:8787';
+// The installed app uses the online relay; development uses one on this laptop.
+const DEFAULT_RELAY = process.env.CREWSYNC_RELAY ?? (app.isPackaged ? 'https://crewsync-relay.sattvic.workers.dev' : 'http://127.0.0.1:8787');
 
 type RoomSettings = {relay: string; roomId: string; sharing: boolean; files?: boolean; aiBackup?: boolean};
 
@@ -350,8 +373,9 @@ ipcMain.handle('crewsync:ai-start', (_e, id: string, agent: string) => {
     writeGeminiSettings({
       projectDir,
       pluginDir,
-      mcpArgs: [tsxCli, mcpCli],
-      env: {CREWSYNC_HOME: crewsyncHome, CREWSYNC_PROJECT: projectDir, CREWSYNC_AGENT: 'gemini-cli'},
+      mcpCommand: mcpServer.command,
+      mcpArgs: mcpServer.args,
+      env: {...mcpServer.env, CREWSYNC_HOME: crewsyncHome, CREWSYNC_PROJECT: projectDir, CREWSYNC_AGENT: 'gemini-cli'},
     });
     // CREWSYNC_AGENT tells the hooks which AI is acting; it is removed again when Gemini exits.
     // gemini.cmd, not gemini: PowerShell's script policy blocks npm's gemini.ps1 shim on many Windows setups.
@@ -400,7 +424,8 @@ ipcMain.on('crewsync:pty-kill', (_e, id: string) => {
   terminals.delete(id);
 });
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  if (!(await chooseProject())) return app.quit();
   createWindow();
   syncFiles();
 });

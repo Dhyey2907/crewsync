@@ -8,3 +8,4 @@ out/
 .crewsync/
 test-folders/
 dist-electron/
+apps/desktop/release/
