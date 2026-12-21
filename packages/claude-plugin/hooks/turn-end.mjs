@@ -24,7 +24,7 @@ try {
   process.exit(0);
 }
 
-const jobs = [];
+const jobs = room.aiStatus ? [send(room, me, {type: 'ai_state', state: 'idle'})] : [];
 // Tokens: counted from each of Claude's replies (one reply is stored in several pieces, so count each once).
 // Cost: Claude Code writes its cost record just after this hook runs, so it is the previous turn's figure,
 // and missing on a session's first turn.

@@ -366,3 +366,78 @@ Not covered yet:
 - The online relay on Cloudflare and the released installer don't have this yet (needs a redeploy and a
   new release).
 - The auto-work test (above) wasn't run again after these changes; they don't touch that code.
+
+## Friendly redesign, opening without questions, and live AI status (2026-12-21)
+
+- **Look:** a CrewSync theme (the neutral theme with a violet accent and softer corners, in
+  `src/themes/crew`). People are front and centre as cards, one colour per teammate that is the same on
+  everyone's screen, with what they work on, their files and what they just did. "Your crew" and
+  "What's happening" in the middle, chat on the left, the terminal tucked into a bar at the bottom that
+  opens when you start your AI, preview, or a teammate's AI hands you work. A top bar holds the project,
+  who is online and the main actions. Decorative badges are gone (Astryx: badges are for counts).
+- **No folder question at start:** the installed app opens the last project, or a `CrewSync` folder in
+  your user folder the first time. The project name in the top bar opens another folder (the app restarts
+  in it).
+- **Live AI status:** each card shows what that person's AI is doing: thinking, the file it edited or the
+  command it ran, waiting for its person's OK, or finished. Reported by the plugin's hooks (a new
+  Notification hook for "needs your permission"); the edit reports that already existed carry it, so no
+  extra calls per tool use.
+- **"Your AI needs you":** when your AI stops to ask for your OK, a desktop notice and a banner with
+  "Show terminal" (the terminal opens by itself).
+- **Daily limit for auto-work** ($1, $3, $5, $10 or none, under the auto-work switch): CrewSync adds up
+  what your AI used today from its usage reports; past the limit, tasks handed to you wait for you, with a
+  notice.
+- **Everything can be turned off:** "Show my crew what my AI is doing" (off: your AI's state is cleared
+  and the hooks stop reporting it) and "Alert me when my AI needs me".
+- Tests: relay 20 (new: AI state), plugin 10. Window proofs: `scripts/host-team.mjs` 9/9 on the new
+  cards; `scripts/auto-work.mjs` 7/7 with real Claude and the hidden terminal; `scripts/ai-state.mjs` 6/6
+  with real Claude in normal permission mode: Ana's card showed Ben's AI working, then "waiting for Ben's
+  OK"; Ben got the notice and banner; after he allowed it the file was written and the card said
+  finished; over a $1 limit a handed task stayed open for Ben. `scripts/first-start.mjs` 3/3 on the built
+  app.
+
+Not covered yet:
+- This laptop's own Claude settings allow everything, so the proof ran Claude with
+  `--setting-sources project`; on a laptop whose settings allow edits, Claude never asks and there is
+  nothing to alert.
+- The limit counts dollars Claude Code reports; Claude Code writes its cost a turn late, and a plan
+  without cost figures (only tokens) is not limited.
+- The theme names a font ("Figtree") through the neutral theme; no font change was made.
+
+## Live file tree and reviewing a teammate's changes (2026-12-21)
+
+- **Project files** (new side view): the project as a tree (no .git, node_modules, .crewsync or anything
+  in .gitignore; at most 3000 files), with each teammate's face on the files they are on: claimed, named
+  in their task, or edited by their AI in the last ten minutes, with the reason under the file. Folders
+  with someone in them open by themselves. Refreshes every few seconds and whenever the room changes.
+  Off switch: "Show who's on which file".
+- **Review** (File sharing): every incoming version has a Review button that shows the change line by line
+  (yours with -, theirs with +), then **Bring it in**, **Say no, keep mine** or **Decide later**.
+- Proof (`scripts/tree-review.mjs`, two windows, 4/4): Ana's tree showed Ben on Trips.tsx with "claimed
+  it: trip filters"; the switch hid it; Ben changed App.tsx and Ana's Review showed the changed line;
+  "Say no" left Ana's file as it was.
+- Not covered: the tree is this laptop's files plus files teammates are on; a review shows text files only
+  (images and other files say so).
+
+## Task board, bug inbox, roles and clash warning (2026-12-21)
+
+- **Board** tab: tasks and bugs in To do / Doing / Done (filter Everything, Tasks, Bugs). Anyone adds a
+  task or reports a bug (secret-looking text refused); take it, give it back, mark it done; whoever added
+  it or the host can remove it. Someone leaving puts their task back on the board.
+- **Roles** (Frontend, Backend, Tests, Design, Docs): your own on the Board tab, anyone's by the host
+  from the ⋯ menu. Shown on cards; your AI's reminder tells it its role; the board offers matching tasks
+  first, bugs before tasks.
+- **AI tools:** `board`, `take_task` (next free one, or a given id), `finish_task` (or give back),
+  `add_to_board` (tasks and bugs). `room_status` shows the board and roles.
+- **Clash warning:** `set_task` tells the AI when its files are the same file or in the same folder as
+  someone else's (task files or claims); a teammate's card says "Also on X, like you" or "Working near
+  you, in folder".
+- **Keep my AI on board tasks** (switch, off by default): when your AI is free and you have no board
+  task, CrewSync takes the next one that suits you and types it into your AI, which finishes it with
+  `finish_task`. At most 5 an hour and within the daily limit.
+- Tests: relay 22. Proof (`scripts/board-roles.mjs`, two windows, real Claude, 5/5): the clash warning on
+  Ana's card; three items on the board; Ben (Backend) turned on the switch and touched nothing else: his
+  AI fixed the README bug first, then took the Backend task, did it, and both were marked done; the
+  Frontend task stayed for someone else.
+- Not covered: Split work still sends handoffs (it doesn't fill the board yet); Gemini CLI doesn't get the
+  board tools' instructions in its reminder.

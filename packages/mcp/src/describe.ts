@@ -1,5 +1,5 @@
 // Turns room state into short plain text an AI can act on.
-import type {RoomState} from '@crewsync/shared';
+import {clashes, type RoomState} from '@crewsync/shared';
 
 const ago = (ms: number) => {
   const m = Math.round(ms / 60_000);
@@ -14,7 +14,7 @@ export function describeRoom(state: RoomState, myId: string, now: number): strin
   for (const m of state.members) {
     const who = `${m.id === myId ? `${m.name} (you)` : m.name}${m.id === state.host ? ' [host]' : ''}`;
     const where = m.online ? 'online' : `offline, last seen ${ago(now - m.lastSeen)}`;
-    lines.push(`- ${who}, ${m.agent}, ${where}`);
+    lines.push(`- ${who}, ${m.agent}${m.role ? `, role: ${m.role}` : ''}, ${where}`);
     lines.push(`  task: ${m.task ?? 'none'}${m.files.length ? `; files: ${m.files.join(', ')}` : ''}`);
   }
 
@@ -34,6 +34,16 @@ export function describeRoom(state: RoomState, myId: string, now: number): strin
   const sent = (state.handoffs ?? []).filter(h => h.from === myId && h.status === 'open');
   for (const h of sent) lines.push(`- You handed "${h.task}" to ${name(h.to)}; not taken over yet.`);
 
+  const board = state.board ?? [];
+  const open = board.filter(t => t.status !== 'done');
+  if (open.length) {
+    lines.push('', 'Board (take_task picks the next free one for you; finish_task when done):');
+    for (const t of open) {
+      const who = t.owner ? ` (${name(t.owner)}${t.owner === myId ? ', you' : ''})` : '';
+      lines.push(`- [${t.id}] ${t.kind === 'bug' ? 'BUG ' : ''}${t.title}${t.role ? ` [${t.role}]` : ''}: ${t.status === 'doing' ? 'being done' + who : 'free'}`);
+    }
+  }
+
   lines.push('', 'Shared notes:');
   if (!state.notes.length) lines.push('- none');
   for (const n of state.notes) lines.push(`- [${n.kind}] ${n.text} (${name(n.by)})`);
@@ -44,4 +54,13 @@ export function describeRoom(state: RoomState, myId: string, now: number): strin
     for (const l of recent) lines.push(`- ${name(l.by)} ${l.text} (${ago(now - l.at)})`);
   }
   return lines.join('\n');
+}
+
+/** A warning line for an AI about to work on these files, or '' if nobody else is near them. */
+export function clashWarning(state: RoomState, myId: string, files: string[]): string {
+  const name = (id: string) => state.members.find(m => m.id === id)?.name ?? id;
+  const c = clashes(state, myId, files);
+  if (!c.length) return '';
+  const parts = c.map(x => (x.same === 'file' ? `${name(x.who)} is on ${x.path} too` : `${name(x.who)} is working in the same folder (${x.path})`));
+  return `\n\nClash warning: ${parts.join('; ')}. Tell the person before you start, and stay off files someone else has claimed.`;
 }

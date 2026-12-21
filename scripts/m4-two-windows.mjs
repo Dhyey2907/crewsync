@@ -68,7 +68,7 @@ await startClaude(ben, 'Create src/lib/format.ts with a function formatRupees(n)
 // Let both Claudes work at the same time, then look at each window.
 for (let t = 0; t < 12; t++) {
   await wait(10000);
-  const log = await ben.win.getByText('Live', {exact: true}).isVisible().catch(() => false);
+  const log = await ben.win.getByText('Activity', {exact: true}).isVisible().catch(() => false);
   process.stdout.write(`.${log ? '' : '?'}`);
 }
 console.log();

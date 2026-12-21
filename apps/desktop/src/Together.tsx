@@ -1,9 +1,8 @@
 // Milestone 9: room chat (with @ai), online/offline notices, AI chat backups, splitting work, usage.
 import {useEffect, useRef, useState} from 'react';
-import {VStack, HStack} from '@astryxdesign/core/Layout';
+import {VStack, HStack, StackItem} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
 import {Button} from '@astryxdesign/core/Button';
-import {Badge} from '@astryxdesign/core/Badge';
 import {Avatar} from '@astryxdesign/core/Avatar';
 import {TextArea} from '@astryxdesign/core/TextArea';
 import {TextInput} from '@astryxdesign/core/TextInput';
@@ -32,6 +31,11 @@ export function ChatPanel(props: {
   const chat = props.state?.chat ?? [];
   const name = (id: string) => (id === props.myId ? 'You' : (props.state?.members.find(m => m.id === id)?.name ?? id));
   const secret = looksSecret(draft);
+  const scroller = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [chat.length]);
 
   const post = async () => {
     const text = draft.trim();
@@ -49,11 +53,12 @@ export function ChatPanel(props: {
     else setAiError(r.error ?? 'Your AI could not answer');
   };
 
+  if (!props.state) return <Text color="secondary">Join or create a room to chat with your crew.</Text>;
   return (
-    <VStack gap={3}>
-      <Text color="secondary">Messages wait for people who are away. Start with @ai to have your own AI answer from what the room knows.</Text>
+    <VStack gap={3} height="100%">
+      <StackItem size="fill" ref={scroller} style={{overflow: 'auto', minHeight: 0}}>
       {chat.length === 0 ? (
-        <Text color="secondary">No messages yet.</Text>
+        <Text color="secondary">No messages yet. Messages wait for people who are away, and starting one with @ai has your own AI answer it.</Text>
       ) : (
         <List density="compact">
           {chat.slice(-60).map(c => (
@@ -63,7 +68,6 @@ export function ChatPanel(props: {
               label={
                 <HStack gap={1.5} vAlign="center">
                   <Text weight="semibold">{c.ai ? (c.by === props.myId ? 'Your AI' : `${name(c.by)}'s AI`) : name(c.by)}</Text>
-                  {c.ai && <Badge label="AI" variant="info" />}
                   <Text type="supporting" color="secondary">
                     {time(c.at)}
                   </Text>
@@ -85,6 +89,7 @@ export function ChatPanel(props: {
           ))}
         </List>
       )}
+      </StackItem>
       {thinking && <Text color="secondary">Your AI is answering…</Text>}
       {(aiError || props.lastError) && <Text color="secondary">{aiError ?? props.lastError}</Text>}
       <Selector
@@ -295,10 +300,11 @@ export function autoWorkPrompt(h: {task: string; done: string; next: string; fil
 export function useAutoWork(
   state: RoomState | null,
   myId: string | undefined,
-  room: {roomId: string; autoWork?: boolean; autoWorkSince?: number} | null | undefined,
+  room: {roomId: string; autoWork?: boolean; autoWorkSince?: number; autoWorkLimit?: number} | null | undefined,
   canSend: boolean,
   send: (m: ClientMessage) => boolean,
   say: (text: string) => void,
+  spentToday = 0,
 ) {
   const busy = useRef(false);
   useEffect(() => {
@@ -316,6 +322,17 @@ export function useAutoWork(
       say(`${from} handed you "${h.task}". Your AI already took ${AUTO_LIMIT} tasks this hour, so this one waits for you.`);
       return;
     }
+    if (room.autoWorkLimit && spentToday >= room.autoWorkLimit) {
+      localStorage.setItem(key, JSON.stringify(saved));
+      const msg = `${from} handed you "${h.task}". Your AI has used $${spentToday.toFixed(2)} today, your daily limit for auto-work is $${room.autoWorkLimit}, so this one waits for you.`;
+      try {
+        new Notification('Auto-work paused: daily limit reached', {body: msg});
+      } catch {
+        // notices not available
+      }
+      say(msg);
+      return;
+    }
     saved.times.push(Date.now());
     localStorage.setItem(key, JSON.stringify(saved));
     busy.current = true;
@@ -330,5 +347,136 @@ export function useAutoWork(
       busy.current = false;
       say(r.ok ? `${from} handed you "${h.task}". Your AI took it over and started.` : `${from} handed you "${h.task}", but your AI couldn't be started: ${r.error}`);
     });
-  }, [state, myId, room?.autoWork, room?.autoWorkSince, room?.roomId, canSend, send, say]);
+  }, [state, myId, room?.autoWork, room?.autoWorkSince, room?.autoWorkLimit, room?.roomId, canSend, send, say, spentToday]);
+}
+
+// ---- your AI waiting for you ----
+
+/**
+ * When your AI stops to ask for your OK (a command or an edit to allow), tell you: a desktop notice
+ * and a call to `onWaiting` (the window opens the terminal). Returns what it is waiting for, if it is.
+ */
+const ALERT_KEY = 'crewsync.aiAlerts';
+export const aiAlertsOn = () => localStorage.getItem(ALERT_KEY) !== 'off';
+export const setAiAlertsOn = (on: boolean) => localStorage.setItem(ALERT_KEY, on ? 'on' : 'off');
+
+export function useAiWaiting(state: RoomState | null, myId: string | undefined, onWaiting: (detail: string) => void): string | null {
+  const ai = state?.members.find(m => m.id === myId)?.ai;
+  const waiting = ai?.state === 'waiting' && aiAlertsOn() ? (ai.detail ?? 'Your AI needs your OK') : null;
+  const last = useRef<number | null>(null);
+  useEffect(() => {
+    if (!waiting || !ai || last.current === ai.at) return;
+    last.current = ai.at;
+    try {
+      new Notification('Your AI needs you', {body: waiting});
+    } catch {
+      // notices not available
+    }
+    onWaiting(waiting);
+  }, [waiting, ai, onWaiting]);
+  return waiting;
+}
+
+/** How a teammate's AI is doing, in a few words, for their card. */
+export function aiLine(m: Member, now: number): {text: string; tone: 'success' | 'warning' | 'neutral'} | null {
+  const ai = m.ai;
+  if (!ai || !m.online) return null;
+  const ago = Math.round((now - ai.at) / 60_000);
+  const when = ago < 1 ? 'just now' : `${ago} min ago`;
+  switch (ai.state) {
+    case 'thinking':
+      return {text: 'AI is thinking…', tone: 'success'};
+    case 'working':
+      return {text: `AI ${ai.detail ?? 'is working'} · ${when}`, tone: 'success'};
+    case 'waiting':
+      return {text: `AI is waiting for ${m.name}'s OK${ai.detail ? `: ${ai.detail}` : ''}`, tone: 'warning'};
+    default:
+      return {text: `AI finished · ${when}`, tone: 'neutral'};
+  }
+}
+
+// ---- what your AI spent today ----
+
+const SPEND_KEY = 'crewsync.spend';
+const today = () => new Date().toDateString();
+
+/**
+ * Adds up what your AI used today, in dollars, from the running session totals its hooks report
+ * (a new Claude session starts again from zero, so a drop means "new session", not a refund).
+ */
+export function useSpendToday(state: RoomState | null, myId: string | undefined): number {
+  const cost = state?.members.find(m => m.id === myId)?.usage?.costUSD;
+  const [spent, setSpent] = useState(() => {
+    const s = JSON.parse(localStorage.getItem(SPEND_KEY) ?? 'null') as {day: string; total: number} | null;
+    return s?.day === today() ? s.total : 0;
+  });
+  useEffect(() => {
+    if (cost === undefined) return;
+    const s = (JSON.parse(localStorage.getItem(SPEND_KEY) ?? 'null') as {day: string; total: number; last: number} | null) ?? {day: today(), total: 0, last: 0};
+    if (s.day !== today()) Object.assign(s, {day: today(), total: 0});
+    const delta = cost >= s.last ? cost - s.last : cost;
+    s.total += delta;
+    s.last = cost;
+    localStorage.setItem(SPEND_KEY, JSON.stringify(s));
+    setSpent(s.total);
+  }, [cost]);
+  return spent;
+}
+
+// ---- keep my AI on board tasks ----
+
+const nextKey = (roomId: string) => `crewsync.autonext.${roomId}`;
+export const autoNextOn = (roomId: string) => localStorage.getItem(nextKey(roomId)) === 'on';
+export const setAutoNextOn = (roomId: string, on: boolean) => localStorage.setItem(nextKey(roomId), on ? 'on' : 'off');
+
+/**
+ * With "Keep my AI on board tasks" on: when your AI is free and you have no board task, take the next
+ * one that suits you; every board task you take is typed into your AI. Shares auto-work's limits
+ * (5 tasks an hour, the daily spending limit).
+ */
+export function useAutoNext(
+  state: RoomState | null,
+  myId: string | undefined,
+  room: {roomId: string; autoWorkLimit?: number} | null | undefined,
+  isOn: boolean,
+  canSend: boolean,
+  send: (m: ClientMessage) => boolean,
+  say: (text: string) => void,
+  spentToday: number,
+) {
+  const asked = useRef(0);
+  const feeding = useRef(false);
+  useEffect(() => {
+    if (!state || !myId || !room || !isOn || !canSend || feeding.current) return;
+    const key = `${nextKey(room.roomId)}.fed`;
+    const fed = JSON.parse(localStorage.getItem(key) ?? '[]') as string[];
+    const board = state.board ?? [];
+    const mine = board.find(t => t.owner === myId && t.status === 'doing');
+    if (mine && !fed.includes(mine.id)) {
+      feeding.current = true;
+      localStorage.setItem(key, JSON.stringify([...fed, mine.id].slice(-200)));
+      const prompt =
+        `CrewSync: you took ${mine.kind === 'bug' ? 'the bug' : 'the task'} [${mine.id}] '${mine.title}' from the room board.` +
+        (mine.detail ? ` Details: ${mine.detail}.` : '') +
+        ` Call crewsync set_task with the files you will touch, do it, then call crewsync finish_task with id ${mine.id}.`;
+      void window.crewsync.feedAi('mine', prompt).then(r => {
+        feeding.current = false;
+        say(r.ok ? `Your AI started on "${mine.title}" from the board.` : `Couldn't start your AI on "${mine.title}": ${r.error}`);
+      });
+      return;
+    }
+    if (mine) return;
+    const ai = state.members.find(m => m.id === myId)?.ai;
+    if (ai && ai.state !== 'idle') return; // still busy
+    const me = state.members.find(m => m.id === myId);
+    const free = board.some(t => t.status === 'todo' && (!t.role || !me?.role || t.role === me.role));
+    if (!free || Date.now() - asked.current < 5000) return;
+    const hourKey = `${nextKey(room.roomId)}.times`;
+    const times = (JSON.parse(localStorage.getItem(hourKey) ?? '[]') as number[]).filter(t => t > Date.now() - 3600_000);
+    if (times.length >= 5) return;
+    if (room.autoWorkLimit && spentToday >= room.autoWorkLimit) return;
+    asked.current = Date.now();
+    localStorage.setItem(hourKey, JSON.stringify([...times, Date.now()]));
+    send({type: 'board_take'});
+  }, [state, myId, room, isOn, canSend, send, say, spentToday]);
 }

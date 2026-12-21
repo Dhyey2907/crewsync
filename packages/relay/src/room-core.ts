@@ -21,6 +21,7 @@ const NOTE_LIMIT = 300;
 const HANDOFF_LIMIT = 100;
 const CHAT_LIMIT = 300;
 const BACKUP_CHARS = 16_000;
+const BOARD_LIMIT = 300;
 let counter = 0;
 const newId = (now: number) => `${now.toString(36)}-${(counter++).toString(36)}`;
 
@@ -36,6 +37,7 @@ export class RoomCore {
     this.state.chat ??= [];
     this.state.backups ??= {};
     this.state.left ??= [];
+    this.state.board ??= [];
     // Rooms made before hosts existed: the earliest person still in the room hosts it.
     if (!this.state.host || !this.isMember(this.state.host)) this.state.host = this.state.members.find(m => !m.hasLeft)?.id;
   }
@@ -66,9 +68,16 @@ export class RoomCore {
         h.answeredAt = now;
       }
     }
+    for (const t of this.state.board!) {
+      if (t.status === 'doing' && t.owner === id) {
+        t.status = 'todo';
+        delete t.owner;
+      }
+    }
     this.terms.delete(id);
     delete this.state.backups![id];
     delete m.usage;
+    delete m.ai;
     this.state.allowed = this.state.allowed!.filter(x => x !== id);
     if (!this.state.left!.includes(id)) this.state.left!.push(id);
     if (this.state.host === id) {
@@ -290,6 +299,68 @@ export class RoomCore {
         this.drop(memberId, now);
         return {replies: [{to: 'others', msg: {type: 'term_stop', from: memberId}}, this.snapshot()], memberId: null};
       }
+      case 'board_add': {
+        const secret = looksSecret(`${msg.title}\n${msg.detail ?? ''}`);
+        if (secret) return {replies: [{to: 'sender', msg: {type: 'error', message: `Not added: it looks like it contains ${secret}.`}}], memberId};
+        this.state.board!.push({id: newId(now), title: msg.title, kind: msg.kind, status: 'todo', by: memberId, at: now, ...(msg.detail ? {detail: msg.detail} : {}), ...(msg.role ? {role: msg.role} : {})});
+        // Done items go first when the board is full; open ones are kept.
+        while (this.state.board!.length > BOARD_LIMIT) {
+          const i = this.state.board!.findIndex(t => t.status === 'done');
+          this.state.board!.splice(i >= 0 ? i : 0, 1);
+        }
+        this.log(memberId, msg.kind === 'bug' ? `reported a bug: ${msg.title}` : `added a task: ${msg.title}`, now);
+        return {replies: [this.snapshot()], memberId};
+      }
+      case 'board_take': {
+        const free = this.state.board!.filter(t => t.status === 'todo');
+        const fits = (t: (typeof free)[number]) => !t.role || !me.role || t.role === me.role;
+        const pick = msg.id
+          ? free.find(t => t.id === msg.id)
+          : [...free.filter(t => t.kind === 'bug' && fits(t)), ...free.filter(t => t.kind === 'task' && fits(t))][0];
+        if (!pick) return {replies: [{to: 'sender', msg: {type: 'error', message: msg.id ? 'That task is taken or gone' : 'Nothing free on the board for you right now'}}], memberId};
+        pick.status = 'doing';
+        pick.owner = memberId;
+        me.task = pick.title;
+        this.log(memberId, `took ${pick.kind === 'bug' ? 'the bug' : 'the task'}: ${pick.title}`, now);
+        return {replies: [this.snapshot()], memberId};
+      }
+      case 'board_done':
+      case 'board_drop':
+      case 'board_remove': {
+        const t = this.state.board!.find(x => x.id === msg.id);
+        if (!t) return {replies: [{to: 'sender', msg: {type: 'error', message: 'That task is gone'}}], memberId};
+        if (msg.type === 'board_remove') {
+          if (t.by !== memberId && !this.isHost(memberId)) return {replies: [{to: 'sender', msg: {type: 'error', message: 'Only whoever added it, or the host, can remove it'}}], memberId};
+          this.state.board = this.state.board!.filter(x => x.id !== t.id);
+          this.log(memberId, `removed "${t.title}" from the board`, now);
+          return {replies: [this.snapshot()], memberId};
+        }
+        if (t.owner !== memberId && !this.isHost(memberId)) return {replies: [{to: 'sender', msg: {type: 'error', message: "That isn't your task"}}], memberId};
+        const owner = t.owner ? this.member(t.owner) : undefined;
+        if (owner && owner.task === t.title) {
+          owner.task = null;
+          owner.files = [];
+        }
+        if (msg.type === 'board_done') {
+          t.status = 'done';
+          t.doneAt = now;
+          this.log(memberId, `finished: ${t.title}`, now);
+        } else {
+          t.status = 'todo';
+          delete t.owner;
+          this.log(memberId, `put "${t.title}" back on the board`, now);
+        }
+        return {replies: [this.snapshot()], memberId};
+      }
+      case 'set_role': {
+        const target = msg.member ? this.member(msg.member) : me;
+        if (!target || target.hasLeft) return {replies: [{to: 'sender', msg: {type: 'error', message: 'That person is not in the room'}}], memberId};
+        if (target.id !== memberId && !this.isHost(memberId)) return {replies: [{to: 'sender', msg: {type: 'error', message: "Only the host can set someone else's role"}}], memberId};
+        if (msg.role) target.role = msg.role;
+        else delete target.role;
+        this.log(memberId, target.id === memberId ? (msg.role ? `is now ${msg.role}` : 'has no role now') : `made ${target.name} ${msg.role ?? 'role-free'}`, now);
+        return {replies: [this.snapshot()], memberId};
+      }
       case 'remove_member':
       case 'make_host':
       case 'host_only_invites': {
@@ -337,7 +408,16 @@ export class RoomCore {
         this.terms.delete(memberId);
         return {replies: [{to: 'others', msg: {type: 'term_stop', from: memberId}}], memberId};
       }
+      case 'ai_state': {
+        if (msg.state === 'off') {
+          delete me.ai;
+          return {replies: [this.snapshot()], memberId};
+        }
+        me.ai = {state: msg.state, at: now, ...(msg.detail && !looksSecret(msg.detail) ? {detail: msg.detail} : {})};
+        return {replies: [this.snapshot()], memberId};
+      }
       case 'activity': {
+        if (msg.ai) me.ai = {state: 'working', detail: msg.text, at: now};
         this.log(memberId, msg.text, now);
         return {replies: [this.snapshot()], memberId};
       }
@@ -350,6 +430,7 @@ export class RoomCore {
     if (!me || stillConnected || me.hasLeft) return [];
     me.online = false;
     me.lastSeen = now;
+    delete me.ai;
     this.log(memberId, 'went offline', now);
     return [this.snapshot()];
   }

@@ -1,5 +1,5 @@
 // UserPromptSubmit hook: reminds Claude it works in a shared room, once per prompt.
-import {findProject, forGemini, getState, loadIdentity, loadRoom, readStdin} from './room.mjs';
+import {findProject, forGemini, getState, loadIdentity, loadRoom, readStdin, send} from './room.mjs';
 
 const input = await readStdin();
 const project = findProject(input.cwd);
@@ -18,12 +18,16 @@ const context =
 let waiting = '';
 const me = loadIdentity();
 if (me) {
+  // The room sees this AI start thinking about the new prompt.
+  const thinking = room.aiStatus ? send(room, me, {type: 'ai_state', state: 'thinking'}).catch(() => {}) : null;
   try {
     const state = await getState(room, me);
     const name = id => state?.members?.find(m => m.id === id)?.name ?? id;
+    const role = state?.members?.find(m => m.id === me.id)?.role;
+    if (role) waiting += ` Your role in this crew: ${role}. Prefer work that fits it.`;
     const open = (state?.handoffs ?? []).filter(h => h.to === me.id && h.status === 'open');
     if (open.length) {
-      waiting =
+      waiting +=
         ' Waiting for you: ' +
         open.map(h => `${name(h.from)} handed you "${h.task}" (handoff id ${h.id})`).join('; ') +
         '. Tell the user, and use crewsync accept_handoff if they want you to take it over.';
@@ -31,6 +35,7 @@ if (me) {
   } catch {
     // relay unreachable: the reminder still goes out without this part
   }
+  await thinking;
 }
 
 process.stdout.write(

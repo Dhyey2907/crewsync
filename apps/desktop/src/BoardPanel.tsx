@@ -1,0 +1,143 @@
+// The room's board: tasks and bugs in three columns. Anyone (or any AI) adds; people take, give back and
+// finish. Your role decides which free tasks are offered to you first.
+import {useState} from 'react';
+import {VStack, HStack, StackItem} from '@astryxdesign/core/Layout';
+import {Text, Heading} from '@astryxdesign/core/Text';
+import {Button} from '@astryxdesign/core/Button';
+import {Card} from '@astryxdesign/core/Card';
+import {Grid} from '@astryxdesign/core/Grid';
+import {Avatar} from '@astryxdesign/core/Avatar';
+import {TextInput} from '@astryxdesign/core/TextInput';
+import {TextArea} from '@astryxdesign/core/TextArea';
+import {Selector} from '@astryxdesign/core/Selector';
+import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl';
+import {Dialog} from '@astryxdesign/core/Dialog';
+import {ROLES, looksSecret, type BoardTask, type ClientMessage, type RoomState} from '@crewsync/shared';
+
+type Send = (m: ClientMessage) => boolean;
+const roleOptions = [{value: '', label: 'Anyone'}, ...ROLES.map(r => ({value: r, label: r}))];
+
+export default function BoardPanel(props: {state: RoomState; myId: string; canSend: boolean; send: Send}) {
+  const {state, myId, send} = props;
+  const [show, setShow] = useState<'all' | 'task' | 'bug'>('all');
+  const [adding, setAdding] = useState<'task' | 'bug' | null>(null);
+  const me = state.members.find(m => m.id === myId);
+  const name = (id: string) => (id === myId ? 'You' : (state.members.find(m => m.id === id)?.name ?? id));
+  const board = (state.board ?? []).filter(t => show === 'all' || t.kind === show);
+  const iHost = state.host === myId;
+  const columns: Array<{status: BoardTask['status']; title: string}> = [
+    {status: 'todo', title: 'To do'},
+    {status: 'doing', title: 'Doing'},
+    {status: 'done', title: 'Done'},
+  ];
+
+  return (
+    <VStack gap={4} padding={4}>
+      <HStack gap={3} vAlign="center" wrap="wrap">
+        <Heading level={3} accessibilityLevel={2}>
+          Board
+        </Heading>
+        <SegmentedControl label="Show" value={show} onChange={v => setShow(v as typeof show)} size="sm">
+          <SegmentedControlItem value="all" label="Everything" />
+          <SegmentedControlItem value="task" label="Tasks" />
+          <SegmentedControlItem value="bug" label="Bugs" />
+        </SegmentedControl>
+        <StackItem size="fill" />
+        <Selector
+          label="My role"
+          value={me?.role ?? ''}
+          isDisabled={!props.canSend}
+          onChange={v => send({type: 'set_role', role: v || null})}
+          options={[{value: '', label: 'No role'}, ...ROLES.map(r => ({value: r, label: r}))]}
+        />
+        <Button label="Report a bug" size="sm" isDisabled={!props.canSend} onClick={() => setAdding('bug')} />
+        <Button label="Add a task" size="sm" variant="primary" isDisabled={!props.canSend} onClick={() => setAdding('task')} />
+      </HStack>
+      <Grid columns={{minWidth: 260, max: 3, repeat: 'fit'}} gap={3}>
+        {columns.map(col => {
+          const items = board.filter(t => t.status === col.status).slice(col.status === 'done' ? -15 : 0).reverse();
+          return (
+            <VStack key={col.status} gap={2}>
+              <Text type="label" color="secondary">
+                {`${col.title} · ${items.length}`}
+              </Text>
+              {items.length === 0 && (
+                <Text type="supporting" color="secondary">
+                  {col.status === 'todo' ? 'Nothing waiting. Add a task, or let Split work fill the board.' : 'Nothing here.'}
+                </Text>
+              )}
+              {items.map(t => (
+                <Card key={t.id} padding={3} variant={t.kind === 'bug' ? 'red' : 'default'}>
+                  <VStack gap={2}>
+                    <Text weight="semibold">{t.title}</Text>
+                    {t.detail && (
+                      <Text type="supporting" color="secondary">
+                        {t.detail}
+                      </Text>
+                    )}
+                    <Text type="supporting" color="secondary">
+                      {[t.kind === 'bug' ? 'Bug' : 'Task', t.role ?? null, `added by ${name(t.by)}`].filter(Boolean).join(' · ')}
+                    </Text>
+                    {t.owner && (
+                      <HStack gap={1.5} vAlign="center">
+                        <Avatar name={name(t.owner)} size="xsm" tooltip={false} />
+                        <Text type="supporting">{t.status === 'done' ? `Done by ${name(t.owner)}` : `${name(t.owner)} ${t.owner === myId ? 'are' : 'is'} on it`}</Text>
+                      </HStack>
+                    )}
+                    <HStack gap={1.5} wrap="wrap">
+                      {t.status === 'todo' && <Button label="Take it" size="sm" isDisabled={!props.canSend} onClick={() => send({type: 'board_take', id: t.id})} />}
+                      {t.status === 'doing' && (t.owner === myId || iHost) && (
+                        <>
+                          <Button label="Done" size="sm" variant="primary" isDisabled={!props.canSend} onClick={() => send({type: 'board_done', id: t.id})} />
+                          <Button label="Give back" size="sm" variant="ghost" isDisabled={!props.canSend} onClick={() => send({type: 'board_drop', id: t.id})} />
+                        </>
+                      )}
+                      {(t.by === myId || iHost) && t.status !== 'doing' && (
+                        <Button label="Remove" size="sm" variant="ghost" isDisabled={!props.canSend} onClick={() => send({type: 'board_remove', id: t.id})} />
+                      )}
+                    </HStack>
+                  </VStack>
+                </Card>
+              ))}
+            </VStack>
+          );
+        })}
+      </Grid>
+      <AddDialog kind={adding} onClose={() => setAdding(null)} send={send} />
+    </VStack>
+  );
+}
+
+function AddDialog(props: {kind: 'task' | 'bug' | null; onClose: () => void; send: Send}) {
+  const [title, setTitle] = useState('');
+  const [detail, setDetail] = useState('');
+  const [role, setRole] = useState('');
+  const secret = looksSecret(`${title}\n${detail}`);
+  const bug = props.kind === 'bug';
+  return (
+    <Dialog isOpen={!!props.kind} onOpenChange={o => !o && props.onClose()} width={520} padding={6} purpose="form">
+      <VStack gap={3}>
+        <Heading level={3}>{bug ? 'Report a bug' : 'Add a task'}</Heading>
+        <TextInput label={bug ? "What's wrong" : 'Task'} value={title} onChange={setTitle} />
+        <TextArea label={bug ? 'How to see it' : 'Details (optional)'} value={detail} onChange={setDetail} rows={3} />
+        <Selector label="Who it suits" value={role} onChange={v => setRole(v ?? '')} options={roleOptions} />
+        {secret && <Text color="secondary">{`This looks like it contains ${secret}. The board is shared, so leave it out.`}</Text>}
+        <HStack gap={2}>
+          <Button
+            label={bug ? 'Report it' : 'Add it'}
+            variant="primary"
+            isDisabled={!title.trim() || !!secret}
+            onClick={() => {
+              props.send({type: 'board_add', title, kind: bug ? 'bug' : 'task', ...(detail.trim() ? {detail} : {}), ...(role ? {role} : {})});
+              setTitle('');
+              setDetail('');
+              setRole('');
+              props.onClose();
+            }}
+          />
+          <Button label="Cancel" variant="ghost" onClick={props.onClose} />
+        </HStack>
+      </VStack>
+    </Dialog>
+  );
+}

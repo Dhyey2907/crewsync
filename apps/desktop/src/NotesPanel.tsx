@@ -2,7 +2,6 @@
 import {useState} from 'react';
 import {VStack, HStack} from '@astryxdesign/core/Layout';
 import {Text} from '@astryxdesign/core/Text';
-import {Badge} from '@astryxdesign/core/Badge';
 import {Button} from '@astryxdesign/core/Button';
 import {TextArea} from '@astryxdesign/core/TextArea';
 import {List, ListItem} from '@astryxdesign/core/List';
@@ -38,7 +37,6 @@ export default function NotesPanel(props: {
               key={n.id}
               label={<Text>{n.text}</Text>}
               description={`${kindOf(n.kind).label} · ${name(n.by)}`}
-              endContent={<Badge label={kindOf(n.kind).label} variant={kindOf(n.kind).variant} />}
             />
           ))}
         </List>

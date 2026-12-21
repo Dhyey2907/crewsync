@@ -44,7 +44,8 @@ await ana.win.getByText('Connected', {exact: true}).waitFor({timeout: 20000});
 const ben = await join('ben', 'Ben (test)', await invite(ana));
 const cat = await join('cat', 'Cat (test)', await invite(ana));
 await ana.win.getByText('3 online').waitFor({timeout: 20000});
-const badge = ana.win.getByRole('row').filter({hasText: 'Ana (test) (you)'}).getByText('Host', {exact: true});
+// The crew card: the name, with the "Host · ..." line under it.
+const badge = ana.win.getByText('Ana (test) (you)', {exact: true}).locator('xpath=..').getByText(/^Host · /);
 check('The person who made the room is the host', await badge.isVisible());
 
 // Private message from Ana to Ben, through Ben's menu.
@@ -67,7 +68,7 @@ check('Ana can still invite', !(await btn(ana, 'Invite').isDisabled()));
 await menu(ana, 'Cat (test)', 'Remove from room');
 await ana.win.getByRole('dialog').getByRole('button', {name: 'Remove', exact: true}).click();
 check("Cat's window says Ana removed her and goes back to the join screen", await seen(cat, 'Ana (test) removed you from the room') && await seen(cat, 'Create a room'));
-check('Cat is gone from Ana\'s and Ben\'s crew', await seen(ana, 'removed Cat (test) from the room') && (await ben.win.getByRole('row').filter({hasText: 'Cat (test)'}).count()) === 0);
+check('Cat is gone from Ana\'s and Ben\'s crew', await seen(ana, 'removed Cat (test) from the room') && (await ben.win.getByRole('main').getByText('Cat (test)', {exact: true}).count()) === 0);
 await cat.win.screenshot({path: `${EV}/host-removed.png`});
 
 // Ben isn't the host: his menu has no Remove; then Ana makes him host.
@@ -75,7 +76,7 @@ await ben.win.getByRole('button', {name: 'Actions for Ana (test)'}).click();
 check('Only the host sees Remove and Make host', (await ben.win.getByRole('menuitem', {name: 'Remove from room'}).count()) === 0);
 await ben.win.keyboard.press('Escape');
 await menu(ana, 'Ben (test)', 'Make host');
-const benHost = ben.win.getByRole('row').filter({hasText: 'Ben (test) (you)'}).getByText('Host', {exact: true});
+const benHost = ben.win.getByText('Ben (test) (you)', {exact: true}).locator('xpath=..').getByText(/^Host · /);
 check('Ana hands hosting to Ben: he gets the Host badge and the invite switch', await benHost.waitFor({timeout: 10000}).then(() => true, () => false) && await seen(ben, 'Only I can invite people'));
 await ben.win.screenshot({path: `${EV}/host-handed.png`});
 

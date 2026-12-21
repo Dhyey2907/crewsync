@@ -11,6 +11,7 @@
 import {createHash, randomUUID} from 'node:crypto';
 import {existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, watch, writeFileSync, type FSWatcher} from 'node:fs';
 import {dirname, join, relative, sep} from 'node:path';
+import {createTwoFilesPatch} from 'diff';
 import ignore, {type Ignore} from 'ignore';
 import {
   FILE_CHUNK_BYTES,
@@ -323,6 +324,24 @@ export class FileSync {
   }
 
   // ---------- bringing changes in ----------
+
+  /** Your copy next to theirs, for reviewing a change before bringing it in. */
+  review(id: string): {path: string; from: string; patch: string; binary: boolean; isNew: boolean} | null {
+    const e = this.state.inbox.find(x => x.id === id);
+    if (!e) return null;
+    let theirs: Buffer;
+    try {
+      theirs = readFileSync(this.dir('incoming', e.hash));
+    } catch {
+      return null;
+    }
+    const file = this.abs(e.path);
+    const mine = existsSync(file) ? readFileSync(file) : null;
+    if (!isText(theirs) || (mine && !isText(mine))) return {path: e.path, from: e.from, patch: '', binary: true, isNew: !mine};
+    const full = createTwoFilesPatch(`yours/${e.path}`, `theirs/${e.path}`, mine?.toString('utf8') ?? '', theirs.toString('utf8'), '', '', {context: 3});
+    const patch = full.split('\n').filter(l => !/^=+$/.test(l)).join('\n');
+    return {path: e.path, from: e.from, patch, binary: false, isNew: !mine};
+  }
 
   /** Bring in these inbox entries (a conflict only when picked on purpose). Saves a restore point first. */
   bringIn(ids: string[], label?: string): number {

@@ -107,7 +107,8 @@ const handed = await ben.win.getByText(/handed you/).first().waitFor({timeout: 1
 check("Split work: Ana's AI gave each person a task and Ben received his as a handoff", split && handed);
 
 // 6. Preview.
-await btn(ana, 'Preview the app').click();
+await ana.win.getByRole('button', {name: 'More terminal actions'}).click();
+await ana.win.getByRole('menuitem', {name: 'Preview the app'}).click();
 const urlTab = ana.win.getByRole('tab', {name: /Preview · http/}).or(ana.win.getByText(/Preview · http/));
 const gotUrl = await urlTab.first().waitFor({timeout: 30000}).then(() => true, () => false);
 const label = gotUrl ? await urlTab.first().innerText() : '';

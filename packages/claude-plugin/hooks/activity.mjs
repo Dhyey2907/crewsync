@@ -48,7 +48,7 @@ switch (input.tool_name) {
 }
 if (!text) process.exit(0);
 try {
-  await send(room, me, {type: 'activity', text});
+  await send(room, me, {type: 'activity', text, ...(room.aiStatus ? {ai: true} : {})});
 } catch {
   // the room is unreachable: never get in the way of work
 }

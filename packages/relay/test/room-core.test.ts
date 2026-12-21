@@ -259,3 +259,67 @@ test('private messages are seen only by the two people', async () => {
   assert.deepEqual(seen('c'), ['hi all']);
   assert.deepEqual(seen(null), ['hi all']);
 });
+
+test("each AI's live state: thinking, working on an edit, waiting for its person, and done", () => {
+  const room = new RoomCore('test-room');
+  room.handle(null, hello('a', 'Ana'), 0);
+  const ai = () => room.state.members[0].ai;
+  room.handle('a', {type: 'ai_state', state: 'thinking'}, 1);
+  assert.equal(ai()?.state, 'thinking');
+  room.handle('a', {type: 'activity', text: 'edited src/App.tsx', ai: true}, 2);
+  assert.deepEqual(ai(), {state: 'working', detail: 'edited src/App.tsx', at: 2});
+  room.handle('a', {type: 'activity', text: 'brought in 2 files'}, 3); // from the app, not the AI
+  assert.equal(ai()?.state, 'working');
+  room.handle('a', {type: 'ai_state', state: 'waiting', detail: 'Claude needs your permission to use Bash'}, 4);
+  assert.equal(ai()?.detail, 'Claude needs your permission to use Bash');
+  room.handle('a', {type: 'ai_state', state: 'waiting', detail: 'token: sk-ant-abcdefghijklmnopqrstuvwxyz'}, 5);
+  assert.equal(ai()?.detail, undefined); // secret-looking details are dropped
+  room.handle('a', {type: 'ai_state', state: 'idle'}, 6);
+  assert.equal(ai()?.state, 'idle');
+  room.disconnect('a', false, 7);
+  assert.equal(ai(), undefined);
+});
+
+test('the board: add tasks and bugs, take the next one that suits your role, finish or give back', () => {
+  const room = new RoomCore('test-room');
+  room.handle(null, hello('a', 'Ana'), 0);
+  room.handle(null, hello('b', 'Ben'), 0);
+  room.handle('b', {type: 'set_role', role: 'Backend'}, 1);
+  assert.equal(room.state.members[1].role, 'Backend');
+  assert.equal(room.handle('b', {type: 'set_role', role: 'Tests', member: 'a'}, 1).replies[0].msg.type, 'error'); // only the host sets others
+  room.handle('a', {type: 'board_add', title: 'Trip list page', kind: 'task', role: 'Frontend'}, 2);
+  room.handle('a', {type: 'board_add', title: 'Sign-in API', kind: 'task', role: 'Backend'}, 3);
+  room.handle('a', {type: 'board_add', title: 'Dates show a day off', kind: 'bug'}, 4);
+  assert.equal(room.handle('a', {type: 'board_add', title: 'key sk-ant-abcdefghijklmnopqrstuvwxyz', kind: 'task'}, 4).replies[0].msg.type, 'error');
+  // Ben (Backend): bugs first, then his role; never the Frontend task.
+  room.handle('b', {type: 'board_take'}, 5);
+  const t1 = room.state.board!.find(t => t.owner === 'b')!;
+  assert.equal(t1.title, 'Dates show a day off');
+  assert.equal(room.state.members[1].task, 'Dates show a day off');
+  room.handle('b', {type: 'board_done', id: t1.id}, 6);
+  assert.equal(t1.status, 'done');
+  assert.equal(room.state.members[1].task, null);
+  room.handle('b', {type: 'board_take'}, 7);
+  const t2 = room.state.board!.find(t => t.owner === 'b' && t.status === 'doing')!;
+  assert.equal(t2.title, 'Sign-in API');
+  assert.equal(room.handle('b', {type: 'board_take'}, 8).replies[0].msg.type, 'error'); // only the Frontend task is left
+  room.handle('b', {type: 'board_drop', id: t2.id}, 9);
+  assert.equal(t2.status, 'todo');
+  // Someone leaving puts their task back.
+  room.handle('b', {type: 'board_take', id: t2.id}, 10);
+  room.handle('b', {type: 'leave'}, 11);
+  assert.equal(t2.status, 'todo');
+  assert.equal(t2.owner, undefined);
+});
+
+test('clash warning: the same file, or the same folder, as someone else', async () => {
+  const {clashes} = await import('@crewsync/shared');
+  const room = new RoomCore('test-room');
+  room.handle(null, hello('a', 'Ana'), 0);
+  room.handle(null, hello('b', 'Ben'), 0);
+  room.handle('b', {type: 'set_task', task: 'Trips', files: ['src/pages/Trips.tsx']}, 1);
+  room.handle('b', {type: 'claim', paths: ['src/api/trips.ts'], reason: 'api', minutes: 10}, 1);
+  const c = clashes(room.state, 'a', ['src/pages/Trips.tsx', 'src/api/users.ts', 'README.md']);
+  assert.deepEqual(c.map(x => `${x.who}:${x.path}:${x.same}`), ['b:src/pages/Trips.tsx:file', 'b:src/api/trips.ts:folder']);
+  assert.deepEqual(clashes(room.state, 'a', ['docs/x.md']), []);
+});

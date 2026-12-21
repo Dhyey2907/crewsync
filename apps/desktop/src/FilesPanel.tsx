@@ -7,6 +7,9 @@ import {Badge} from '@astryxdesign/core/Badge';
 import {Switch} from '@astryxdesign/core/Switch';
 import {List, ListItem} from '@astryxdesign/core/List';
 import {Divider} from '@astryxdesign/core/Divider';
+import {Dialog} from '@astryxdesign/core/Dialog';
+import {Heading} from '@astryxdesign/core/Text';
+import {CodeBlock} from '@astryxdesign/core/CodeBlock';
 import type {RoomState} from '@crewsync/shared';
 import type {FilesView} from '../electron/files';
 
@@ -34,6 +37,8 @@ export default function FilesPanel(props: {view: FilesView; refresh: () => void;
   const ready = view.inbox.filter(e => e.status === 'ready');
   const conflicts = view.inbox.filter(e => e.status === 'conflict');
   const [showHeld, setShowHeld] = useState(false);
+  const [review, setReview] = useState<{id: string; path: string; from: string; patch: string; binary: boolean; isNew: boolean} | null>(null);
+  const openReview = (id: string) => void window.crewsync.files.review(id).then(r => r && setReview({id, ...r}));
   const act = (p: Promise<unknown>) => void p.then(props.refresh);
 
   if (!props.inRoom) return <Text color="secondary">Join or create a room to share files.</Text>;
@@ -93,6 +98,7 @@ export default function FilesPanel(props: {view: FilesView; refresh: () => void;
                       {name(e.from)} changed it and so did you. Pick one; the other is kept in a restore point.
                     </Text>
                     <HStack gap={2}>
+                      <Button label="Review" size="sm" variant="ghost" onClick={() => openReview(e.id)} />
                       <Button label="Take theirs" size="sm" onClick={() => act(window.crewsync.files.bringIn([e.id]))} />
                       <Button label="Keep mine" size="sm" variant="ghost" onClick={() => act(window.crewsync.files.keepMine(e.id))} />
                     </HStack>
@@ -108,13 +114,51 @@ export default function FilesPanel(props: {view: FilesView; refresh: () => void;
                     {`From ${name(e.from)} · ${e.reason === 'catch-up' ? 'their copy' : 'new version'} · ${when(e.at)}`}
                   </Text>
                 }
-                endContent={<Button label="Bring in" size="sm" onClick={() => act(window.crewsync.files.bringIn([e.id]))} />}
+                endContent={
+                  <HStack gap={1}>
+                    <Button label="Review" size="sm" variant="ghost" onClick={() => openReview(e.id)} />
+                    <Button label="Bring in" size="sm" onClick={() => act(window.crewsync.files.bringIn([e.id]))} />
+                  </HStack>
+                }
               />
             ),
           )}
         </List>
       )}
       {conflicts.length > 0 && <Badge label={`${conflicts.length} conflict${conflicts.length > 1 ? 's' : ''}`} variant="warning" />}
+      <Dialog isOpen={!!review} onOpenChange={o => !o && setReview(null)} width={900} padding={6} purpose="form">
+        {review && (
+          <VStack gap={4}>
+            <Heading level={3}>{`${name(review.from)}'s change to ${review.path}`}</Heading>
+            <Text color="secondary">
+              {review.isNew ? "A new file: you don't have it yet." : 'Lines starting with - are yours and would go; lines starting with + are theirs and would come in.'}
+            </Text>
+            {review.binary ? (
+              <Text>This isn't a text file, so there is nothing to show line by line.</Text>
+            ) : (
+              <CodeBlock code={review.patch} isDiff title={review.path} maxHeight={480} hasLineNumbers={false} />
+            )}
+            <HStack gap={2}>
+              <Button
+                label="Bring it in"
+                variant="primary"
+                onClick={() => {
+                  act(window.crewsync.files.bringIn([review.id]));
+                  setReview(null);
+                }}
+              />
+              <Button
+                label="Say no, keep mine"
+                onClick={() => {
+                  act(window.crewsync.files.keepMine(review.id));
+                  setReview(null);
+                }}
+              />
+              <Button label="Decide later" variant="ghost" onClick={() => setReview(null)} />
+            </HStack>
+          </VStack>
+        )}
+      </Dialog>
 
       <Divider />
       <HStack gap={2} vAlign="center">

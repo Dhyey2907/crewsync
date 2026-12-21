@@ -7,7 +7,7 @@ import {Button} from '@astryxdesign/core/Button';
 import {Dialog} from '@astryxdesign/core/Dialog';
 import {MoreMenu} from '@astryxdesign/core/MoreMenu';
 import {Switch} from '@astryxdesign/core/Switch';
-import type {ClientMessage, Member, RoomState} from '@crewsync/shared';
+import {ROLES, type ClientMessage, type Member, type RoomState} from '@crewsync/shared';
 
 type Send = (m: ClientMessage) => boolean;
 
@@ -22,6 +22,13 @@ export function PersonMenu(props: {member: Member; state: RoomState; myId: strin
     ...(iHost
       ? [
           {label: 'Make host', isDisabled: !props.canSend, onClick: () => props.send({type: 'make_host', member: m.id})},
+          {
+            label: 'Set role',
+            items: [
+              ...ROLES.map(r => ({label: r, onClick: () => props.send({type: 'set_role', role: r, member: m.id})})),
+              {label: 'No role', onClick: () => props.send({type: 'set_role', role: null, member: m.id})},
+            ],
+          },
           {label: 'Remove from room', variant: 'destructive' as const, isDisabled: !props.canSend, onClick: () => setConfirm(true)},
         ]
       : []),

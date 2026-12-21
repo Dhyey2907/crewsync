@@ -26,8 +26,52 @@ export type Member = {
   lastSeen: number; // ms since epoch
   hasLeft?: boolean; // left the room; kept only so their name shows in the history
   /** What this person's AI has used in its current session, as the AI tool reports it. */
+  role?: string; // Frontend, Backend, Tests…: their AI is told, and the board offers them matching tasks first
+  /** What this person's AI is doing right now, reported by its hooks. */
+  ai?: AiState;
   usage?: {costUSD?: number; tokens: number; at: number};
 };
+
+/** A task or a bug on the room's board. */
+export type BoardTask = {
+  id: string;
+  title: string;
+  detail?: string;
+  kind: 'task' | 'bug';
+  role?: string; // who it suits best
+  status: 'todo' | 'doing' | 'done';
+  owner?: string; // member id, while doing or once done
+  by: string; // who put it on the board
+  at: number;
+  doneAt?: number;
+};
+
+export const ROLES = ['Frontend', 'Backend', 'Tests', 'Design', 'Docs'] as const;
+
+/** Files someone else is on that this person's files would clash with: the same file, or the same folder. */
+export function clashes(state: RoomState, memberId: string, files: string[]): Array<{who: string; path: string; same: 'file' | 'folder'}> {
+  const mine = files.map(f => normalizePath(f));
+  const folder = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : null);
+  const out: Array<{who: string; path: string; same: 'file' | 'folder'}> = [];
+  const seen = new Set<string>();
+  const theirs: Array<{who: string; path: string}> = [];
+  for (const m of state.members) if (m.id !== memberId && !m.hasLeft) for (const f of m.files) theirs.push({who: m.id, path: f});
+  for (const c of state.claims) if (c.owner !== memberId) theirs.push({who: c.owner, path: c.path});
+  for (const t of theirs) {
+    for (const f of mine) {
+      const same = t.path === f ? 'file' : folder(t.path) && folder(t.path) === folder(f) ? 'folder' : null;
+      const key = `${t.who}|${t.path}|${same}`;
+      if (same && !seen.has(key)) {
+        seen.add(key);
+        out.push({who: t.who, path: t.path, same});
+      }
+    }
+  }
+  return out.sort((a, b) => (a.same === b.same ? 0 : a.same === 'file' ? -1 : 1));
+}
+
+export type AiStateName = 'thinking' | 'working' | 'waiting' | 'idle';
+export type AiState = {state: AiStateName; detail?: string; at: number};
 
 export type ChatMessage = {
   id: string;
@@ -93,6 +137,7 @@ export type RoomState = {
   allowed?: string[]; // member ids let in by an invite
   left?: string[]; // member ids who left; they need a new invite to come back
   host?: string; // member id of the host: the room's creator unless they handed it on
+  board?: BoardTask[]; // the room's tasks and bugs, oldest first, capped
   hostOnlyInvites?: boolean; // only the host may make invite codes
 };
 
@@ -123,7 +168,8 @@ export type ClientMessage =
   | {type: 'claim'; paths: string[]; reason: string; minutes: number}
   | {type: 'release'; paths: string[]}
   | {type: 'add_note'; kind: NoteKind; text: string}
-  | {type: 'activity'; text: string}
+  | {type: 'activity'; text: string; ai?: boolean} // ai: done by this person's AI, which is now working
+  | {type: 'ai_state'; state: AiStateName | 'off'; detail?: string} // off: stop showing this AI's state
   | {type: 'handoff'; to: string; task: string; done: string; next: string; files: string[]}
   | {type: 'handoff_answer'; id: string; accept: boolean}
   | {type: 'term'; data: string} // a chunk of this person's terminal output, already redacted
@@ -135,6 +181,12 @@ export type ClientMessage =
   | {type: 'usage'; costUSD?: number; tokens: number}
   | {type: 'leave'} // stop being in this room: claims released, handoffs closed, reconnects refused
   | {type: 'remove_member'; member: string} // host only: take someone out of the room
+  | {type: 'board_add'; title: string; detail?: string; kind: 'task' | 'bug'; role?: string}
+  | {type: 'board_take'; id?: string} // no id: the next free task, matching this person's role first, bugs first
+  | {type: 'board_done'; id: string}
+  | {type: 'board_drop'; id: string} // give a task back: it is free again
+  | {type: 'board_remove'; id: string} // whoever added it, or the host
+  | {type: 'set_role'; role: string | null; member?: string} // your own role; the host may set anyone's
   | {type: 'make_host'; member: string} // host only: hand hosting to someone else
   | {type: 'host_only_invites'; on: boolean} // host only
   | {type: 'ping'};
@@ -201,7 +253,11 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       return {type: 'add_note', kind: m.kind as NoteKind, text: m.text as string};
     case 'activity':
       if (!str(m.text)) return null;
-      return {type: 'activity', text: m.text as string};
+      return {type: 'activity', text: m.text as string, ...(m.ai === true ? {ai: true} : {})};
+    case 'ai_state':
+      if (!['thinking', 'working', 'waiting', 'idle', 'off'].includes(m.state as string)) return null;
+      if (m.detail !== undefined && !str(m.detail, 300)) return null;
+      return {type: 'ai_state', state: m.state as AiStateName | 'off', ...(typeof m.detail === 'string' ? {detail: m.detail} : {})};
     case 'handoff':
       if (!str(m.to, 64) || !str(m.task, 300) || !str(m.done, 2000) || !str(m.next, 2000) || !strArr(m.files)) return null;
       return {type: 'handoff', to: m.to as string, task: m.task as string, done: m.done as string, next: m.next as string, files: m.files as string[]};
@@ -238,6 +294,22 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       return {type: 'usage', tokens: m.tokens, ...(m.costUSD !== undefined ? {costUSD: m.costUSD} : {})};
     case 'leave':
       return {type: 'leave'};
+    case 'board_add':
+      if (!str(m.title, 200) || !(m.title as string).trim() || (m.detail !== undefined && !str(m.detail, 2000))) return null;
+      if (m.kind !== 'task' && m.kind !== 'bug') return null;
+      if (m.role !== undefined && !str(m.role, 40)) return null;
+      return {type: 'board_add', title: (m.title as string).trim(), kind: m.kind, ...(typeof m.detail === 'string' && m.detail.trim() ? {detail: m.detail.trim()} : {}), ...(typeof m.role === 'string' && m.role ? {role: m.role} : {})};
+    case 'board_take':
+      if (m.id !== undefined && !str(m.id, 64)) return null;
+      return {type: 'board_take', ...(typeof m.id === 'string' ? {id: m.id} : {})};
+    case 'board_done':
+    case 'board_drop':
+    case 'board_remove':
+      return str(m.id, 64) ? {type: m.type, id: m.id as string} : null;
+    case 'set_role':
+      if (m.role !== null && !str(m.role, 40)) return null;
+      if (m.member !== undefined && !str(m.member, 64)) return null;
+      return {type: 'set_role', role: m.role === null || !(m.role as string).trim() ? null : (m.role as string).trim(), ...(typeof m.member === 'string' ? {member: m.member} : {})};
     case 'remove_member':
     case 'make_host':
       return str(m.member, 64) ? {type: m.type, member: m.member as string} : null;

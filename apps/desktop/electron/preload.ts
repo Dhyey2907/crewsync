@@ -5,7 +5,7 @@ import type {FilesView} from './files';
 
 export type CrewsyncConfig = {
   projectDir: string;
-  room: {relay: string; roomId: string; sharing?: boolean; files?: boolean; aiBackup?: boolean; autoWork?: boolean; autoWorkSince?: number} | null;
+  room: {relay: string; roomId: string; sharing?: boolean; files?: boolean; aiBackup?: boolean; aiStatus?: boolean; autoWork?: boolean; autoWorkSince?: number; autoWorkLimit?: number} | null;
   identity: {id: string; name: string; agent: string} | null;
   versions: {electron: string; node: string};
   defaultRelay: string;
@@ -21,8 +21,12 @@ const api = {
   joinRoom: (relay: string, code: string): Promise<Result> => ipcRenderer.invoke('crewsync:room-join', relay, code),
   makeInvite: (): Promise<Result<{code: string; expiresAt: number}>> => ipcRenderer.invoke('crewsync:room-invite'),
   leaveRoom: (): Promise<Result> => ipcRenderer.invoke('crewsync:room-leave'),
+  projectFiles: (): Promise<string[]> => ipcRenderer.invoke('crewsync:project-files'),
+  switchProject: (): Promise<{ok: boolean}> => ipcRenderer.invoke('crewsync:switch-project'),
   setSharing: (on: boolean): Promise<Result> => ipcRenderer.invoke('crewsync:set-sharing', on),
   files: {
+    review: (id: string): Promise<{path: string; from: string; patch: string; binary: boolean; isNew: boolean} | null> =>
+      ipcRenderer.invoke('crewsync:files-review', id),
     view: (): Promise<FilesView> => ipcRenderer.invoke('crewsync:files-view'),
     enable: (on: boolean): Promise<Result> => ipcRenderer.invoke('crewsync:files-enable', on),
     setAuto: (on: boolean) => ipcRenderer.invoke('crewsync:files-auto', on),
@@ -53,6 +57,8 @@ const api = {
     ipcRenderer.invoke('crewsync:split-work', goal),
   setAiBackup: (on: boolean): Promise<Result> => ipcRenderer.invoke('crewsync:set-ai-backup', on),
   setAutoWork: (on: boolean): Promise<Result> => ipcRenderer.invoke('crewsync:set-auto-work', on),
+  setAutoWorkLimit: (dollars: number): Promise<Result> => ipcRenderer.invoke('crewsync:set-auto-work-limit', dollars),
+  setAiStatus: (on: boolean): Promise<Result> => ipcRenderer.invoke('crewsync:set-ai-status', on),
   feedAi: (id: string, text: string): Promise<{ok: boolean; started?: boolean; error?: string}> => ipcRenderer.invoke('crewsync:ai-feed', id, text),
   startPreview: (id: string): Promise<{ok: boolean; command?: string; error?: string}> => ipcRenderer.invoke('crewsync:preview-start', id),
   onPreviewUrl: (cb: (url: string) => void) => {

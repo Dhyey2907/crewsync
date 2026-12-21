@@ -9,7 +9,7 @@ import {z} from 'zod';
 import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js';
 import {loadIdentity, loadRoomConfig, projectDir} from './config';
 import {RelayClient} from './relay-client';
-import {describeRoom} from './describe';
+import {clashWarning, describeRoom} from './describe';
 import {looksSecret, normalizePath, type NoteKind, type ServerMessage} from '@crewsync/shared';
 import {isAbsolute, join, relative} from 'node:path';
 import {unwatchFile, watchFile} from 'node:fs';
@@ -83,7 +83,8 @@ server.registerTool(
     } catch (err) {
       return text(String(err), true);
     }
-    return text(task ? `The room now sees you working on: ${task}${files.length ? ` (files: ${files.join(', ')})` : ''}.` : 'The room now sees you as free.');
+    const warn = task && files.length ? clashWarning(relay!.state!, me.id, files) : '';
+    return text((task ? `The room now sees you working on: ${task}${files.length ? ` (files: ${files.join(', ')})` : ''}.` : 'The room now sees you as free.') + warn);
   },
 );
 
@@ -377,6 +378,102 @@ server.registerTool(
       return text(relay!.lastError ?? String(err), true);
     }
     return text(target ? `Sent privately to ${target.name}.` : 'Posted in the room chat.');
+  },
+);
+
+// ---------- the board ----------
+
+server.registerTool(
+  'board',
+  {
+    title: "See the room's board",
+    description: 'Lists the tasks and bugs on the room board: free ones, who is doing what, and what is done.',
+    inputSchema: {},
+  },
+  async () => {
+    const why = unavailable();
+    if (why) return why;
+    const st = relay!.state!;
+    const name = (id: string) => st.members.find(m => m.id === id)?.name ?? id;
+    const board = st.board ?? [];
+    if (!board.length) return text('The board is empty.');
+    return text(
+      board
+        .map(t => `- [${t.id}] ${t.kind === 'bug' ? 'BUG ' : ''}${t.title}${t.role ? ` [${t.role}]` : ''}: ${t.status}${t.owner ? ` (${name(t.owner)})` : ''}${t.detail ? `\n  ${t.detail}` : ''}`)
+        .join('\n'),
+    );
+  },
+);
+
+server.registerTool(
+  'take_task',
+  {
+    title: 'Take a task from the board',
+    description:
+      'Takes a task off the board so nobody else does it, and makes it your current task. Without an id you get the next free one that suits your role, bugs first. Then do it, and call finish_task.',
+    inputSchema: {id: z.string().max(64).optional().describe('A task id from the board; leave out for the next free one')},
+  },
+  async ({id}) => {
+    const why = unavailable();
+    if (why) return why;
+    const before = new Set((relay!.state!.board ?? []).filter(t => t.owner === me.id && t.status === 'doing').map(t => t.id));
+    try {
+      await relay!.request(
+        {type: 'board_take', ...(id ? {id} : {})},
+        isStateWhere(st => (st.board ?? []).some(t => t.owner === me.id && t.status === 'doing' && !before.has(t.id))),
+      );
+    } catch (err) {
+      return text(relay!.lastError ?? String(err), true);
+    }
+    const t = (relay!.state!.board ?? []).find(x => x.owner === me.id && x.status === 'doing' && !before.has(x.id))!;
+    return text(`You took ${t.kind === 'bug' ? 'the bug' : 'the task'} [${t.id}] "${t.title}".${t.detail ? ` Details: ${t.detail}` : ''} Call set_task with the files you will touch, then do it, and finish_task when done.`);
+  },
+);
+
+server.registerTool(
+  'finish_task',
+  {
+    title: 'Mark a board task done',
+    description: 'Marks your board task as done (or gives it back with give_back true if you could not finish it).',
+    inputSchema: {id: z.string().max(64), give_back: z.boolean().default(false)},
+  },
+  async ({id, give_back}) => {
+    const why = unavailable();
+    if (why) return why;
+    try {
+      await relay!.request({type: give_back ? 'board_drop' : 'board_done', id}, isStateWhere(st => (st.board ?? []).some(t => t.id === id && t.status === (give_back ? 'todo' : 'done'))));
+    } catch (err) {
+      return text(relay!.lastError ?? String(err), true);
+    }
+    return text(give_back ? 'Given back: it is free on the board again.' : 'Marked done on the board.');
+  },
+);
+
+server.registerTool(
+  'add_to_board',
+  {
+    title: 'Put a task or a bug on the board',
+    description:
+      'Adds a task, or reports a bug (kind "bug"), on the room board for anyone or any AI to pick up. Use it when the person asks, or when you find a bug you are not fixing now.',
+    inputSchema: {
+      title: z.string().min(3).max(200),
+      detail: z.string().max(2000).optional().describe('What to do, or how to see the bug'),
+      kind: z.enum(['task', 'bug']).default('task'),
+      role: z.string().max(40).optional().describe('Who it suits: Frontend, Backend, Tests, Design or Docs'),
+    },
+  },
+  async ({title, detail, kind, role}) => {
+    const why = unavailable();
+    if (why) return why;
+    const secret = looksSecret(`${title}\n${detail ?? ''}`);
+    if (secret) return text(`Not added: it looks like it contains ${secret}.`, true);
+    const before = (relay!.state!.board ?? []).length;
+    try {
+      await relay!.request({type: 'board_add', title, kind, ...(detail ? {detail} : {}), ...(role ? {role} : {})}, isStateWhere(st => (st.board ?? []).length > before || (st.board ?? []).some(t => t.title === title.trim() && t.by === me.id)));
+    } catch (err) {
+      return text(relay!.lastError ?? String(err), true);
+    }
+    return text(kind === 'bug' ? `Bug reported on the board: ${title}` : `Added to the board: ${title}`);
   },
 );
 

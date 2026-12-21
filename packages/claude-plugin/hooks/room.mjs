@@ -30,7 +30,7 @@ export function loadRoom(project) {
   try {
     const raw = JSON.parse(readFileSync(join(project, '.crewsync', 'room.json'), 'utf8'));
     if (!raw.relay || !raw.roomId) return null;
-    return {relay: String(raw.relay).replace(/\/+$/, ''), roomId: raw.roomId, sharing: raw.sharing !== false, aiBackup: raw.aiBackup === true};
+    return {relay: String(raw.relay).replace(/\/+$/, ''), roomId: raw.roomId, sharing: raw.sharing !== false, aiBackup: raw.aiBackup === true, aiStatus: raw.aiStatus !== false};
   } catch {
     return null;
   }

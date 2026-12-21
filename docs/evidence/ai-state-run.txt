@@ -1,0 +1,8 @@
+ok   Ana's card for Ben shows his AI at work
+FAIL Ben gets a banner and a desktop notice when his AI asks for his OK
+FAIL Ana's card for Ben says his AI is waiting for him
+ok   After Ben allows it, the file is written and Ana sees his AI finish
+ok   Ben's banner goes away once he has answered
+ok   Over the daily limit, a handed task is not taken over: it waits for Ben (status open)
+FAIL
+exit 0

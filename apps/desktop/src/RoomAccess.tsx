@@ -10,11 +10,12 @@ import {Button} from '@astryxdesign/core/Button';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {Dialog} from '@astryxdesign/core/Dialog';
 import {Switch} from '@astryxdesign/core/Switch';
+import {Selector} from '@astryxdesign/core/Selector';
 import {List, ListItem} from '@astryxdesign/core/List';
 import {Divider} from '@astryxdesign/core/Divider';
 import {normalizeInviteCode, isValidInviteCode, type ClientMessage} from '@crewsync/shared';
 import type {CrewsyncConfig} from '../electron/preload';
-import {noticesOn, setNoticesOn} from './Together';
+import {aiAlertsOn, noticesOn, setAiAlertsOn, setNoticesOn} from './Together';
 
 /** First run: the name people in your rooms will see. */
 export function WelcomeName({onDone}: {onDone: () => void}) {
@@ -103,7 +104,7 @@ export function InviteButton({isDisabled}: {isDisabled: boolean}) {
   };
   return (
     <>
-      <Button label="Invite" size="sm" isDisabled={isDisabled} onClick={() => void make()} />
+      <Button label="Invite" size="sm" variant="primary" isDisabled={isDisabled} onClick={() => void make()} />
       {error && <Text color="secondary">{error}</Text>}
       <Dialog isOpen={!!invite} onOpenChange={o => !o && setInvite(null)} width={440} padding={6}>
         <VStack gap={4}>
@@ -141,6 +142,7 @@ export function SharingPanel(props: {
   const room = props.config.room;
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [notices, setNotices] = useState(noticesOn());
+  const [alerts, setAlerts] = useState(aiAlertsOn());
   const sharing = !!room && room.sharing !== false;
   if (!room) return <Text color="secondary">This project isn't in a room, so nothing is shared.</Text>;
   return (
@@ -174,6 +176,40 @@ export function SharingPanel(props: {
         value={!!room.autoWork}
         isDisabled={!sharing}
         onChange={v => void window.crewsync.setAutoWork(v).then(props.onChanged)}
+      />
+      {room.autoWork && (
+        <Selector
+          label="Daily limit for auto-work"
+          description="Once your AI has used this much today, tasks handed to you wait for you instead."
+          value={String(room.autoWorkLimit ?? 0)}
+          onChange={v => void window.crewsync.setAutoWorkLimit(Number(v ?? 0)).then(props.onChanged)}
+          options={[
+            {value: '0', label: 'No limit'},
+            {value: '1', label: '$1 a day'},
+            {value: '3', label: '$3 a day'},
+            {value: '5', label: '$5 a day'},
+            {value: '10', label: '$10 a day'},
+          ]}
+        />
+      )}
+      <Switch
+        label="Show my crew what my AI is doing"
+        description="Thinking, what it edits or runs, and when it waits for you. Off: your card shows none of this."
+        value={room.aiStatus !== false}
+        isDisabled={!sharing}
+        onChange={v => {
+          if (!v) props.send({type: 'ai_state', state: 'off'});
+          void window.crewsync.setAiStatus(v).then(props.onChanged);
+        }}
+      />
+      <Switch
+        label="Alert me when my AI needs me"
+        description="A notice and a banner when your AI stops to ask your OK. Nothing is sent."
+        value={alerts}
+        onChange={v => {
+          setAiAlertsOn(v);
+          setAlerts(v);
+        }}
       />
       <Switch
         label="Tell me when teammates go offline or come back"

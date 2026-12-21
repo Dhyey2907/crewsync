@@ -1,14 +1,15 @@
 // CrewSync desktop: Electron main process. Owns real terminals (node-pty)
 // and reads the project's room settings; the window only draws.
 import {app, BrowserWindow, dialog, ipcMain, nativeTheme, screen, shell} from 'electron';
-import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import ignore from 'ignore';
 import {randomUUID} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {FileSync} from './files';
 import {detectAgents, removeGeminiSettings, writeGeminiSettings} from './agents';
 import type {PeerPayload} from '@crewsync/shared';
 import {homedir} from 'node:os';
-import {join, resolve} from 'node:path';
+import {join, relative, resolve, sep} from 'node:path';
 import type {IPty} from 'node-pty';
 
 // Node-pty is loaded lazily so a missing native add-on shows an error in the
@@ -20,26 +21,47 @@ function pty() {
 }
 
 // The project folder: set by CREWSYNC_PROJECT, the folder the app was started in during development,
-// or (installed app) the folder the person picks when CrewSync opens.
+// or (installed app) the last project opened, else a CrewSync folder in the person's home folder.
+// Nothing is asked at start; "Open another project" in the window switches folders.
 let projectDir = resolve(process.env.CREWSYNC_PROJECT ?? process.cwd());
 const crewsyncHome = resolve(process.env.CREWSYNC_HOME ?? join(homedir(), '.crewsync'));
 
-async function chooseProject(): Promise<boolean> {
-  if (process.env.CREWSYNC_PROJECT || !app.isPackaged) return true;
-  const lastFile = join(crewsyncHome, 'last-project.json');
-  const last = readJson<{dir: string}>(lastFile)?.dir;
-  const r = await dialog.showOpenDialog({
-    title: 'Choose the project folder to work on with your crew',
+const lastProjectFile = () => join(crewsyncHome, 'last-project.json');
+
+function rememberProject(dir: string) {
+  mkdirSync(crewsyncHome, {recursive: true});
+  writeFileSync(lastProjectFile(), JSON.stringify({dir}));
+}
+
+function pickStartProject() {
+  if (process.env.CREWSYNC_PROJECT || !app.isPackaged) return;
+  const last = readJson<{dir: string}>(lastProjectFile())?.dir;
+  if (last && existsSync(last)) {
+    projectDir = last;
+    return;
+  }
+  projectDir = join(homedir(), 'CrewSync');
+  mkdirSync(projectDir, {recursive: true});
+  rememberProject(projectDir);
+}
+
+// Switching project: pick a folder, remember it, and start CrewSync again in it (terminals, file
+// sharing and the room all belong to one folder, so a clean restart is the safe way to move).
+ipcMain.handle('crewsync:switch-project', async () => {
+  const r = await dialog.showOpenDialog(win!, {
+    title: 'Open a project folder',
     buttonLabel: 'Open project',
-    defaultPath: last && existsSync(last) ? last : homedir(),
+    defaultPath: projectDir,
     properties: ['openDirectory', 'createDirectory'],
   });
-  if (r.canceled || !r.filePaths[0]) return false;
-  projectDir = r.filePaths[0];
-  mkdirSync(crewsyncHome, {recursive: true});
-  writeFileSync(lastFile, JSON.stringify({dir: projectDir}));
-  return true;
-}
+  if (r.canceled || !r.filePaths[0] || resolve(r.filePaths[0]) === projectDir) return {ok: false};
+  rememberProject(r.filePaths[0]);
+  process.env.CREWSYNC_PROJECT = r.filePaths[0];
+  for (const t of terminals.values()) t.kill();
+  app.relaunch();
+  app.exit(0);
+  return {ok: true};
+});
 
 function readJson<T>(file: string): T | null {
   try {
@@ -83,7 +105,7 @@ const mcpServer: {command: string; args: string[]; env: Record<string, string>} 
   ? {command: process.execPath, args: [join(process.resourcesPath, 'mcp.mjs')], env: {ELECTRON_RUN_AS_NODE: '1'}}
   : {command: 'node', args: [join(repoRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs'), join(repoRoot, 'packages', 'mcp', 'src', 'cli.ts')], env: {}};
 
-const CREWSYNC_TOOLS = ['room_status', 'set_task', 'add_note', 'read_notes', 'claim_files', 'release_files', 'hand_off', 'accept_handoff', 'ask_log', 'chat_read', 'chat_post']
+const CREWSYNC_TOOLS = ['room_status', 'set_task', 'add_note', 'read_notes', 'claim_files', 'release_files', 'hand_off', 'accept_handoff', 'ask_log', 'chat_read', 'chat_post', 'board', 'take_task', 'finish_task', 'add_to_board']
   .map(t => `mcp__crewsync__${t}`)
   .join(',');
 
@@ -121,7 +143,9 @@ const READ_ONLY_TOOLS = ['room_status', 'read_notes', 'ask_log', 'chat_read'].ma
 function askClaude(prompt: string, timeoutMs = 180_000): Promise<{ok: boolean; text?: string; error?: string}> {
   return new Promise(resolve => {
     const mcpFile = writeClaudeMcp();
-    const extra = (process.env.CREWSYNC_AI_ARGS ?? '').split(' ').filter(a => a && a !== '--permission-mode' && a !== 'acceptEdits');
+    // The background helper has its own permissions: drop any --permission-mode and its value.
+    const parts = (process.env.CREWSYNC_AI_ARGS ?? '').split(' ').filter(Boolean);
+    const extra = parts.filter((a, i) => a !== '--permission-mode' && parts[i - 1] !== '--permission-mode');
     const args = ['-p', prompt, '--mcp-config', mcpFile, '--strict-mcp-config', '--allowedTools', READ_ONLY_TOOLS, '--output-format', 'json', ...extra];
     const child = spawn('claude', args, {cwd: projectDir, env: terminalEnv(), windowsHide: true});
     let out = '';
@@ -225,7 +249,7 @@ const roomFile = () => join(projectDir, '.crewsync', 'room.json');
 // The installed app uses the online relay; development uses one on this laptop.
 const DEFAULT_RELAY = process.env.CREWSYNC_RELAY ?? (app.isPackaged ? 'https://crewsync-relay.sattvic.workers.dev' : 'http://127.0.0.1:8787');
 
-type RoomSettings = {relay: string; roomId: string; sharing: boolean; files?: boolean; aiBackup?: boolean; autoWork?: boolean; autoWorkSince?: number};
+type RoomSettings = {relay: string; roomId: string; sharing: boolean; files?: boolean; aiBackup?: boolean; aiStatus?: boolean; autoWork?: boolean; autoWorkSince?: number; autoWorkLimit?: number};
 
 function writeRoom(room: RoomSettings) {
   mkdirSync(join(projectDir, '.crewsync'), {recursive: true});
@@ -321,6 +345,20 @@ ipcMain.handle('crewsync:set-ai-backup', (_e, on: boolean) => {
 
 // Teammates' AIs may give this person's AI work: tasks handed to them are taken over and typed into
 // their AI automatically. Off by default; `since` keeps older handoffs from being picked up.
+ipcMain.handle('crewsync:set-ai-status', (_e, on: boolean) => {
+  const room = readJson<RoomSettings>(roomFile());
+  if (!room) return {ok: false, error: 'Not in a room'};
+  writeRoom({...room, aiStatus: !!on});
+  return {ok: true};
+});
+
+ipcMain.handle('crewsync:set-auto-work-limit', (_e, dollars: number) => {
+  const room = readJson<RoomSettings>(roomFile());
+  if (!room) return {ok: false, error: 'Not in a room'};
+  writeRoom({...room, autoWorkLimit: dollars > 0 ? dollars : undefined});
+  return {ok: true};
+});
+
 ipcMain.handle('crewsync:set-auto-work', (_e, on: boolean) => {
   const room = readJson<RoomSettings>(roomFile());
   if (!room) return {ok: false, error: 'Not in a room'};
@@ -358,6 +396,36 @@ ipcMain.handle('crewsync:files-enable', (_e, on: boolean) => {
 });
 const filesOff = {enabled: false, auto: false, shared: 0, inbox: [], heldBack: [], restorePoints: []};
 ipcMain.handle('crewsync:files-view', () => fileSync?.view() ?? filesOff);
+ipcMain.handle('crewsync:files-review', (_e, id: string) => fileSync?.review(id) ?? null);
+
+// The project's files for the tree: what file sharing would consider (no .git, node_modules,
+// .crewsync or anything in .gitignore), at most 3000.
+ipcMain.handle('crewsync:project-files', () => {
+  const ig = ignore();
+  const gi = join(projectDir, '.gitignore');
+  if (existsSync(gi)) ig.add(readFileSync(gi, 'utf8'));
+  const out: string[] = [];
+  const walk = (dir: string) => {
+    let ents: import('node:fs').Dirent[];
+    try {
+      ents = readdirSync(dir, {withFileTypes: true});
+    } catch {
+      return;
+    }
+    for (const ent of ents) {
+      if (out.length >= 3000) return;
+      const rel = relative(projectDir, join(dir, ent.name)).split(sep).join('/');
+      if (ent.isDirectory()) {
+        if (['.git', 'node_modules', '.crewsync', '.gemini'].includes(ent.name) || ig.ignores(rel + '/')) continue;
+        walk(join(dir, ent.name));
+      } else if (ent.isFile() && !ig.ignores(rel)) {
+        out.push(rel);
+      }
+    }
+  };
+  walk(projectDir);
+  return out;
+});
 ipcMain.handle('crewsync:files-auto', (_e, on: boolean) => fileSync?.setAuto(!!on));
 ipcMain.handle('crewsync:files-bring-in', (_e, ids: string[]) => fileSync?.bringIn(ids) ?? 0);
 ipcMain.handle('crewsync:files-keep-mine', (_e, id: string) => fileSync?.keepMine(id));
@@ -463,8 +531,8 @@ ipcMain.on('crewsync:pty-kill', (_e, id: string) => {
   terminals.delete(id);
 });
 
-app.whenReady().then(async () => {
-  if (!(await chooseProject())) return app.quit();
+app.whenReady().then(() => {
+  pickStartProject();
   createWindow();
   syncFiles();
 });
