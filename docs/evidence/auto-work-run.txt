@@ -1,0 +1,10 @@
+ok   Ana's Claude handed the job to Ben (83 s)
+ok   Ben's CrewSync took it over by itself (83 s)
+ok   Ben's Claude started and did the work (packing.txt exists in Ben's project) (257 s: Sunscreen Swimsuit Beach towel )
+ok   Ben's Claude reported back to Ana (261 s)
+ok   Ana's CrewSync took the report over and gave it to her Claude (261 s)
+ok   Ana's Claude got the report as a message and answered it
+ok   Reading the report didn't change Ana's own task or claim Ben's files (task: none)
+handoffs: [{"task":"Create packing.txt with a 3-item beach trip packing list","status":"accepted"},{"task":"Report: Create packing.txt with a 3-item beach trip packing list","status":"accepted"}]
+PASS
+exit 0

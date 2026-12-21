@@ -52,6 +52,11 @@ function readJson<T>(file: string): T | null {
 const terminals = new Map<string, IPty>();
 /** Extra listeners on a terminal's output (the preview watches for the app's address). */
 const outputWatchers = new Map<string, (data: string) => void>();
+// The last bit of each terminal's output, without colour codes, to tell whether the shell is waiting
+// at its prompt (no AI running) or something (the person's AI) is running in it.
+const tails = new Map<string, string>();
+const stripAnsi = (s: string) => s.replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b\][^\x07]*(\x07|\x1b\\)|\x1b[=>()][0-9A-Za-z]?/g, '');
+const shellIsIdle = (id: string) => /PS [^\r\n>]*>\s*$/.test(tails.get(id) ?? '');
 
 /**
  * The environment for terminals: this app's environment, minus the markers a Claude Code
@@ -101,10 +106,12 @@ function writeClaudeMcp(): string {
 }
 
 /** The command that starts Claude Code in the person's terminal, connected to the room. */
-function claudeCommand(): string {
+function claudeCommand(prompt?: string): string {
   const mcpFile = writeClaudeMcp();
   const extra = process.env.CREWSYNC_AI_ARGS ? ` ${process.env.CREWSYNC_AI_ARGS}` : '';
-  return `claude --plugin-dir ${psQuote(pluginDir)} --mcp-config ${psQuote(mcpFile)} --allowedTools ${psQuote(CREWSYNC_TOOLS)}${extra}`;
+  // The first message goes before the options: --allowedTools takes a list and would swallow it.
+  const first = prompt ? ` ${psQuote(prompt)}` : '';
+  return `claude${first} --plugin-dir ${psQuote(pluginDir)} --mcp-config ${psQuote(mcpFile)} --allowedTools ${psQuote(CREWSYNC_TOOLS)}${extra}`;
 }
 /**
  * One background question to the person's own Claude Code, with only read-only room tools.
@@ -218,7 +225,7 @@ const roomFile = () => join(projectDir, '.crewsync', 'room.json');
 // The installed app uses the online relay; development uses one on this laptop.
 const DEFAULT_RELAY = process.env.CREWSYNC_RELAY ?? (app.isPackaged ? 'https://crewsync-relay.sattvic.workers.dev' : 'http://127.0.0.1:8787');
 
-type RoomSettings = {relay: string; roomId: string; sharing: boolean; files?: boolean; aiBackup?: boolean};
+type RoomSettings = {relay: string; roomId: string; sharing: boolean; files?: boolean; aiBackup?: boolean; autoWork?: boolean; autoWorkSince?: number};
 
 function writeRoom(room: RoomSettings) {
   mkdirSync(join(projectDir, '.crewsync'), {recursive: true});
@@ -312,6 +319,36 @@ ipcMain.handle('crewsync:set-ai-backup', (_e, on: boolean) => {
   return {ok: true};
 });
 
+// Teammates' AIs may give this person's AI work: tasks handed to them are taken over and typed into
+// their AI automatically. Off by default; `since` keeps older handoffs from being picked up.
+ipcMain.handle('crewsync:set-auto-work', (_e, on: boolean) => {
+  const room = readJson<RoomSettings>(roomFile());
+  if (!room) return {ok: false, error: 'Not in a room'};
+  writeRoom({...room, autoWork: !!on, autoWorkSince: on ? Date.now() : undefined});
+  return {ok: true};
+});
+
+/**
+ * Give the person's AI a message in their CrewSync terminal. If Claude Code is already running there it
+ * is typed in (Claude queues it if it is busy); if the terminal is at its shell prompt, Claude Code is
+ * started with the message as its first prompt.
+ */
+ipcMain.handle('crewsync:ai-feed', async (_e, id: string, text: string) => {
+  const term = terminals.get(id);
+  if (!term) return {ok: false, error: 'Your terminal is not running'};
+  const line = text.replace(/\s*[\r\n]+\s*/g, ' ').trim();
+  if (shellIsIdle(id)) {
+    // Windows PowerShell 5 splits a native program's argument at double quotes, so they become single ones.
+    term.write(claudeCommand(line.replace(/"/g, "'")) + '\r');
+    return {ok: true, started: true};
+  }
+  term.write(line);
+  // A short pause so the AI's input box takes the text as typed, not as part of a paste with Enter.
+  await new Promise(r => setTimeout(r, 400));
+  term.write('\r');
+  return {ok: true, started: false};
+});
+
 ipcMain.handle('crewsync:files-enable', (_e, on: boolean) => {
   const room = readJson<RoomSettings>(roomFile());
   if (!room) return {ok: false, error: 'Not in a room'};
@@ -346,6 +383,7 @@ ipcMain.handle('crewsync:pty-spawn', (_e, id: string, cols: number, rows: number
     terminals.set(id, term);
     term.onData(data => {
       win?.webContents.send('crewsync:pty-data', id, data);
+      tails.set(id, ((tails.get(id) ?? '') + stripAnsi(data)).slice(-2000));
       outputWatchers.get(id)?.(data);
     });
     // Self-test: type a command into the first terminal so a screenshot can prove it ran.
@@ -354,6 +392,7 @@ ipcMain.handle('crewsync:pty-spawn', (_e, id: string, cols: number, rows: number
     }
     term.onExit(({exitCode}) => {
       terminals.delete(id);
+      tails.delete(id);
       win?.webContents.send('crewsync:pty-exit', id, exitCode);
     });
     return {ok: true, shell};

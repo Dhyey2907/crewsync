@@ -12,7 +12,7 @@ export function describeRoom(state: RoomState, myId: string, now: number): strin
 
   lines.push('People:');
   for (const m of state.members) {
-    const who = m.id === myId ? `${m.name} (you)` : m.name;
+    const who = `${m.id === myId ? `${m.name} (you)` : m.name}${m.id === state.host ? ' [host]' : ''}`;
     const where = m.online ? 'online' : `offline, last seen ${ago(now - m.lastSeen)}`;
     lines.push(`- ${who}, ${m.agent}, ${where}`);
     lines.push(`  task: ${m.task ?? 'none'}${m.files.length ? `; files: ${m.files.join(', ')}` : ''}`);

@@ -35,6 +35,7 @@ export type ChatMessage = {
   text: string;
   at: number;
   ai?: boolean; // written by that person's AI (for example an @ai answer), not by them
+  to?: string; // a private message: only the writer and this member see it
 };
 
 /** The last few turns of someone's AI chat, kept by the room only if they switched backups on. */
@@ -91,7 +92,18 @@ export type RoomState = {
   inviteOnly?: boolean;
   allowed?: string[]; // member ids let in by an invite
   left?: string[]; // member ids who left; they need a new invite to come back
+  host?: string; // member id of the host: the room's creator unless they handed it on
+  hostOnlyInvites?: boolean; // only the host may make invite codes
 };
+
+/**
+ * What one member may see of the room: private messages between other people are left out.
+ * Pass no member for a reader outside the room (open rooms only): then no private message is shown.
+ */
+export function stateFor(state: RoomState, memberId: string | null): RoomState {
+  if (!state.chat?.some(c => c.to)) return state;
+  return {...state, chat: state.chat.filter(c => !c.to || (memberId !== null && (c.to === memberId || c.by === memberId)))};
+}
 
 export const INVITE_HOURS = 24;
 
@@ -117,11 +129,14 @@ export type ClientMessage =
   | {type: 'term'; data: string} // a chunk of this person's terminal output, already redacted
   | {type: 'term_stop'} // this person stopped sharing their terminal
   | {type: 'peer'; to?: string; payload: PeerPayload} // passed straight to others (or one person); never stored
-  | {type: 'chat'; text: string; ai?: boolean}
+  | {type: 'chat'; text: string; ai?: boolean; to?: string}
   | {type: 'ai_backup'; lines: Array<{role: 'person' | 'ai'; text: string}>} // replaces this person's backup
   | {type: 'ai_backup_clear'}
   | {type: 'usage'; costUSD?: number; tokens: number}
   | {type: 'leave'} // stop being in this room: claims released, handoffs closed, reconnects refused
+  | {type: 'remove_member'; member: string} // host only: take someone out of the room
+  | {type: 'make_host'; member: string} // host only: hand hosting to someone else
+  | {type: 'host_only_invites'; on: boolean} // host only
   | {type: 'ping'};
 
 // ---- relay -> client ----
@@ -135,6 +150,7 @@ export type ServerMessage =
   | {type: 'term_stop'; from: string}
   | {type: 'peer'; from: string; payload: PeerPayload}
   | {type: 'error'; message: string}
+  | {type: 'removed'; by: string} // the host took you out of the room; your connection closes next
   | {type: 'pong'};
 
 /** Most terminal output sent in one message, and kept per person for latecomers. */
@@ -206,7 +222,8 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     }
     case 'chat':
       if (!str(m.text, 4000) || !(m.text as string).trim()) return null;
-      return {type: 'chat', text: m.text as string, ...(m.ai === true ? {ai: true} : {})};
+      if (m.to !== undefined && !str(m.to, 64)) return null;
+      return {type: 'chat', text: m.text as string, ...(m.ai === true ? {ai: true} : {}), ...(typeof m.to === 'string' ? {to: m.to} : {})};
     case 'ai_backup': {
       const lines = m.lines as Array<{role?: unknown; text?: unknown}>;
       if (!Array.isArray(lines) || lines.length > 40) return null;
@@ -221,6 +238,11 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       return {type: 'usage', tokens: m.tokens, ...(m.costUSD !== undefined ? {costUSD: m.costUSD} : {})};
     case 'leave':
       return {type: 'leave'};
+    case 'remove_member':
+    case 'make_host':
+      return str(m.member, 64) ? {type: m.type, member: m.member as string} : null;
+    case 'host_only_invites':
+      return typeof m.on === 'boolean' ? {type: 'host_only_invites', on: m.on} : null;
     case 'ping':
       return {type: 'ping'};
     default:

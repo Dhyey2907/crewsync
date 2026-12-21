@@ -169,6 +169,13 @@ export function SharingPanel(props: {
         }}
       />
       <Switch
+        label="Let teammates' AIs give my AI work"
+        description="When someone (or their AI) hands you a task, CrewSync takes it over and types it into the AI in your CrewSync terminal, starting Claude Code if needed. When it's done, your AI reports back to them. At most 5 tasks an hour. Off by default."
+        value={!!room.autoWork}
+        isDisabled={!sharing}
+        onChange={v => void window.crewsync.setAutoWork(v).then(props.onChanged)}
+      />
+      <Switch
         label="Tell me when teammates go offline or come back"
         description="A notice on this laptop's desktop. Nothing is sent."
         value={notices}

@@ -214,3 +214,48 @@ test('an AI chat backup keeps the newest turns, drops secrets, and is removed wh
   assert.equal(room.state.backups!.b, undefined);
   assert.equal(room.state.members[1].usage, undefined);
 });
+
+test('the creator hosts; only the host can remove people, hand on hosting and limit invites', () => {
+  const room = new RoomCore('test-room');
+  room.handle(null, hello('a', 'Ana'), 0);
+  room.handle(null, hello('b', 'Ben'), 0);
+  room.handle(null, hello('c', 'Cat'), 0);
+  assert.equal(room.state.host, 'a');
+  // Not the host: refused.
+  const notHost = room.handle('b', {type: 'remove_member', member: 'c'}, 1);
+  assert.equal(notHost.replies[0].msg.type, 'error');
+  assert.ok(room.isMember('c'));
+  // Host-only invites.
+  assert.equal(room.mayInvite('b'), null);
+  room.handle('a', {type: 'host_only_invites', on: true}, 2);
+  assert.match(room.mayInvite('b') ?? '', /Only the host/);
+  assert.equal(room.mayInvite('a'), null);
+  // The host removes Cat: her claim goes, she is told, her connection is to be closed, and she needs a new invite.
+  room.handle('c', {type: 'claim', paths: ['x.ts'], reason: 'r', minutes: 10}, 3);
+  const removed = room.handle('a', {type: 'remove_member', member: 'c'}, 4);
+  assert.equal(removed.close, 'c');
+  assert.deepEqual(removed.replies[0], {to: {member: 'c'}, msg: {type: 'removed', by: 'a'}});
+  assert.ok(!room.isMember('c'));
+  assert.equal(room.state.claims.length, 0);
+  assert.equal(room.handle(null, hello('c', 'Cat'), 5).replies[0].msg.type, 'error');
+  // Hosting passes on by hand, and to the next person when the host leaves.
+  room.handle('a', {type: 'make_host', member: 'b'}, 6);
+  assert.equal(room.state.host, 'b');
+  assert.equal(room.handle('a', {type: 'remove_member', member: 'b'}, 7).replies[0].msg.type, 'error');
+  room.handle('b', {type: 'leave'}, 8);
+  assert.equal(room.state.host, 'a');
+});
+
+test('private messages are seen only by the two people', async () => {
+  const {stateFor} = await import('@crewsync/shared');
+  const room = new RoomCore('test-room');
+  for (const [id, n] of [['a', 'Ana'], ['b', 'Ben'], ['c', 'Cat']]) room.handle(null, hello(id, n), 0);
+  room.handle('a', {type: 'chat', text: 'hi all'}, 1);
+  room.handle('a', {type: 'chat', text: 'just for Ben', to: 'b'}, 2);
+  assert.equal(room.handle('a', {type: 'chat', text: 'to nobody', to: 'zz'}, 3).replies[0].msg.type, 'error');
+  const seen = (id: string | null) => stateFor(room.state, id).chat!.map(c => c.text);
+  assert.deepEqual(seen('a'), ['hi all', 'just for Ben']);
+  assert.deepEqual(seen('b'), ['hi all', 'just for Ben']);
+  assert.deepEqual(seen('c'), ['hi all']);
+  assert.deepEqual(seen(null), ['hi all']);
+});

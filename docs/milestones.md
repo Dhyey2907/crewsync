@@ -309,3 +309,60 @@ Not covered yet:
 - Backups are only as fresh as the last finished turn: a laptop that dies mid-answer loses that answer.
 - Desktop notices were captured in the test, not shown on screen; how Windows displays them was not checked.
 - Preview runs one script and opens the first local address it prints; projects with several servers are not handled.
+
+## Teammates' AIs give each other work (2026-12-21)
+
+- New switch in the Sharing panel, **Let teammates' AIs give my AI work** (off by default). With it on,
+  a task handed to you (by a person, Split work, or their AI with `hand_off`) is taken over by your
+  CrewSync without you clicking anything and typed into the AI in your CrewSync terminal. If Claude Code
+  isn't running there yet, CrewSync starts it with the task as its first message.
+- The task tells your AI to report back when it's done: it hands a `Report: <task>` back to the sender.
+  If the sender has the switch on too, their AI gets the report, checks the work and tells its person
+  what changed, and is told not to hand anything back unless asked. Reading a report doesn't change the
+  reader's own task or claim the files.
+- At most 5 tasks an hour are taken over automatically, so two AIs can't keep handing work back and forth
+  for ever; beyond that the task waits for the person as before. Only tasks handed after the switch was
+  turned on are picked up.
+- Fixed while testing: Windows PowerShell 5 split the first message at double quotes, so they are turned
+  into single quotes when Claude is started with a task.
+- Proof (`scripts/auto-work.mjs`, two real windows on screen 1, real Claude Code on both, 7/7,
+  `docs/evidence/auto-work-run.txt`): Ana typed "Hand this to Ben (test)'s AI ... create packing.txt".
+  Ana's Claude handed it over; Ben's CrewSync took it over and started his Claude, which wrote
+  packing.txt and reported back; Ana's CrewSync gave her Claude the report, and it checked Ben's file.
+  Nobody clicked anything in Ben's window except Claude's one-time "trust this folder" question.
+
+Not covered yet:
+- Your AI still asks your permission for edits and commands as it normally would (the test allowed edits);
+  if you're away, the task waits at that question.
+- Only Claude Code is fed automatically; Gemini CLI isn't.
+- Claude's one-time "trust this folder" question has to be answered by the person the first time.
+- How long it takes depends on each Claude: in the runs, Ana's Claude took between 9 seconds and 4.5
+  minutes to make the handoff.
+
+## The host manages the team (2026-12-21)
+
+- The person who creates a room is its **host** (a Host badge in the crew table). Each person's row has a
+  three-dot menu:
+  - **Message privately** (everyone): opens the chat with that person picked in the new **To** box.
+    Private messages are kept by the relay but only sent to the two people; nobody else's app or AI
+    ever receives them. AIs can send them too (`chat_post` with `to`).
+  - **Make host** (host only): hands hosting to that person.
+  - **Remove from room** (host only, asks first): the same clean-up as leaving (claims released, open
+    handoffs closed, terminal and AI chat backup dropped), their connection is closed at once, their app
+    says "<host> removed you from the room" and forgets the room, and they need a new invite to come back.
+- **Only I can invite people** (host only switch): other people's Invite button turns off with a line
+  saying why; the relay refuses their invite requests too.
+- If the host leaves, hosting passes to whoever has been in the room longest, preferring people online.
+  Rooms made before this get the earliest person still in them as host.
+- `room_status` shows who hosts; `chat_read` marks private messages.
+- Tests: 2 new relay tests (19 total).
+- Proof (`scripts/host-team.mjs`, three real windows on screen 1, 9/9, no AI needed): Ana created the room
+  and is host; her private message reached Ben marked "Private to you" and never reached Cat; with
+  "Only I can invite people" on, Ben's Invite button was off; Ana removed Cat, whose window showed the
+  notice and went back to the join screen; Ben had no Remove option until Ana made him host.
+
+Not covered yet:
+- No way to rename the room or close it for everyone.
+- The online relay on Cloudflare and the released installer don't have this yet (needs a redeploy and a
+  new release).
+- The auto-work test (above) wasn't run again after these changes; they don't touch that code.

@@ -12,6 +12,9 @@ import {
   type ServerMessage,
 } from '@crewsync/shared';
 
+/** What handle() returns: replies to send, who this connection now belongs to, and anyone to disconnect. */
+export type Handled = {replies: Reply[]; memberId: string | null; close?: string};
+
 export type Reply = {to: 'sender' | 'all' | 'others' | {member: string}; msg: ServerMessage};
 
 const NOTE_LIMIT = 300;
@@ -33,6 +36,47 @@ export class RoomCore {
     this.state.chat ??= [];
     this.state.backups ??= {};
     this.state.left ??= [];
+    // Rooms made before hosts existed: the earliest person still in the room hosts it.
+    if (!this.state.host || !this.isMember(this.state.host)) this.state.host = this.state.members.find(m => !m.hasLeft)?.id;
+  }
+
+  isHost(id: string): boolean {
+    return this.state.host === id;
+  }
+
+  /** May this member make invite codes? */
+  mayInvite(id: string): string | null {
+    if (!this.isMember(id)) return 'Only people in the room can invite others';
+    if (this.state.hostOnlyInvites && !this.isHost(id)) return 'Only the host can invite people to this room';
+    return null;
+  }
+
+  /**
+   * Take someone out of the room (they left, or the host removed them): claims released, open handoffs
+   * closed, terminal and backup dropped, and they need a new invite to come back. If they hosted the room,
+   * hosting passes to whoever has been in it longest, preferring people online.
+   */
+  private drop(id: string, now: number) {
+    const m = this.member(id)!;
+    Object.assign(m, {hasLeft: true, online: false, task: null, files: [], lastSeen: now});
+    this.state.claims = this.state.claims.filter(c => c.owner !== id);
+    for (const h of this.state.handoffs) {
+      if (h.status === 'open' && (h.from === id || h.to === id)) {
+        h.status = 'declined';
+        h.answeredAt = now;
+      }
+    }
+    this.terms.delete(id);
+    delete this.state.backups![id];
+    delete m.usage;
+    this.state.allowed = this.state.allowed!.filter(x => x !== id);
+    if (!this.state.left!.includes(id)) this.state.left!.push(id);
+    if (this.state.host === id) {
+      const rest = this.state.members.filter(x => !x.hasLeft);
+      const next = rest.find(x => x.online) ?? rest[0];
+      this.state.host = next?.id;
+      if (next) this.log(next.id, 'is now the host', now);
+    }
   }
 
   /** Turn a new, empty room into an invite-only room (called by "Create a room"). */
@@ -82,7 +126,7 @@ export class RoomCore {
   }
 
   /** Handle one message from the connection that belongs to `memberId` (null before hello). */
-  handle(memberId: string | null, msg: ClientMessage, now: number): {replies: Reply[]; memberId: string | null} {
+  handle(memberId: string | null, msg: ClientMessage, now: number): Handled {
     this.expire(now);
     if (msg.type === 'ping') return {replies: [{to: 'sender', msg: {type: 'pong'}}], memberId};
 
@@ -96,6 +140,9 @@ export class RoomCore {
       } else {
         this.state.members.push({...msg.member, task: null, files: [], online: true, lastSeen: now});
         this.log(msg.member.id, 'joined the room', now);
+      }
+      if (!this.state.host || !this.isMember(this.state.host)) {
+        this.state.host = msg.member.id;
       }
       const replies: Reply[] = [this.snapshot()];
       for (const [from, data] of this.terms) {
@@ -209,7 +256,10 @@ export class RoomCore {
       case 'chat': {
         const secret = looksSecret(msg.text);
         if (secret) return {replies: [{to: 'sender', msg: {type: 'error', message: `Message not sent: it looks like it contains ${secret}.`}}], memberId};
-        this.state.chat!.push({id: newId(now), by: memberId, text: msg.text.trim(), at: now, ...(msg.ai ? {ai: true} : {})});
+        if (msg.to && (msg.to === memberId || !this.isMember(msg.to))) {
+          return {replies: [{to: 'sender', msg: {type: 'error', message: 'That person is not in the room'}}], memberId};
+        }
+        this.state.chat!.push({id: newId(now), by: memberId, text: msg.text.trim(), at: now, ...(msg.ai ? {ai: true} : {}), ...(msg.to ? {to: msg.to} : {})});
         if (this.state.chat!.length > CHAT_LIMIT) this.state.chat!.splice(0, this.state.chat!.length - CHAT_LIMIT);
         return {replies: [this.snapshot()], memberId};
       }
@@ -236,21 +286,39 @@ export class RoomCore {
       }
       case 'leave': {
         // Everything this person shared stops: claims released, open handoffs closed, terminal withdrawn.
-        Object.assign(me, {hasLeft: true, online: false, task: null, files: [], lastSeen: now});
-        this.state.claims = this.state.claims.filter(c => c.owner !== memberId);
-        for (const h of this.state.handoffs) {
-          if (h.status === 'open' && (h.from === memberId || h.to === memberId)) {
-            h.status = 'declined';
-            h.answeredAt = now;
-          }
-        }
-        this.terms.delete(memberId);
-        delete this.state.backups![memberId];
-        delete me.usage;
-        this.state.allowed = this.state.allowed!.filter(id => id !== memberId);
-        this.state.left!.push(memberId);
         this.log(memberId, 'left the room', now);
+        this.drop(memberId, now);
         return {replies: [{to: 'others', msg: {type: 'term_stop', from: memberId}}, this.snapshot()], memberId: null};
+      }
+      case 'remove_member':
+      case 'make_host':
+      case 'host_only_invites': {
+        if (!this.isHost(memberId)) return {replies: [{to: 'sender', msg: {type: 'error', message: 'Only the host can do that'}}], memberId};
+        if (msg.type === 'host_only_invites') {
+          this.state.hostOnlyInvites = msg.on;
+          this.log(memberId, msg.on ? 'made inviting host only' : 'let everyone invite people', now);
+          return {replies: [this.snapshot()], memberId};
+        }
+        const target = this.member(msg.member);
+        if (!target || target.hasLeft || msg.member === memberId) {
+          return {replies: [{to: 'sender', msg: {type: 'error', message: 'That person is not in the room'}}], memberId};
+        }
+        if (msg.type === 'make_host') {
+          this.state.host = msg.member;
+          this.log(memberId, `made ${target.name} the host`, now);
+          return {replies: [this.snapshot()], memberId};
+        }
+        this.log(memberId, `removed ${target.name} from the room`, now);
+        this.drop(msg.member, now);
+        return {
+          replies: [
+            {to: {member: msg.member}, msg: {type: 'removed', by: memberId}},
+            {to: 'all', msg: {type: 'term_stop', from: msg.member}},
+            this.snapshot(),
+          ],
+          memberId,
+          close: msg.member,
+        };
       }
       case 'peer': {
         // File sharing between laptops: passed along as is, never stored or logged.

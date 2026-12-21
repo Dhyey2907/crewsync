@@ -2,7 +2,7 @@
 // between laptops and keeps only room state (members, claims, notes, log).
 // It never receives project files in milestone 0-6.
 // Invites live in their own small Durable Object, one per code.
-import {INVITE_HOURS, isValidInviteCode, isValidRoomId, normalizeInviteCode, parseClientMessage, type RoomState, type ServerMessage} from '@crewsync/shared';
+import {INVITE_HOURS, isValidInviteCode, isValidRoomId, normalizeInviteCode, parseClientMessage, stateFor, type RoomState, type ServerMessage} from '@crewsync/shared';
 import {RoomCore, type Reply} from './room-core';
 
 export interface Env {
@@ -78,18 +78,35 @@ export class Room implements DurableObject {
 
   private send(ws: WebSocket, msg: ServerMessage) {
     try {
+      // Each person gets the room without other people's private messages.
+      if (msg.type === 'state') msg = {type: 'state', state: stateFor(msg.state, (ws.deserializeAttachment() as Attachment).memberId)};
       ws.send(JSON.stringify(msg));
     } catch {
       // closed socket; ignore
     }
   }
 
-  private deliver(replies: Reply[], sender: WebSocket | null): ServerMessage[] {
+  /** Close every connection a member has (they left, or the host removed them). */
+  private closeMember(memberId: string, code: number, reason: string, also?: WebSocket) {
+    for (const other of this.ctx.getWebSockets()) {
+      if (other === also || (other.deserializeAttachment() as Attachment).memberId === memberId) {
+        other.serializeAttachment({memberId: null, roomId: (other.deserializeAttachment() as Attachment).roomId} satisfies Attachment);
+        try {
+          other.close(code, reason);
+        } catch {
+          // already closed
+        }
+      }
+    }
+  }
+
+  private deliver(replies: Reply[], sender: WebSocket | null, senderMember: string | null = null): ServerMessage[] {
     const toSender: ServerMessage[] = [];
+    const forSender = (m: ServerMessage): ServerMessage => (m.type === 'state' ? {type: 'state', state: stateFor(m.state, senderMember)} : m);
     for (const r of replies) {
       if (r.to === 'sender') {
         if (sender) this.send(sender, r.msg);
-        toSender.push(r.msg);
+        toSender.push(forSender(r.msg));
       } else if (typeof r.to === 'object') {
         const target = r.to.member;
         for (const ws of this.ctx.getWebSockets()) {
@@ -97,7 +114,7 @@ export class Room implements DurableObject {
         }
       } else {
         for (const ws of this.ctx.getWebSockets()) if (r.to === 'all' || ws !== sender) this.send(ws, r.msg);
-        if (r.to === 'all') toSender.push(r.msg);
+        if (r.to === 'all') toSender.push(forSender(r.msg));
       }
     }
     return toSender;
@@ -133,7 +150,9 @@ export class Room implements DurableObject {
     // POST /rooms/:id/invite {memberId}: a member makes a one-time code that works for a day.
     if (kind === 'invite' && req.method === 'POST') {
       const {memberId} = (await req.json().catch(() => ({}))) as {memberId?: string};
-      if (typeof memberId !== 'string' || !core.isMember(memberId)) return json({error: 'Only people in the room can invite others'}, 403);
+      if (typeof memberId !== 'string') return json({error: 'Only people in the room can invite others'}, 403);
+      const refused = core.mayInvite(memberId);
+      if (refused) return json({error: refused}, 403);
       const expiresAt = Date.now() + INVITE_HOURS * 3_600_000;
       for (let i = 0; i < 5; i++) {
         const code = newInviteCode();
@@ -153,9 +172,10 @@ export class Room implements DurableObject {
 
     if (kind === 'state') {
       // In an invite-only room only members may read it (they pass their member id).
-      if (core.state.inviteOnly && !core.isMember(url.searchParams.get('member') ?? '')) return json({error: 'not a member'}, 403);
+      const reader = url.searchParams.get('member') ?? '';
+      if (core.state.inviteOnly && !core.isMember(reader)) return json({error: 'not a member'}, 403);
       if (core.expire(Date.now())) await this.save();
-      return json(core.state);
+      return json(stateFor(core.state, core.isMember(reader) ? reader : null));
     }
 
     // One-shot message over HTTP, for hooks that run and exit quickly.
@@ -165,9 +185,11 @@ export class Room implements DurableObject {
       if (!msg || typeof body?.memberId !== 'string') return json({error: 'bad message'}, 400);
       const known = core.state.members.some(mm => mm.id === body.memberId);
       if (!known && msg.type !== 'hello') return json({error: 'unknown member: say hello first'}, 403);
-      const {replies} = core.handle(body.memberId, msg, Date.now());
+      const {replies, close} = core.handle(body.memberId, msg, Date.now());
       await this.save();
-      return json({replies: this.deliver(replies, null)});
+      const out = this.deliver(replies, null, body.memberId);
+      if (close) this.closeMember(close, 4002, 'removed from the room');
+      return json({replies: out});
     }
 
     return json({error: 'not found'}, 404);
@@ -178,9 +200,10 @@ export class Room implements DurableObject {
     const core = await this.load(att.roomId);
     const msg = typeof data === 'string' ? parseClientMessage(data) : null;
     if (!msg) return this.send(ws, {type: 'error', message: 'bad message'});
-    const {replies, memberId} = core.handle(att.memberId, msg, Date.now());
+    const {replies, memberId, close} = core.handle(att.memberId, msg, Date.now());
     if (memberId !== att.memberId) ws.serializeAttachment({memberId, roomId: att.roomId} satisfies Attachment);
     this.deliver(replies, ws);
+    if (close) this.closeMember(close, 4002, 'removed from the room');
     if (msg.type === 'leave' && att.memberId) {
       // Leaving stops everything at once: close every connection this person has (app, MCP server).
       for (const other of this.ctx.getWebSockets()) {

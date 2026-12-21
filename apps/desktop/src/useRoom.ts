@@ -33,7 +33,10 @@ export class TermStore {
 
 export type RoomStatus = 'no-room' | 'paused' | 'connecting' | 'connected' | 'offline';
 
-export function useRoom(config: CrewsyncConfig | null) {
+export function useRoom(config: CrewsyncConfig | null, onRemoved?: (byName: string) => void) {
+  const onRemovedRef = useRef(onRemoved);
+  onRemovedRef.current = onRemoved;
+  const stateRef = useRef<RoomState | null>(null);
   // Reconnect only when something that matters for the connection changes (not, say, the files switch).
   const roomKey = config
     ? JSON.stringify([config.room?.relay, config.room?.roomId, config.room?.sharing !== false, config.identity?.id, config.identity?.name])
@@ -79,7 +82,15 @@ export function useRoom(config: CrewsyncConfig | null) {
       };
       ws.onmessage = e => {
         const msg = JSON.parse(String(e.data)) as ServerMessage;
+        if (msg.type === 'removed') {
+          // The host took this person out: stop reconnecting and forget the room on this laptop.
+          stopped = true;
+          const by = stateRef.current?.members.find(m => m.id === msg.by)?.name ?? 'The host';
+          void window.crewsync.leaveRoom().then(() => onRemovedRef.current?.(by));
+          return;
+        }
         if (msg.type === 'state') {
+          stateRef.current = msg.state;
           setState(msg.state);
           // First room state after connecting: ask the others what files they have.
           if (!askedFiles) {

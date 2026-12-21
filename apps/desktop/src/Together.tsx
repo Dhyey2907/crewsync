@@ -10,13 +10,22 @@ import {TextInput} from '@astryxdesign/core/TextInput';
 import {Dialog} from '@astryxdesign/core/Dialog';
 import {Banner} from '@astryxdesign/core/Banner';
 import {List, ListItem} from '@astryxdesign/core/List';
+import {Selector} from '@astryxdesign/core/Selector';
 import {looksSecret, type ClientMessage, type Member, type RoomState} from '@crewsync/shared';
 
 const time = (t: number) => new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
 
 // ---------- room chat ----------
 
-export function ChatPanel(props: {state: RoomState | null; myId: string | undefined; canSend: boolean; send: (m: ClientMessage) => boolean; lastError: string | null}) {
+export function ChatPanel(props: {
+  state: RoomState | null;
+  myId: string | undefined;
+  canSend: boolean;
+  send: (m: ClientMessage) => boolean;
+  lastError: string | null;
+  to: string; // '' for everyone, or a member id for a private message
+  setTo: (id: string) => void;
+}) {
   const [draft, setDraft] = useState('');
   const [thinking, setThinking] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
@@ -26,7 +35,8 @@ export function ChatPanel(props: {state: RoomState | null; myId: string | undefi
 
   const post = async () => {
     const text = draft.trim();
-    if (!text || !props.send({type: 'chat', text})) return;
+    const to = props.to || undefined;
+    if (!text || !props.send({type: 'chat', text, ...(to ? {to} : {})})) return;
     setDraft('');
     setAiError(null);
     const q = text.match(/^@ai\b[\s,:]*(.*)$/is);
@@ -35,7 +45,7 @@ export function ChatPanel(props: {state: RoomState | null; myId: string | undefi
     setThinking(true);
     const r = await window.crewsync.askAi(q[1] || text);
     setThinking(false);
-    if (r.ok && r.text) props.send({type: 'chat', text: r.text, ai: true});
+    if (r.ok && r.text) props.send({type: 'chat', text: r.text, ai: true, ...(to ? {to} : {})});
     else setAiError(r.error ?? 'Your AI could not answer');
   };
 
@@ -59,13 +69,35 @@ export function ChatPanel(props: {state: RoomState | null; myId: string | undefi
                   </Text>
                 </HStack>
               }
-              description={<Text>{c.text}</Text>}
+              description={
+                c.to ? (
+                  <VStack gap={0.5}>
+                    <Text type="supporting" color="secondary">
+                      {c.to === props.myId ? 'Private to you' : `Private to ${name(c.to)}`}
+                    </Text>
+                    <Text>{c.text}</Text>
+                  </VStack>
+                ) : (
+                  <Text>{c.text}</Text>
+                )
+              }
             />
           ))}
         </List>
       )}
       {thinking && <Text color="secondary">Your AI is answering…</Text>}
       {(aiError || props.lastError) && <Text color="secondary">{aiError ?? props.lastError}</Text>}
+      <Selector
+        label="To"
+        value={props.to}
+        onChange={v => props.setTo(v ?? '')}
+        options={[
+          {value: '', label: 'Everyone in the room'},
+          ...(props.state?.members ?? [])
+            .filter(m => m.id !== props.myId && !m.hasLeft)
+            .map(m => ({value: m.id, label: `${m.name} (private)`, description: 'Only you and they see it'})),
+        ]}
+      />
       <TextArea
         label="Message the room"
         isLabelHidden
@@ -236,4 +268,67 @@ export function usageText(m: Member): string | null {
   const t = m.usage.tokens;
   const tokens = t >= 1_000_000 ? `${(t / 1_000_000).toFixed(1)}M` : t >= 1000 ? `${Math.round(t / 1000)}k` : String(t);
   return m.usage.costUSD !== undefined ? `$${m.usage.costUSD.toFixed(2)} · ${tokens} tokens this session` : `${tokens} tokens this session`;
+}
+
+// ---- teammates' AIs giving this person's AI work ----
+
+const AUTO_LIMIT = 5; // tasks an hour, so two AIs can't keep handing work back and forth forever
+const autoKey = (roomId: string) => `crewsync.autowork.${roomId}`;
+
+/** What this person's AI is told when a task handed to them is taken over automatically. */
+export function autoWorkPrompt(h: {task: string; done: string; next: string; files: string[]}, from: string): string {
+  const files = h.files.length ? ` Files: ${h.files.join(', ')}.` : '';
+  if (/^report:/i.test(h.task)) {
+    return `CrewSync: ${from}'s AI finished work you handed out and reports back. '${h.task}'. What they did: ${h.done}. For you: ${h.next}.${files} Read it, check the work if it needs checking, and tell me in a few lines what changed. Do not hand anything back unless I ask.`;
+  }
+  return (
+    `CrewSync: ${from} handed you a task and CrewSync took it over for you: '${h.task}'. Done so far: ${h.done}. Next: ${h.next}.${files} ` +
+    `Call crewsync room_status first, then do the work. When you are finished, report back to ${from} with crewsync hand_off: ` +
+    `task 'Report: ${h.task}', done = what you did and where, next = what they should check (or 'nothing'). Do this even if the task is small.`
+  );
+}
+
+/**
+ * When the person has said teammates' AIs may give their AI work, take over each task handed to them
+ * and type it into their AI. At most AUTO_LIMIT an hour; beyond that the task waits for the person.
+ */
+export function useAutoWork(
+  state: RoomState | null,
+  myId: string | undefined,
+  room: {roomId: string; autoWork?: boolean; autoWorkSince?: number} | null | undefined,
+  canSend: boolean,
+  send: (m: ClientMessage) => boolean,
+  say: (text: string) => void,
+) {
+  const busy = useRef(false);
+  useEffect(() => {
+    if (!state || !myId || !room?.autoWork || !canSend || busy.current) return;
+    const key = autoKey(room.roomId);
+    const saved = JSON.parse(localStorage.getItem(key) ?? '{"done":[],"times":[]}') as {done: string[]; times: number[]};
+    const h = (state.handoffs ?? []).find(x => x.to === myId && x.status === 'open' && x.at >= (room.autoWorkSince ?? 0) && !saved.done.includes(x.id));
+    if (!h) return;
+    const hourAgo = Date.now() - 3600_000;
+    saved.times = saved.times.filter(t => t > hourAgo);
+    saved.done = [...saved.done, h.id].slice(-200);
+    const from = state.members.find(m => m.id === h.from)?.name ?? 'A teammate';
+    if (saved.times.length >= AUTO_LIMIT) {
+      localStorage.setItem(key, JSON.stringify(saved));
+      say(`${from} handed you "${h.task}". Your AI already took ${AUTO_LIMIT} tasks this hour, so this one waits for you.`);
+      return;
+    }
+    saved.times.push(Date.now());
+    localStorage.setItem(key, JSON.stringify(saved));
+    busy.current = true;
+    const prevTask = state.members.find(m => m.id === myId)?.task ?? null;
+    send({type: 'handoff_answer', id: h.id, accept: true});
+    // A report is only news: taking it over must not change what this person is working on or claim the files.
+    if (/^report:/i.test(h.task)) {
+      if (h.files.length) send({type: 'release', paths: h.files});
+      send({type: 'set_task', task: prevTask, files: []});
+    }
+    void window.crewsync.feedAi('mine', autoWorkPrompt(h, from)).then(r => {
+      busy.current = false;
+      say(r.ok ? `${from} handed you "${h.task}". Your AI took it over and started.` : `${from} handed you "${h.task}", but your AI couldn't be started: ${r.error}`);
+    });
+  }, [state, myId, room?.autoWork, room?.autoWorkSince, room?.roomId, canSend, send, say]);
 }

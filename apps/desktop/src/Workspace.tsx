@@ -1,7 +1,7 @@
 // CrewSync main window: an IDE-style workspace.
 // Activity bar | side panel (crew, notes, claims) | room tabs + terminals | details,
 // with a status bar along the bottom. Built from the Astryx "ide" template.
-import {useCallback, useEffect, useRef, useState, type CSSProperties} from 'react';
+import {useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode} from 'react';
 import {Layout, LayoutContent, LayoutPanel, LayoutFooter, Stack, StackItem, HStack, VStack} from '@astryxdesign/core/Layout';
 import {ResizeHandle, useResizable} from '@astryxdesign/core/Resizable';
 import {Text, Heading} from '@astryxdesign/core/Text';
@@ -32,8 +32,9 @@ import Terminal from './Terminal';
 import NotesPanel from './NotesPanel';
 import WatchTerminal from './WatchTerminal';
 import {HandoffButton, HandoffInbox} from './Handoffs';
-import {BackupNotices, ChatPanel, SplitWorkButton, usageText, useOnlineNotices} from './Together';
+import {BackupNotices, ChatPanel, SplitWorkButton, usageText, useAutoWork, useOnlineNotices} from './Together';
 import {InviteButton, JoinOrCreate, SharingPanel, WelcomeName} from './RoomAccess';
+import {InviteRule, PersonMenu} from './Team';
 import {Banner} from '@astryxdesign/core/Banner';
 import {TermStore} from './useRoom';
 import {Badge} from '@astryxdesign/core/Badge';
@@ -140,7 +141,7 @@ function seen(m: Member, now: number) {
 }
 
 // Who is doing what: one row per person in the room.
-function crewColumns(myId: string | undefined, now: number): TableColumn<Member>[] {
+function crewColumns(myId: string | undefined, now: number, host: string | undefined, menu: (m: Member) => ReactNode): TableColumn<Member>[] {
   return [
     {
       key: 'name',
@@ -150,6 +151,11 @@ function crewColumns(myId: string | undefined, now: number): TableColumn<Member>
           <Avatar name={m.name} size="sm" tooltip={false} status={<StatusDot variant={m.online ? 'success' : 'neutral'} label={seen(m, now)} />} />
           <VStack gap={0}>
             <Text weight="semibold">{m.id === myId ? `${m.name} (you)` : m.name}</Text>
+            {m.id === host && (
+              <HStack>
+                <Badge label="Host" variant="neutral" />
+              </HStack>
+            )}
             <Text type="supporting" color="secondary">
               {m.agent} · {seen(m, now)}
             </Text>
@@ -179,6 +185,7 @@ function crewColumns(myId: string | undefined, now: number): TableColumn<Member>
           <Text color="secondary">None</Text>
         ),
     },
+    {key: 'actions', header: <VisuallyHidden>Actions</VisuallyHidden>, renderCell: m => menu(m)},
   ];
 }
 
@@ -199,7 +206,11 @@ const statusVariant: Record<RoomStatus, 'success' | 'warning' | 'error' | 'neutr
 
 export default function Workspace() {
   const [config, setConfig] = useState<CrewsyncConfig | null>(null);
-  const {state, status, send, lastError, terms, sharers} = useRoom(config);
+  const [removedNote, setRemovedNote] = useState<string | null>(null);
+  const {state, status, send, lastError, terms, sharers} = useRoom(config, byName => {
+    setRemovedNote(`${byName} removed you from the room. To come back you need a new invite.`);
+    void window.crewsync.config().then(setConfig);
+  });
   const [shareTerminal, setShareTerminal] = useState(true);
   const [aiMessage, setAiMessage] = useState<string | null>(null);
   useEffect(() => {
@@ -208,8 +219,10 @@ export default function Workspace() {
     return () => clearTimeout(t);
   }, [aiMessage]);
   useOnlineNotices(state, config?.identity?.id);
+  useAutoWork(state, config?.identity?.id, config?.room, status === 'connected', send, setAiMessage);
   const share = useTerminalSharing(shareTerminal && status === 'connected', send);
   const [view, setView] = useState<View>('crew');
+  const [chatTo, setChatTo] = useState('');
   const [centerTab, setCenterTab] = useState('room');
   const [termTab, setTermTab] = useState('mine');
 
@@ -280,7 +293,7 @@ export default function Workspace() {
       {view === 'files' && <FilesPanel view={files.view} refresh={files.refresh} state={state} inRoom={!!config?.room} onChanged={reload} />}
       {view === 'notes' && <NotesPanel state={state} canSend={status === 'connected'} send={send} lastError={lastError} />}
       {view === 'claims' && <ClaimsPanel state={state} myId={me?.id} canSend={status === 'connected'} send={send} />}
-      {view === 'chat' && <ChatPanel state={state} myId={me?.id} canSend={status === 'connected'} send={send} lastError={lastError} />}
+      {view === 'chat' && <ChatPanel state={state} myId={me?.id} canSend={status === 'connected'} send={send} lastError={lastError} to={chatTo} setTo={setChatTo} />}
       {view === 'sharing' && config && (
         <SharingPanel
           config={config}
@@ -372,7 +385,20 @@ export default function Workspace() {
                           {centerTab === 'terminals' ? (
                             <WatchGrid state={state} sharers={sharers} terms={terms} />
                           ) : status === 'no-room' && config ? (
-                            <JoinOrCreate config={config} onDone={reload} />
+                            <VStack gap={0}>
+                              {removedNote && (
+                                <VStack padding={4}>
+                                  <Banner status="warning" title={removedNote} collapsible={false} />
+                                </VStack>
+                              )}
+                              <JoinOrCreate
+                                config={config}
+                                onDone={() => {
+                                  setRemovedNote(null);
+                                  reload();
+                                }}
+                              />
+                            </VStack>
                           ) : status === 'paused' ? (
                             <VStack padding={4}>
                               <Banner
@@ -391,13 +417,32 @@ export default function Workspace() {
                               {me && (
                                 <HStack gap={2} paddingInline={4} paddingBlockStart={3}>
                                   <HandoffButton state={state} myId={me.id} canSend={status === 'connected'} send={send} />
-                                  <InviteButton isDisabled={status !== 'connected'} />
+                                  <InviteButton isDisabled={status !== 'connected' || (!!state.hostOnlyInvites && state.host !== me.id)} />
                                   <SplitWorkButton state={state} myId={me.id} canSend={status === 'connected'} send={send} />
+                                </HStack>
+                              )}
+                              {me && (
+                                <HStack paddingInline={4} paddingBlockStart={2}>
+                                  <InviteRule state={state} myId={me.id} canSend={status === 'connected'} send={send} />
                                 </HStack>
                               )}
                               <Table<Member>
                                 data={members}
-                                columns={crewColumns(me?.id, Date.now())}
+                                columns={crewColumns(me?.id, Date.now(), state.host, m =>
+                                  me ? (
+                                    <PersonMenu
+                                      member={m}
+                                      state={state}
+                                      myId={me.id}
+                                      canSend={status === 'connected'}
+                                      send={send}
+                                      onMessage={id => {
+                                        setChatTo(id);
+                                        setView('chat');
+                                      }}
+                                    />
+                                  ) : null,
+                                )}
                                 idKey="id"
                                 density="balanced"
                                 dividers="rows"

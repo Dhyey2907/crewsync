@@ -351,7 +351,7 @@ server.registerTool(
     const rows = (st.chat ?? []).slice(-count);
     if (!rows.length) return text('Nobody has written in the room chat yet.');
     const when = (t: number) => new Date(t).toISOString().slice(11, 16) + ' UTC';
-    return text(rows.map(c => `- ${when(c.at)} ${name(c.by)}${c.ai ? "'s AI" : ''}: ${c.text}`).join('\n'));
+    return text(rows.map(c => `- ${when(c.at)} ${name(c.by)}${c.ai ? "'s AI" : ''}${c.to ? ` (private to ${name(c.to)})` : ''}: ${c.text}`).join('\n'));
   },
 );
 
@@ -359,21 +359,24 @@ server.registerTool(
   'chat_post',
   {
     title: 'Write in the room chat',
-    description: "Posts a short message in the room chat, marked as written by this person's AI. Use it only when the person asks you to tell the room something.",
-    inputSchema: {text: z.string().min(1).max(2000)},
+    description:
+      "Posts a short message in the room chat, marked as written by this person's AI. Use it only when the person asks you to tell the room something. Give `to` (a person's name) to send it privately: only they and this person see it.",
+    inputSchema: {text: z.string().min(1).max(2000), to: z.string().optional()},
   },
-  async ({text: msg}) => {
+  async ({text: msg, to}) => {
     const why = unavailable();
     if (why) return why;
+    const target = to ? findMember(relay!.state!, to) : null;
+    if (to && !target) return text(`Nobody called "${to}" is in the room.`, true);
     const secret = looksSecret(msg);
     if (secret) return text(`Not posted: it looks like it contains ${secret}.`, true);
     const before = relay!.state!.chat?.length ?? 0;
     try {
-      await relay!.request({type: 'chat', text: msg, ai: true}, isStateWhere(st => (st.chat?.length ?? 0) > before || !!st.chat?.some(c => c.by === me.id && c.text === msg.trim())));
+      await relay!.request({type: 'chat', text: msg, ai: true, ...(target ? {to: target.id} : {})}, isStateWhere(st => (st.chat?.length ?? 0) > before || !!st.chat?.some(c => c.by === me.id && c.text === msg.trim())));
     } catch (err) {
       return text(relay!.lastError ?? String(err), true);
     }
-    return text('Posted in the room chat.');
+    return text(target ? `Sent privately to ${target.name}.` : 'Posted in the room chat.');
   },
 );
 

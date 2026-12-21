@@ -5,7 +5,7 @@ import type {FilesView} from './files';
 
 export type CrewsyncConfig = {
   projectDir: string;
-  room: {relay: string; roomId: string; sharing?: boolean; files?: boolean; aiBackup?: boolean} | null;
+  room: {relay: string; roomId: string; sharing?: boolean; files?: boolean; aiBackup?: boolean; autoWork?: boolean; autoWorkSince?: number} | null;
   identity: {id: string; name: string; agent: string} | null;
   versions: {electron: string; node: string};
   defaultRelay: string;
@@ -52,6 +52,8 @@ const api = {
   splitWork: (goal: string): Promise<{ok: boolean; tasks?: Array<{person: string; task: string; why: string}>; error?: string}> =>
     ipcRenderer.invoke('crewsync:split-work', goal),
   setAiBackup: (on: boolean): Promise<Result> => ipcRenderer.invoke('crewsync:set-ai-backup', on),
+  setAutoWork: (on: boolean): Promise<Result> => ipcRenderer.invoke('crewsync:set-auto-work', on),
+  feedAi: (id: string, text: string): Promise<{ok: boolean; started?: boolean; error?: string}> => ipcRenderer.invoke('crewsync:ai-feed', id, text),
   startPreview: (id: string): Promise<{ok: boolean; command?: string; error?: string}> => ipcRenderer.invoke('crewsync:preview-start', id),
   onPreviewUrl: (cb: (url: string) => void) => {
     const h = (_: unknown, url: string) => cb(url);
