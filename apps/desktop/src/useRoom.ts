@@ -70,6 +70,13 @@ export function useRoom(config: CrewsyncConfig | null, onRemoved?: (byName: stri
       if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({type: 'activity', text}));
     });
     let stopped = false;
+    const removed = (byName: string | undefined) => {
+      if (stopped) return;
+      // The host took this person out: stop reconnecting and forget the room on this laptop.
+      stopped = true;
+      ws?.close();
+      void window.crewsync.leaveRoom().then(() => onRemovedRef.current?.(byName ?? 'The host'));
+    };
     let retry: ReturnType<typeof setTimeout>;
     const open = () => {
       setStatus('connecting');
@@ -83,10 +90,12 @@ export function useRoom(config: CrewsyncConfig | null, onRemoved?: (byName: stri
       ws.onmessage = e => {
         const msg = JSON.parse(String(e.data)) as ServerMessage;
         if (msg.type === 'removed') {
-          // The host took this person out: stop reconnecting and forget the room on this laptop.
-          stopped = true;
-          const by = stateRef.current?.members.find(m => m.id === msg.by)?.name ?? 'The host';
-          void window.crewsync.leaveRoom().then(() => onRemovedRef.current?.(by));
+          removed(stateRef.current?.members.find(m => m.id === msg.by)?.name);
+          return;
+        }
+        // Coming back to a room this person was removed from (or left from another window): same thing.
+        if (msg.type === 'error' && /^You left this room/.test(msg.message)) {
+          removed(undefined);
           return;
         }
         if (msg.type === 'state') {
@@ -109,8 +118,14 @@ export function useRoom(config: CrewsyncConfig | null, onRemoved?: (byName: stri
           setSharers(x => x.filter(f => f !== msg.from));
         }
       };
-      ws.onclose = () => {
+      ws.onclose = ev => {
         if (stopped) return;
+        // 4002: the relay closed this connection because the host removed this person. The "removed"
+        // message can be lost when the close comes right behind it, so the close itself is enough.
+        if (ev.code === 4002) {
+          const st = stateRef.current;
+          return removed(st?.members.find(m => m.id === st.host)?.name);
+        }
         setStatus('offline');
         retry = setTimeout(open, 3000);
       };

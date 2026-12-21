@@ -1,4 +1,5 @@
 // Live check of rooms, invites and leaving against a running relay.
+const SLOW = /127\.0\.0\.1|localhost/.test(process.argv[2] ?? 'http://127.0.0.1') ? 1 : 5; // an online relay is further away
 const base = process.argv[2] ?? 'http://127.0.0.1:8787';
 const post = (path, body) => fetch(base + path, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body ?? {})}).then(async r => ({status: r.status, body: await r.json()}));
 const ws = (roomId, member) => new Promise(res => {
@@ -8,10 +9,10 @@ const ws = (roomId, member) => new Promise(res => {
   s.onclose = e => inbox.push({type: 'closed', code: e.code});
   s.onopen = () => {
     s.send(JSON.stringify({type: 'hello', version: 1, member}));
-    setTimeout(() => res({s, inbox}), 300);
+    setTimeout(() => res({s, inbox}), 300 * SLOW);
   };
 });
-const wait = ms => new Promise(r => setTimeout(r, ms));
+const wait = ms => new Promise(r => setTimeout(r, ms * SLOW));
 const checks = [];
 const check = (name, ok) => { checks.push(ok); console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}`); };
 const id = Date.now().toString(36);

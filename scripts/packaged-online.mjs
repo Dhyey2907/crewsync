@@ -29,7 +29,7 @@ await ben.win.getByRole('textbox', {name: 'Your name'}).fill('Ben (test)');
 await btn(ben, 'Continue').click();
 await ben.win.getByRole('textbox', {name: 'Invite code'}).fill(code);
 await btn(ben, 'Join').click();
-check('Ben joins with the invite code', await ana.win.getByText('2 online').waitFor({timeout: 30000}).then(() => true, () => false), code);
+check('Ben joins with the invite code', await ana.win.getByText('2 of 2 online').waitFor({timeout: 30000}).then(() => true, () => false), code);
 await btn(ben, 'Chat').click();
 await ben.win.getByRole('textbox', {name: 'Message the room'}).fill('hello from the installed app');
 await btn(ben, 'Send').click();
