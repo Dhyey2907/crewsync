@@ -3,6 +3,7 @@
 // Two people first, but nothing here assumes only two.
 
 import {parseReact, type Reactions, type ReactMessage} from './chat';
+import {parsePollMessage, type Pin, type Poll, type PollMessage} from './polls';
 
 export const PROTOCOL_VERSION = 1;
 
@@ -143,6 +144,8 @@ export type RoomState = {
   host?: string; // member id of the host: the room's creator unless they handed it on
   board?: BoardTask[]; // the room's tasks and bugs, oldest first, capped
   hostOnlyInvites?: boolean; // only the host may make invite codes
+  pins?: Pin[]; // pinned chat messages (never private ones), capped
+  polls?: Poll[]; // oldest first, capped
 };
 
 /**
@@ -204,6 +207,7 @@ export type ClientMessage =
   | {type: 'peer'; to?: string; payload: PeerPayload} // passed straight to others (or one person); never stored
   | {type: 'chat'; text: string; ai?: boolean; to?: string; thread?: string}
   | ReactMessage
+  | PollMessage
   | {type: 'ai_backup'; lines: Array<{role: 'person' | 'ai'; text: string}>} // replaces this person's backup
   | {type: 'ai_backup_clear'}
   | {type: 'usage'; costUSD?: number; tokens: number}
@@ -311,6 +315,13 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       return {type: 'chat', text: m.text as string, ...(m.ai === true ? {ai: true} : {}), ...(typeof m.to === 'string' ? {to: m.to} : {}), ...(typeof m.thread === 'string' ? {thread: m.thread} : {})};
     case 'react':
       return parseReact(m);
+    case 'pin':
+    case 'poll_add':
+    case 'poll_vote':
+    case 'poll_close':
+    case 'poll_remove':
+    case 'poll_to_note':
+      return parsePollMessage(m);
     case 'ai_backup': {
       const lines = m.lines as Array<{role?: unknown; text?: unknown}>;
       if (!Array.isArray(lines) || lines.length > 40) return null;

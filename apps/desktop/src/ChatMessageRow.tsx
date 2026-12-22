@@ -31,17 +31,25 @@ export default function ChatMessageRow(props: {
   /** Set in the main chat: how many replies there are, and how to open them. */
   replies?: ChatMessage[];
   onOpenThread?: () => void;
+  isPinned: boolean;
+  isMarked: boolean;
 }) {
   const {message: c, myId, name} = props;
   const reactionsOn = usePref('reactions');
+  const pinsOn = usePref('polls');
   const mine = (r: Reaction) => !!myId && !!c.reactions?.[r]?.includes(myId);
   const react = (r: Reaction) => props.send({type: 'react', id: c.id, reaction: r, on: !mine(r)});
   const shown = reactionsOn ? REACTIONS.filter(r => c.reactions?.[r]?.length) : [];
   const count = props.replies?.length ?? 0;
 
+  const actions = [
+    ...(reactionsOn && props.onOpenThread ? [{label: 'Reply in a thread', onClick: props.onOpenThread}] : []),
+    ...(pinsOn && !c.to ? [{label: props.isPinned ? 'Unpin' : 'Pin for everyone', isDisabled: !props.canSend, onClick: () => void props.send({type: 'pin', id: c.id, on: !props.isPinned})}] : []),
+  ];
   const items = reactionsOn
     ? [
-        ...(props.onOpenThread ? [{label: 'Reply in a thread', onClick: props.onOpenThread}, {type: 'divider' as const}] : []),
+        ...actions,
+        ...(actions.length ? [{type: 'divider' as const}] : []),
         ...REACTIONS.map(r => ({
           label: mine(r) ? `Take back "${reactionLook[r].label}"` : reactionLook[r].label,
           icon: <Icon icon={reactionLook[r].icon} size="sm" />,
@@ -49,18 +57,19 @@ export default function ChatMessageRow(props: {
           onClick: () => react(r),
         })),
       ]
-    : [];
+    : actions;
 
   return (
     <ListItem
       id={`chat-${c.id}`}
       align="start"
+      isSelected={props.isMarked}
       startContent={<Avatar name={name(c.by)} size="xsm" tooltip={false} />}
       label={
         <HStack gap={1.5} vAlign="center">
           <Text weight="semibold">{c.ai ? (c.by === myId ? 'Your AI' : `${name(c.by)}'s AI`) : name(c.by)}</Text>
           <Text type="supporting" color="secondary">
-            {time(c.at)}
+            {pinsOn && props.isPinned ? `${time(c.at)} · pinned` : time(c.at)}
           </Text>
         </HStack>
       }

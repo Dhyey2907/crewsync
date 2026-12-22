@@ -2,7 +2,7 @@
 // changes at once when it is switched.
 import {useSyncExternalStore} from 'react';
 
-export type ChatPref = 'reactions';
+export type ChatPref = 'reactions' | 'polls';
 const key = (p: ChatPref) => `crewsync.chat.${p}`;
 const listeners = new Set<() => void>();
 

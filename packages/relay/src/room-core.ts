@@ -12,6 +12,7 @@ import {
   type ServerMessage,
 } from '@crewsync/shared';
 import {react, threadFor} from './chat';
+import {handlePoll, trimChat} from './polls';
 
 /** What handle() returns: replies to send, who this connection now belongs to, and anyone to disconnect. */
 export type Handled = {replies: Reply[]; memberId: string | null; close?: string};
@@ -273,12 +274,24 @@ export class RoomCore {
           return {replies: [{to: 'sender', msg: {type: 'error', message: 'That person is not in the room'}}], memberId};
         }
         this.state.chat!.push({id: newId(now), by: memberId, text: msg.text.trim(), at: now, ...(msg.ai ? {ai: true} : {}), ...(to ? {to} : {}), ...(thread ? {thread} : {})});
-        if (this.state.chat!.length > CHAT_LIMIT) this.state.chat!.splice(0, this.state.chat!.length - CHAT_LIMIT);
+        trimChat(this.state, CHAT_LIMIT);
         return {replies: [this.snapshot()], memberId};
       }
       case 'react': {
         const error = react(this.state, memberId, msg);
         return {replies: [error ? {to: 'sender', msg: {type: 'error', message: error}} : this.snapshot()], memberId};
+      }
+      case 'pin':
+      case 'poll_add':
+      case 'poll_vote':
+      case 'poll_close':
+      case 'poll_remove':
+      case 'poll_to_note': {
+        const r = handlePoll(this.state, memberId, msg, newId(now), now);
+        if ('error' in r) return {replies: [{to: 'sender', msg: {type: 'error', message: r.error}}], memberId};
+        if (r.note) return this.handle(memberId, {type: 'add_note', kind: 'decision', text: r.note}, now);
+        if (r.log) this.log(memberId, r.log, now);
+        return {replies: [this.snapshot()], memberId};
       }
       case 'ai_backup': {
         // Keep only the newest turns, within a size cap, with secret-looking turns dropped.
