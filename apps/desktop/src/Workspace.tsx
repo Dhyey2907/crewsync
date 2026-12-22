@@ -46,6 +46,7 @@ import {Card} from '@astryxdesign/core/Card';
 import {Grid} from '@astryxdesign/core/Grid';
 import {clashes, redactSecrets, TERM_CHUNK_LIMIT, type ClientMessage, type RoomState} from '@crewsync/shared';
 import BoardPanel from './BoardPanel';
+import ChatSettings from './ChatSettings';
 import {AppSettings, InviteLinkDialog, UpdateButton} from './AppExtras';
 import {Switch} from '@astryxdesign/core/Switch';
 import ClaimsPanel from './ClaimsPanel';
@@ -355,6 +356,7 @@ export default function Workspace() {
               send={send}
               onChanged={reload}
             />
+            <ChatSettings />
             <AppSettings />
             <VStack gap={2}>
               <Text type="label" color="secondary">

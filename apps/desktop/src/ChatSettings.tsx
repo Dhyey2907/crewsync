@@ -1,0 +1,26 @@
+// The switches for the chat features, under Sharing and settings.
+import {VStack} from '@astryxdesign/core/Layout';
+import {Switch} from '@astryxdesign/core/Switch';
+import {Text} from '@astryxdesign/core/Text';
+import {setPref, usePref, type ChatPref} from './chatPrefs';
+
+const switches: Array<{pref: ChatPref; label: string; description: string}> = [
+  {pref: 'reactions', label: 'Reactions and threads', description: 'Off: reactions are hidden and replies show in the main chat.'},
+];
+
+function PrefSwitch({pref, label, description}: (typeof switches)[number]) {
+  return <Switch label={label} description={description} value={usePref(pref)} onChange={v => setPref(pref, v)} />;
+}
+
+export default function ChatSettings() {
+  return (
+    <VStack gap={4}>
+      <Text type="label" color="secondary">
+        Chat, for you on this laptop
+      </Text>
+      {switches.map(s => (
+        <PrefSwitch key={s.pref} {...s} />
+      ))}
+    </VStack>
+  );
+}

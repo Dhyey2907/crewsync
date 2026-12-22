@@ -11,6 +11,7 @@ import {
   type RoomState,
   type ServerMessage,
 } from '@crewsync/shared';
+import {react, threadFor} from './chat';
 
 /** What handle() returns: replies to send, who this connection now belongs to, and anyone to disconnect. */
 export type Handled = {replies: Reply[]; memberId: string | null; close?: string};
@@ -265,12 +266,19 @@ export class RoomCore {
       case 'chat': {
         const secret = looksSecret(msg.text);
         if (secret) return {replies: [{to: 'sender', msg: {type: 'error', message: `Message not sent: it looks like it contains ${secret}.`}}], memberId};
-        if (msg.to && (msg.to === memberId || !this.isMember(msg.to))) {
+        const place = threadFor(this.state, memberId, msg);
+        if ('error' in place) return {replies: [{to: 'sender', msg: {type: 'error', message: place.error}}], memberId};
+        const {to, thread} = place;
+        if (to && (to === memberId || !this.isMember(to))) {
           return {replies: [{to: 'sender', msg: {type: 'error', message: 'That person is not in the room'}}], memberId};
         }
-        this.state.chat!.push({id: newId(now), by: memberId, text: msg.text.trim(), at: now, ...(msg.ai ? {ai: true} : {}), ...(msg.to ? {to: msg.to} : {})});
+        this.state.chat!.push({id: newId(now), by: memberId, text: msg.text.trim(), at: now, ...(msg.ai ? {ai: true} : {}), ...(to ? {to} : {}), ...(thread ? {thread} : {})});
         if (this.state.chat!.length > CHAT_LIMIT) this.state.chat!.splice(0, this.state.chat!.length - CHAT_LIMIT);
         return {replies: [this.snapshot()], memberId};
+      }
+      case 'react': {
+        const error = react(this.state, memberId, msg);
+        return {replies: [error ? {to: 'sender', msg: {type: 'error', message: error}} : this.snapshot()], memberId};
       }
       case 'ai_backup': {
         // Keep only the newest turns, within a size cap, with secret-looking turns dropped.
