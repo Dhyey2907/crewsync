@@ -2,6 +2,7 @@
 import {contextBridge, ipcRenderer} from 'electron';
 import type {PeerPayload} from '@crewsync/shared';
 import type {FilesView} from './files';
+import type {UpdateState} from './updates';
 
 export type CrewsyncConfig = {
   projectDir: string;
@@ -12,6 +13,8 @@ export type CrewsyncConfig = {
   agents: Array<{id: 'claude-code' | 'gemini-cli'; name: string; installed: boolean}>;
 };
 
+export type AppSettingsView = {updates: boolean; links: boolean; version: string; installed: boolean};
+
 export type Result<T = Record<string, unknown>> = {ok: boolean; error?: string; data?: T};
 
 const api = {
@@ -19,7 +22,7 @@ const api = {
   setName: (name: string): Promise<Result> => ipcRenderer.invoke('crewsync:identity-set', name),
   createRoom: (relay: string): Promise<Result> => ipcRenderer.invoke('crewsync:room-create', relay),
   joinRoom: (relay: string, code: string): Promise<Result> => ipcRenderer.invoke('crewsync:room-join', relay, code),
-  makeInvite: (): Promise<Result<{code: string; expiresAt: number}>> => ipcRenderer.invoke('crewsync:room-invite'),
+  makeInvite: (): Promise<Result<{code: string; expiresAt: number; link?: string}>> => ipcRenderer.invoke('crewsync:room-invite'),
   leaveRoom: (): Promise<Result> => ipcRenderer.invoke('crewsync:room-leave'),
   projectFiles: (): Promise<string[]> => ipcRenderer.invoke('crewsync:project-files'),
   switchProject: (): Promise<{ok: boolean}> => ipcRenderer.invoke('crewsync:switch-project'),
@@ -61,6 +64,27 @@ const api = {
   setAiStatus: (on: boolean): Promise<Result> => ipcRenderer.invoke('crewsync:set-ai-status', on),
   feedAi: (id: string, text: string): Promise<{ok: boolean; started?: boolean; error?: string}> => ipcRenderer.invoke('crewsync:ai-feed', id, text),
   startPreview: (id: string): Promise<{ok: boolean; command?: string; error?: string}> => ipcRenderer.invoke('crewsync:preview-start', id),
+  appSettings: (): Promise<AppSettingsView> => ipcRenderer.invoke('crewsync:app-settings'),
+  setAppSettings: (change: {updates?: boolean; links?: boolean}): Promise<void> => ipcRenderer.invoke('crewsync:app-settings-set', change),
+  updates: {
+    view: (): Promise<UpdateState> => ipcRenderer.invoke('crewsync:update-view'),
+    check: (): Promise<void> => ipcRenderer.invoke('crewsync:update-check'),
+    install: (): Promise<boolean> => ipcRenderer.invoke('crewsync:update-install'),
+    onChanged: (cb: (v: UpdateState) => void) => {
+      const h = (_: unknown, v: UpdateState) => cb(v);
+      ipcRenderer.on('crewsync:update', h);
+      return () => ipcRenderer.off('crewsync:update', h);
+    },
+  },
+  link: {
+    pending: (): Promise<{code: string; relay: string} | null> => ipcRenderer.invoke('crewsync:link-pending'),
+    done: () => ipcRenderer.send('crewsync:link-done'),
+    onLink: (cb: (l: {code: string; relay: string}) => void) => {
+      const h = (_: unknown, l: {code: string; relay: string}) => cb(l);
+      ipcRenderer.on('crewsync:link', h);
+      return () => ipcRenderer.off('crewsync:link', h);
+    },
+  },
   onPreviewUrl: (cb: (url: string) => void) => {
     const h = (_: unknown, url: string) => cb(url);
     ipcRenderer.on('crewsync:preview-url', h);

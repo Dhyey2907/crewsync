@@ -323,3 +323,22 @@ test('clash warning: the same file, or the same folder, as someone else', async 
   assert.deepEqual(c.map(x => `${x.who}:${x.path}:${x.same}`), ['b:src/pages/Trips.tsx:file', 'b:src/api/trips.ts:folder']);
   assert.deepEqual(clashes(room.state, 'a', ['docs/x.md']), []);
 });
+
+test('invite links: only a proper code and an https relay (or this laptop) are accepted', async () => {
+  const {inviteLink, parseAppLink} = await import('@crewsync/shared');
+  assert.equal(inviteLink('https://r.example/', 'ABCD-EFG-HJK'), 'https://r.example/join/ABCD-EFG-HJK');
+  const link = (relay: string, code = 'abcdefghjk') => parseAppLink(`crewsync://join?code=${code}&relay=${encodeURIComponent(relay)}`);
+  assert.deepEqual(link('https://r.example'), {code: 'ABCD-EFG-HJK', relay: 'https://r.example'});
+  assert.deepEqual(parseAppLink('crewsync://join/?code=ABCD-EFG-HJK&relay=https%3A%2F%2Fr.example'), {code: 'ABCD-EFG-HJK', relay: 'https://r.example'});
+  assert.equal(link('http://127.0.0.1:8787')?.relay, 'http://127.0.0.1:8787');
+  for (const bad of ['http://r.example', 'file:///c:/x', 'https://user:pw@r.example', 'nonsense']) assert.equal(link(bad), null, bad);
+  assert.equal(link('https://r.example', 'NOPE'), null);
+  assert.equal(parseAppLink('crewsync://other?code=ABCD-EFG-HJK&relay=https://r.example'), null);
+});
+
+test('the join page opens the app with the code and never contains anything but a well-formed one', async () => {
+  const {joinPage} = await import('../src/join-page');
+  const good = await joinPage('https://r.example', 'ABCD-EFG-HJK').text();
+  assert.match(good, /href="crewsync:\/\/join\?code=ABCD-EFG-HJK&amp;relay=https%3A%2F%2Fr\.example"/);
+  assert.equal(joinPage('https://r.example', null).status, 404);
+});

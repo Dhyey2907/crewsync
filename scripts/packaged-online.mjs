@@ -1,7 +1,7 @@
 // Checks the packaged app (release/win-unpacked/CrewSync.exe) the way friends would use it:
 // two copies, the online relay by default, a real Claude Code using the bundled MCP server.
 import {_electron as electron} from 'playwright';
-const ROOT = 'C:/dev/crewsync';
+const ROOT = process.env.CREWSYNC_ROOT ?? 'C:/dev/crewsync';
 const EXE = `${ROOT}/apps/desktop/release/win-unpacked/CrewSync.exe`;
 const EV = `${ROOT}/test-folders/evidence`;
 const wait = ms => new Promise(r => setTimeout(r, ms));

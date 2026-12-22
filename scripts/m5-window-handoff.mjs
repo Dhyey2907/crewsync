@@ -1,7 +1,7 @@
 // Milestone 5 window check: Ana hands her task off with the dialog, Ben takes it over with the button.
 // Run from a folder where Playwright is installed.
 import {_electron as electron} from 'playwright';
-const ROOT = 'C:/dev/crewsync';
+const ROOT = process.env.CREWSYNC_ROOT ?? 'C:/dev/crewsync';
 async function open(who) {
   const base = `${ROOT}/test-folders/${who}`;
   const app = await electron.launch({executablePath: `${ROOT}/node_modules/electron/dist/electron.exe`, args: ['.'], cwd: `${ROOT}/apps/desktop`, colorScheme: 'dark',

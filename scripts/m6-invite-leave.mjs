@@ -3,7 +3,7 @@
 // Claude Code claims a file; Ben leaves while Claude is still running; we time how fast Ana's
 // window shows it and check Ben's Claude has lost the room. Run where Playwright is installed.
 import {_electron as electron} from 'playwright';
-const ROOT = 'C:/dev/crewsync';
+const ROOT = process.env.CREWSYNC_ROOT ?? 'C:/dev/crewsync';
 const EV = `${ROOT}/test-folders/evidence`;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const results = [];

@@ -92,12 +92,12 @@ export function JoinOrCreate({config, onDone}: {config: CrewsyncConfig; onDone: 
 
 /** Make a one-time invite code for the room. */
 export function InviteButton({isDisabled}: {isDisabled: boolean}) {
-  const [invite, setInvite] = useState<{code: string; expiresAt: number} | null>(null);
+  const [invite, setInvite] = useState<{code: string; expiresAt: number; link?: string} | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'link' | 'code' | null>(null);
   const make = async () => {
     setError(null);
-    setCopied(false);
+    setCopied(null);
     const r = await window.crewsync.makeInvite();
     if (r.ok && r.data) setInvite(r.data);
     else setError(r.error ?? 'Could not make a code');
@@ -109,18 +109,32 @@ export function InviteButton({isDisabled}: {isDisabled: boolean}) {
       <Dialog isOpen={!!invite} onOpenChange={o => !o && setInvite(null)} width={440} padding={6}>
         <VStack gap={4}>
           <Heading level={3}>Invite someone</Heading>
-          <Text color="secondary">Send them this code. They open CrewSync, choose "Join with a code" and type it. No account needed.</Text>
+          <Text color="secondary">
+            {invite?.link
+              ? 'Send them the link: it opens CrewSync, or shows where to get it. Or they type this code in CrewSync. No account needed.'
+              : 'Send them this code. They open CrewSync, choose "Join with a code" and type it. No account needed.'}
+          </Text>
           <Heading level={2}>{invite?.code ?? ''}</Heading>
           <Text type="supporting" color="secondary">
             Works once, until {invite ? new Date(invite.expiresAt).toLocaleString() : ''}.
           </Text>
           <HStack gap={2}>
+            {invite?.link && (
+              <Button
+                label={copied === 'link' ? 'Link copied' : 'Copy link'}
+                variant="primary"
+                onClick={() => {
+                  void navigator.clipboard.writeText(invite.link!);
+                  setCopied('link');
+                }}
+              />
+            )}
             <Button
-              label={copied ? 'Copied' : 'Copy code'}
-              variant="primary"
+              label={copied === 'code' ? 'Copied' : 'Copy code'}
+              variant={invite?.link ? 'secondary' : 'primary'}
               onClick={() => {
                 if (invite) void navigator.clipboard.writeText(invite.code);
-                setCopied(true);
+                setCopied('code');
               }}
             />
             <Button label="Done" onClick={() => setInvite(null)} />

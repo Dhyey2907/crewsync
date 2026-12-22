@@ -4,6 +4,7 @@
 // Invites live in their own small Durable Object, one per code.
 import {INVITE_HOURS, isValidInviteCode, isValidRoomId, normalizeInviteCode, parseClientMessage, stateFor, type RoomState, type ServerMessage} from '@crewsync/shared';
 import {RoomCore, type Reply} from './room-core';
+import {joinPage} from './join-page';
 
 export interface Env {
   ROOMS: DurableObjectNamespace;
@@ -34,6 +35,18 @@ export default {
       const roomId = newRoomId();
       const res = await env.ROOMS.get(env.ROOMS.idFromName(roomId)).fetch(`https://room/rooms/${roomId}/init`, {method: 'POST'});
       return res.ok ? json({roomId}) : res;
+    }
+
+    // GET /join/:code: the page an invite link opens. It never uses the code up, so link previews are harmless.
+    const join = url.pathname.match(/^\/join\/([^/]+)$/);
+    if (join && (req.method === 'GET' || req.method === 'HEAD')) {
+      let code = '';
+      try {
+        code = normalizeInviteCode(decodeURIComponent(join[1]));
+      } catch {
+        // badly encoded: treated as not a code
+      }
+      return joinPage(url.origin, isValidInviteCode(code) ? code : null);
     }
 
     // POST /invites/:code/redeem {memberId}: use a code, get the room it opens.

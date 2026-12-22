@@ -1,7 +1,7 @@
 // Screenshots of every screen, with a room that has some content in it, for design review.
 // OUT=<folder name> (default before). Needs the local relay. Run where Playwright is installed.
 import {_electron as electron} from 'playwright';
-const ROOT = 'C:/dev/crewsync';
+const ROOT = process.env.CREWSYNC_ROOT ?? 'C:/dev/crewsync';
 const OUT = `${ROOT}/test-folders/ui/${process.env.OUT ?? 'before'}`;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function open(who) {

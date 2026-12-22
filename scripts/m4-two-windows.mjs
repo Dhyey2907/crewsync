@@ -4,7 +4,7 @@
 // Run from a folder where Playwright is installed:  node m4-two-windows.mjs
 import {_electron as electron} from 'playwright';
 
-const ROOT = 'C:/dev/crewsync';
+const ROOT = process.env.CREWSYNC_ROOT ?? 'C:/dev/crewsync';
 const EVID = `${ROOT}/test-folders/evidence`;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 

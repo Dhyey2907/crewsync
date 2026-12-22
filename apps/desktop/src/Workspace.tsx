@@ -46,6 +46,7 @@ import {Card} from '@astryxdesign/core/Card';
 import {Grid} from '@astryxdesign/core/Grid';
 import {clashes, redactSecrets, TERM_CHUNK_LIMIT, type ClientMessage, type RoomState} from '@crewsync/shared';
 import BoardPanel from './BoardPanel';
+import {AppSettings, InviteLinkDialog, UpdateButton} from './AppExtras';
 import {Switch} from '@astryxdesign/core/Switch';
 import ClaimsPanel from './ClaimsPanel';
 import ProjectPanel from './ProjectPanel';
@@ -354,6 +355,7 @@ export default function Workspace() {
               send={send}
               onChanged={reload}
             />
+            <AppSettings />
             <VStack gap={2}>
               <Text type="label" color="secondary">
                 About this room
@@ -406,6 +408,7 @@ export default function Workspace() {
               </AvatarGroup>
             )}
             <StackItem size="fill" />
+            <UpdateButton />
             {state && me && members.length > 0 && (
               <HStack gap={2} vAlign="center">
                 <SplitWorkButton state={state} myId={me.id} canSend={status === 'connected'} send={send} />
@@ -418,6 +421,7 @@ export default function Workspace() {
       }
       footer={
         <LayoutFooter hasDivider padding={1}>
+          {config && <InviteLinkDialog config={config} onJoined={reload} />}
           <HStack gap={4} vAlign="center" paddingInline={2}>
             <HStack gap={1.5} vAlign="center">
               <StatusDot variant={statusVariant[status]} label={statusText[status]} />

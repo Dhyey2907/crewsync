@@ -3,7 +3,7 @@
 // Checks what actually lands in Ben's folder. Run where Playwright is installed.
 import {_electron as electron} from 'playwright';
 import {existsSync, readFileSync, writeFileSync, appendFileSync, readdirSync} from 'node:fs';
-const ROOT = 'C:/dev/crewsync';
+const ROOT = process.env.CREWSYNC_ROOT ?? 'C:/dev/crewsync';
 const EV = `${ROOT}/test-folders/evidence`;
 const P = who => `${ROOT}/test-folders/${who}/project`;
 const wait = ms => new Promise(r => setTimeout(r, ms));

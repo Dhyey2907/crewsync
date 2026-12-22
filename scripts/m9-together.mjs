@@ -2,7 +2,7 @@
 // who are away, splitting work, and one-click preview. Two real CrewSync windows on screen 1, real Claude Code.
 // Run where Playwright is installed.
 import {_electron as electron} from 'playwright';
-const ROOT = 'C:/dev/crewsync';
+const ROOT = process.env.CREWSYNC_ROOT ?? 'C:/dev/crewsync';
 const EV = `${ROOT}/test-folders/evidence`;
 const P = who => `${ROOT}/test-folders/${who}/project`;
 const wait = ms => new Promise(r => setTimeout(r, ms));

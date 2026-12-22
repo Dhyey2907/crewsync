@@ -441,3 +441,30 @@ Not covered yet:
   Frontend task stayed for someone else.
 - Not covered: Split work still sends handoffs (it doesn't fill the board yet); Gemini CLI doesn't get the
   board tools' instructions in its reminder.
+
+## Auto-update and invite links (2026-12-22)
+
+- **Auto-update** (electron-updater, from the GitHub releases): new versions download in the background,
+  checked at start and every four hours. CrewSync never restarts by itself, because that would stop a
+  working AI: "Update to X" appears in the top bar and asks first, or it installs when CrewSync closes.
+  Switch: "Update automatically" (Sharing and settings), with a "Check now" button.
+- **Releasing from now on:** upload three files to the GitHub release, exactly as `npm run dist` names
+  them: `CrewSync-Setup-X.exe`, `CrewSync-Setup-X.exe.blockmap` and `latest.yml`. Without `latest.yml`
+  nobody is offered the update.
+- **Invite links:** an invite now has "Copy link" (`<relay>/join/CODE`), a small page on the relay with no
+  scripts that opens CrewSync, or shows the download and the code. Opening the page doesn't use the invite
+  up, so chat previews are harmless. The app accepts only a well-formed code and an https relay (or this
+  laptop), always asks before joining, names the project folder, warns when the relay isn't the usual one,
+  and offers another folder when this one is already in a room. "Join" waits a second, so an Enter meant
+  for the terminal can't join. Switch: "Invite links" (off: codes only, and Windows stops opening them).
+- The installed app now runs once: opening it again, or a link, comes to the open window.
+- Tests: relay 24 (new: link checks, the page). Proof (`scripts/update-and-links.mjs`, 17/17) on a really
+  installed copy under another name: 0.4.0 updated itself to 0.4.1 and reopened; links while open, while
+  closed, in a room, and switched off; then uninstalled.
+
+Not covered yet:
+- 0.3.0 and older can't update themselves: everyone installs the next version by hand once.
+- The updates came from a local server, not GitHub; the first real one is the release after next.
+- The link was handed to the app the way Windows does it, not clicked in a browser.
+- The installer isn't signed. Updates are checked against the fingerprint in latest.yml, so whoever
+  controls the GitHub account controls what gets installed.

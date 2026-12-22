@@ -160,6 +160,29 @@ export function normalizeInviteCode(code: string): string {
   return code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^(.{4})(.{3})(.{3})$/, '$1-$2-$3');
 }
 
+/** The link people click: a small page on the relay that opens CrewSync with the code. */
+export const inviteLink = (relay: string, code: string) => `${relay.replace(/\/+$/, '')}/join/${code}`;
+
+/**
+ * What a crewsync://join link asks for, or null if it isn't one we accept. The relay has to be https
+ * (or this laptop, for development). Anyone can write such a link, so the app always asks before joining.
+ */
+export function parseAppLink(link: string): {code: string; relay: string} | null {
+  let u: URL;
+  let relay: URL;
+  try {
+    u = new URL(link);
+    relay = new URL(u.searchParams.get('relay') ?? '');
+  } catch {
+    return null;
+  }
+  if (u.protocol !== 'crewsync:' || (u.hostname || u.pathname.replace(/\//g, '')) !== 'join') return null;
+  const local = relay.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(relay.hostname);
+  if ((relay.protocol !== 'https:' && !local) || relay.username || relay.password) return null;
+  const code = normalizeInviteCode(u.searchParams.get('code') ?? '');
+  return isValidInviteCode(code) ? {code, relay: relay.origin} : null;
+}
+
 // ---- client -> relay ----
 
 export type ClientMessage =

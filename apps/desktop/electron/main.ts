@@ -7,7 +7,8 @@ import {randomUUID} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {FileSync} from './files';
 import {detectAgents, removeGeminiSettings, writeGeminiSettings} from './agents';
-import type {PeerPayload} from '@crewsync/shared';
+import {inviteLink, parseAppLink, type PeerPayload} from '@crewsync/shared';
+import {Updates} from './updates';
 import {homedir} from 'node:os';
 import {join, relative, resolve, sep} from 'node:path';
 import type {IPty} from 'node-pty';
@@ -56,9 +57,12 @@ ipcMain.handle('crewsync:switch-project', async () => {
   });
   if (r.canceled || !r.filePaths[0] || resolve(r.filePaths[0]) === projectDir) return {ok: false};
   rememberProject(r.filePaths[0]);
-  process.env.CREWSYNC_PROJECT = r.filePaths[0];
+  // The installed app remembers the folder; only a run that was given its folder needs it handed on.
+  if (process.env.CREWSYNC_PROJECT || !app.isPackaged) process.env.CREWSYNC_PROJECT = r.filePaths[0];
   for (const t of terminals.values()) t.kill();
-  app.relaunch();
+  // An invite link that was waiting for an answer comes along to the new folder.
+  const args = process.argv.slice(1).filter(a => !a.startsWith('crewsync:'));
+  app.relaunch({args: pendingLink ? [...args, pendingLink] : args});
   app.exit(0);
   return {ok: true};
 });
@@ -70,6 +74,50 @@ function readJson<T>(file: string): T | null {
     return null;
   }
 }
+
+// ---- app settings, invite links and updates (about this laptop, not one room) ----
+
+type AppSettings = {updates: boolean; links: boolean};
+const appSettingsFile = () => join(crewsyncHome, 'app-settings.json');
+const appSettings = (): AppSettings => ({updates: true, links: true, ...readJson<Partial<AppSettings>>(appSettingsFile())});
+
+const updates = new Updates(v => win?.webContents.send('crewsync:update', v));
+
+/** The invite link someone clicked, until they answer. */
+let pendingLink: string | null = null;
+function takeLink(argv: string[]) {
+  const link = argv.find(a => a.startsWith('crewsync:'));
+  if (!link || !appSettings().links || !parseAppLink(link)) return;
+  pendingLink = link;
+  win?.webContents.send('crewsync:link', parseAppLink(link));
+}
+
+/** Tell Windows whether CrewSync opens crewsync:// links. Only the installed app does this. */
+function applyLinks(on: boolean) {
+  if (!app.isPackaged) return;
+  if (on) app.setAsDefaultProtocolClient('crewsync');
+  else app.removeAsDefaultProtocolClient('crewsync');
+}
+
+ipcMain.handle('crewsync:link-pending', () => (pendingLink ? parseAppLink(pendingLink) : null));
+ipcMain.on('crewsync:link-done', () => (pendingLink = null));
+ipcMain.handle('crewsync:app-settings', () => ({...appSettings(), version: app.getVersion(), installed: app.isPackaged}));
+ipcMain.handle('crewsync:app-settings-set', (_e, change: Partial<AppSettings>) => {
+  const next = appSettings();
+  if (typeof change.updates === 'boolean') next.updates = change.updates;
+  if (typeof change.links === 'boolean') next.links = change.links;
+  mkdirSync(crewsyncHome, {recursive: true});
+  writeFileSync(appSettingsFile(), JSON.stringify(next, null, 2));
+  if (typeof change.updates === 'boolean') updates.setAuto(next.updates);
+  if (typeof change.links === 'boolean') applyLinks(next.links);
+});
+ipcMain.handle('crewsync:update-view', () => updates.view);
+ipcMain.handle('crewsync:update-check', () => updates.check());
+ipcMain.handle('crewsync:update-install', () => {
+  if (updates.view.state !== 'ready') return false;
+  for (const t of terminals.values()) t.kill();
+  return updates.install();
+});
 
 const terminals = new Map<string, IPty>();
 /** Extra listeners on a terminal's output (the preview watches for the app's address). */
@@ -316,7 +364,9 @@ ipcMain.handle('crewsync:room-invite', async () => {
   const room = readJson<{relay: string; roomId: string}>(roomFile());
   const me = readJson<{id: string}>(identityFile());
   if (!room || !me) return {ok: false, error: 'Not in a room'};
-  return relayCall(room.relay, `/rooms/${room.roomId}/invite`, {memberId: me.id});
+  const r = await relayCall(room.relay, `/rooms/${room.roomId}/invite`, {memberId: me.id});
+  if (r.ok && r.data && appSettings().links) r.data.link = inviteLink(room.relay, String(r.data.code));
+  return r;
 });
 
 // Leaving: the window has already told the relay; removing the settings stops the AI side
@@ -531,10 +581,24 @@ ipcMain.on('crewsync:pty-kill', (_e, id: string) => {
   terminals.delete(id);
 });
 
+// The installed app runs once: opening it again, or clicking an invite link, comes to the open window.
+// (Runs that are given their folder, as the tests do, may be side by side.)
+const isOnlyOne = !app.isPackaged || !!process.env.CREWSYNC_PROJECT || app.requestSingleInstanceLock();
+if (!isOnlyOne) app.quit();
+app.on('second-instance', (_e, argv) => {
+  if (win?.isMinimized()) win.restore();
+  win?.focus();
+  takeLink(argv);
+});
+
 app.whenReady().then(() => {
+  if (!isOnlyOne) return;
   pickStartProject();
+  takeLink(process.argv);
   createWindow();
   syncFiles();
+  applyLinks(appSettings().links);
+  updates.setAuto(appSettings().updates);
 });
 app.on('window-all-closed', () => {
   for (const t of terminals.values()) t.kill();

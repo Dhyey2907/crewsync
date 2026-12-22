@@ -13,7 +13,8 @@ const remind = fileURLToPath(new URL('../hooks/remind.mjs', import.meta.url));
 const base = mkdtempSync(join(tmpdir(), 'crewsync-guard-'));
 const roomId = `guard-${Date.now().toString(36)}`;
 
-function setup(relay = 'http://127.0.0.1:8787') {
+const RELAY = process.env.CREWSYNC_RELAY ?? 'http://127.0.0.1:8787';
+function setup(relay = RELAY) {
   const project = join(base, `project-${Math.random().toString(36).slice(2)}`);
   mkdirSync(join(project, '.crewsync'), {recursive: true});
   writeFileSync(join(project, '.crewsync', 'room.json'), JSON.stringify({relay, roomId, sharing: true}));
@@ -72,7 +73,7 @@ test('each edit and command shows up in the room log, with secrets hidden', asyn
   run(activity, ana, {tool_name: 'Edit', cwd: project, tool_input: {file_path: join(project, 'src/Home.tsx')}});
   run(activity, ana, {tool_name: 'Bash', cwd: project, tool_input: {command: 'API_KEY=sk-ant-abcdefghijklmnopqrstuvwxyz npm test'}});
   run(activity, ana, {tool_name: 'Read', cwd: project, tool_input: {file_path: join(project, 'src/Home.tsx')}});
-  const state = await fetch(`http://127.0.0.1:8787/rooms/${roomId}/state`).then(r => r.json());
+  const state = await fetch(`${RELAY}/rooms/${roomId}/state`).then(r => r.json());
   const lines = state.log.filter(l => l.by === `ana-${roomId}`).map(l => l.text);
   assert.ok(lines.includes('edited src/Home.tsx'), lines.join(' | '));
   assert.ok(lines.some(l => l.startsWith('ran: API_KEY=[hidden] npm test')), lines.join(' | '));
@@ -81,7 +82,7 @@ test('each edit and command shows up in the room log, with secrets hidden', asyn
 
 test('the reminder mentions a task handed to you', async () => {
   const post = (memberId, message) =>
-    fetch(`http://127.0.0.1:8787/rooms/${roomId}/send`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({memberId, message})});
+    fetch(`${RELAY}/rooms/${roomId}/send`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({memberId, message})});
   await post(`ben-${roomId}`, {type: 'hello', version: 1, member: {id: `ben-${roomId}`, name: 'Ben', agent: 'claude-code'}});
   await post(`ana-${roomId}`, {type: 'handoff', to: `ben-${roomId}`, task: 'Trips page', done: 'markup', next: 'budget column', files: []});
   const out = run(remind, ben, {hook_event_name: 'UserPromptSubmit', cwd: project, prompt: 'hi'});
@@ -104,7 +105,7 @@ test('for Gemini CLI the guard answers in its format, and its file tools are rep
     input: JSON.stringify({tool_name: 'replace', cwd: project, tool_input: {file_path: join(project, 'server/api.ts')}}),
     env: {...process.env, CREWSYNC_HOME: ben, CREWSYNC_PROJECT: '', CREWSYNC_AGENT: 'gemini-cli'},
   });
-  const state = await fetch(`http://127.0.0.1:8787/rooms/${roomId}/state`).then(r2 => r2.json());
+  const state = await fetch(`${RELAY}/rooms/${roomId}/state`).then(r2 => r2.json());
   assert.ok(state.log.some(l => l.by === `ben-${roomId}` && l.text === 'edited server/api.ts'));
 });
 
@@ -118,13 +119,13 @@ test('at the end of a turn: usage is reported, and the chat is backed up only wh
     {type: 'user', message: {content: [{type: 'tool_result', content: 'file written'}]}},
     {type: 'cost-state', totalCostUSD: 0.5, modelUsage: {m: {inputTokens: 10, outputTokens: 20, cacheReadInputTokens: 70, cacheCreationInputTokens: 0}}},
   ].map(x => JSON.stringify(x)).join('\n'));
-  const state = () => fetch(`http://127.0.0.1:8787/rooms/${roomId}/state`).then(r => r.json());
+  const state = () => fetch(`${RELAY}/rooms/${roomId}/state`).then(r => r.json());
   run(turnEnd, ana, {hook_event_name: 'Stop', cwd: project, transcript_path: transcript});
   let s = await state();
   const anaM = s.members.find(m => m.id === `ana-${roomId}`);
   assert.deepEqual([anaM.usage.costUSD, anaM.usage.tokens], [0.5, 100]);
   assert.equal(s.backups?.[`ana-${roomId}`], undefined, 'no backup while the switch is off');
-  writeFileSync(join(project, '.crewsync', 'room.json'), JSON.stringify({relay: 'http://127.0.0.1:8787', roomId, sharing: true, aiBackup: true}));
+  writeFileSync(join(project, '.crewsync', 'room.json'), JSON.stringify({relay: RELAY, roomId, sharing: true, aiBackup: true}));
   run(turnEnd, ana, {hook_event_name: 'Stop', cwd: project, transcript_path: transcript});
   s = await state();
   assert.deepEqual(s.backups[`ana-${roomId}`].lines, [{role: 'person', text: 'add a members table'}, {role: 'ai', text: 'Added trip_members.'}]);

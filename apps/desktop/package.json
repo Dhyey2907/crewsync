@@ -12,7 +12,7 @@
     "typecheck": "tsc -p .",
     "test": "node --import tsx --test test/*.test.ts",
     "build:mcp": "esbuild ../../packages/mcp/src/cli.ts --bundle --platform=node --format=esm --outfile=dist-electron/mcp.mjs --banner:js=\"import {createRequire} from 'node:module'; const require = createRequire(import.meta.url);\"",
-    "dist": "npm run build && electron-builder --win nsis"
+    "dist": "npm run build && electron-builder --win nsis --publish never"
   },
   "dependencies": {
     "@astryxdesign/core": "^0.7.28",
@@ -22,6 +22,7 @@
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "diff": "^9.0.0",
+    "electron-updater": "^6.8.11",
     "ignore": "^7.0.18",
     "node-pty": "^1.1.0",
     "react": "^19.3.1",
@@ -79,10 +80,16 @@
     "nsis": {
       "oneClick": false,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "CrewSync-Setup-${version}.${ext}"
     },
     "electronVersion": "45.8.1",
-    "electronDist": "../../node_modules/electron/dist"
+    "electronDist": "../../node_modules/electron/dist",
+    "publish": {
+      "provider": "github",
+      "owner": "Dhyey2907",
+      "repo": "crewsync"
+    }
   },
   "license": "MIT"
 }

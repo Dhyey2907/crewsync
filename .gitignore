@@ -9,3 +9,5 @@ out/
 test-folders/
 dist-electron/
 apps/desktop/release/
+.claude/
+apps/desktop/release.zip

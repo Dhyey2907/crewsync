@@ -1,0 +1,18 @@
+ok   0.4.0 installs
+ok   With "Update automatically" off, nothing is asked for
+ok   Switched on: the new version downloads and the top bar offers it (/ /latest.yml?noCache=1kadqkmch /CrewSync-Setup-0.4.1.exe.blockmap /CrewSync-Setup-0.4.1.e)
+ok   CrewSync did not restart by itself
+ok   It installs 0.4.1 and opens again by itself (0.4.1.0)
+ok   The invite page opens CrewSync with the code (crewsync://join?code=D66A-PFT-7KY&relay=http%3A%2F%2F127.0.0.1%3A8787)
+ok   Clicking a link while CrewSync is open asks in that window
+ok   Nothing is joined before you say yes, even if you were just pressing Enter
+ok   It warns that this relay is not the usual one
+ok   Yes joins the room
+ok   Already in a room: it says so and offers no Join
+ok   Invites come with a link to copy
+ok   Started by a link: it asks as well
+ok   Windows is told CrewSync opens these links ("C:\dev\crewsync\test-folders\upd\installed\CrewSync Update Test.exe" "%1")
+ok   Switched off: Windows no longer opens them with CrewSync
+ok   Switched off: a link does nothing
+ok   The test app is uninstalled again
+PASS

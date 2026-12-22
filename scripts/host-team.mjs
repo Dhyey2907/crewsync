@@ -2,7 +2,7 @@
 // Private message, host-only invites, removing someone, and handing hosting on. No AI needed.
 // Run where Playwright is installed.
 import {_electron as electron} from 'playwright';
-const ROOT = 'C:/dev/crewsync';
+const ROOT = process.env.CREWSYNC_ROOT ?? 'C:/dev/crewsync';
 const EV = `${ROOT}/test-folders/evidence`;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const results = [];
