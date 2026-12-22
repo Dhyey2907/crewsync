@@ -2,6 +2,8 @@
 // (the MCP server, the Claude Code hooks and the desktop app).
 // Two people first, but nothing here assumes only two.
 
+import {parseGitStatus, type GitStatus, type GitStatusMessage} from './git-status';
+
 export const PROTOCOL_VERSION = 1;
 
 export type AgentKind =
@@ -30,6 +32,7 @@ export type Member = {
   /** What this person's AI is doing right now, reported by its hooks. */
   ai?: AiState;
   usage?: {costUSD?: number; tokens: number; at: number};
+  git?: GitStatus; // branch and counts, only while this person shares them
 };
 
 /** A task or a bug on the room's board. */
@@ -212,6 +215,7 @@ export type ClientMessage =
   | {type: 'set_role'; role: string | null; member?: string} // your own role; the host may set anyone's
   | {type: 'make_host'; member: string} // host only: hand hosting to someone else
   | {type: 'host_only_invites'; on: boolean} // host only
+  | GitStatusMessage
   | {type: 'ping'};
 
 // ---- relay -> client ----
@@ -338,6 +342,9 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       return str(m.member, 64) ? {type: m.type, member: m.member as string} : null;
     case 'host_only_invites':
       return typeof m.on === 'boolean' ? {type: 'host_only_invites', on: m.on} : null;
+    case 'git_status':
+    case 'git_status_off':
+      return parseGitStatus(m);
     case 'ping':
       return {type: 'ping'};
     default:

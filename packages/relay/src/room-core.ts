@@ -11,6 +11,7 @@ import {
   type RoomState,
   type ServerMessage,
 } from '@crewsync/shared';
+import {setGitStatus} from './git-status';
 
 /** What handle() returns: replies to send, who this connection now belongs to, and anyone to disconnect. */
 export type Handled = {replies: Reply[]; memberId: string | null; close?: string};
@@ -78,6 +79,7 @@ export class RoomCore {
     delete this.state.backups![id];
     delete m.usage;
     delete m.ai;
+    delete m.git;
     this.state.allowed = this.state.allowed!.filter(x => x !== id);
     if (!this.state.left!.includes(id)) this.state.left!.push(id);
     if (this.state.host === id) {
@@ -414,6 +416,11 @@ export class RoomCore {
           return {replies: [this.snapshot()], memberId};
         }
         me.ai = {state: msg.state, at: now, ...(msg.detail && !looksSecret(msg.detail) ? {detail: msg.detail} : {})};
+        return {replies: [this.snapshot()], memberId};
+      }
+      case 'git_status':
+      case 'git_status_off': {
+        setGitStatus(me, msg, now);
         return {replies: [this.snapshot()], memberId};
       }
       case 'activity': {

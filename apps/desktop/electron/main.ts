@@ -9,6 +9,7 @@ import {FileSync} from './files';
 import {detectAgents, removeGeminiSettings, writeGeminiSettings} from './agents';
 import {inviteLink, parseAppLink, type PeerPayload} from '@crewsync/shared';
 import {Updates} from './updates';
+import {registerGit} from './git-ipc';
 import {homedir} from 'node:os';
 import {join, relative, resolve, sep} from 'node:path';
 import type {IPty} from 'node-pty';
@@ -157,7 +158,8 @@ const CREWSYNC_TOOLS = ['room_status', 'set_task', 'add_note', 'read_notes', 'cl
   .map(t => `mcp__crewsync__${t}`)
   .join(',');
 
-const psQuote = (s: string) => `'${s.replace(/'/g, "''")}'`;
+// PowerShell ends a quoted text at curly single quotes too, so those are doubled as well.
+const psQuote = (s: string) => `'${s.replace(/['\u2018\u2019\u201a\u201b]/g, '$&$&')}'`;
 
 /** Writes the MCP config Claude Code needs to reach this room, and returns its path. */
 function writeClaudeMcp(): string {
@@ -570,6 +572,8 @@ ipcMain.handle('crewsync:preview-start', (_e, id: string) => {
   term.write(cmd + '\r');
   return {ok: true, command: cmd};
 });
+
+registerGit({projectDir: () => projectDir, aiEnv: terminalEnv});
 
 ipcMain.on('crewsync:pty-write', (_e, id: string, data: string) => terminals.get(id)?.write(data));
 ipcMain.on('crewsync:pty-resize', (_e, id: string, cols: number, rows: number) => {
