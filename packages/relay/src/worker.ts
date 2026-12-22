@@ -5,6 +5,7 @@
 import {INVITE_HOURS, isValidInviteCode, isValidRoomId, normalizeInviteCode, parseClientMessage, stateFor, type RoomState, type ServerMessage} from '@crewsync/shared';
 import {RoomCore, type Reply} from './room-core';
 import {joinPage} from './join-page';
+import {phoneCode, phoneRoute, Phones} from './phones';
 
 export interface Env {
   ROOMS: DurableObjectNamespace;
@@ -29,6 +30,9 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === '/health') return json({ok: true, service: 'crewsync-relay'});
+
+    const phone = await phoneRoute(req, url, env);
+    if (phone) return phone;
 
     // POST /rooms: create a new invite-only room with a random id.
     if (url.pathname === '/rooms' && req.method === 'POST') {
@@ -71,11 +75,22 @@ type Attachment = {memberId: string | null; roomId: string};
 
 export class Room implements DurableObject {
   private core: RoomCore | null = null;
+  private phones: Phones;
 
   constructor(
     private ctx: DurableObjectState,
     private env: Env,
-  ) {}
+  ) {
+    this.phones = new Phones({
+      ctx,
+      env,
+      core: () => this.core!,
+      after: async h => {
+        await this.save();
+        this.deliver(h.replies, null);
+      },
+    });
+  }
 
   private async load(roomId: string): Promise<RoomCore> {
     if (!this.core) {
@@ -87,9 +102,11 @@ export class Room implements DurableObject {
 
   private async save() {
     if (this.core) await this.ctx.storage.put('state', this.core.state);
+    if (this.core) await this.phones.sweep();
   }
 
   private send(ws: WebSocket, msg: ServerMessage) {
+    if (Phones.isPhone(ws)) return this.phones.show(ws, msg);
     try {
       // Each person gets the room without other people's private messages.
       if (msg.type === 'state') msg = {type: 'state', state: stateFor(msg.state, (ws.deserializeAttachment() as Attachment).memberId)};
@@ -137,6 +154,8 @@ export class Room implements DurableObject {
     const url = new URL(req.url);
     const [, , roomId, kind] = url.pathname.split('/');
     const core = await this.load(roomId);
+    const phone = await this.phones.fetch(kind, req);
+    if (phone) return phone;
 
     if (kind === 'ws') {
       if (req.headers.get('Upgrade') !== 'websocket') return json({error: 'expected websocket'}, 426);
@@ -211,6 +230,7 @@ export class Room implements DurableObject {
   async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer) {
     const att = ws.deserializeAttachment() as Attachment;
     const core = await this.load(att.roomId);
+    if (Phones.isPhone(ws)) return this.phones.message(ws, data);
     const msg = typeof data === 'string' ? parseClientMessage(data) : null;
     if (!msg) return this.send(ws, {type: 'error', message: 'bad message'});
     const {replies, memberId, close} = core.handle(att.memberId, msg, Date.now());
@@ -263,6 +283,8 @@ export class Invite implements DurableObject {
 
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
+    const phone = await phoneCode(req, this.ctx.storage, this.env);
+    if (phone) return phone;
     if (url.pathname === '/create') {
       if (await this.ctx.storage.get('invite')) return json({error: 'code taken'}, 409);
       const body = (await req.json()) as Omit<InviteRecord, 'used'>;
