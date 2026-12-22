@@ -2,6 +2,9 @@
 // (the MCP server, the Claude Code hooks and the desktop app).
 // Two people first, but nothing here assumes only two.
 
+import {isModel, type ModelName} from './models';
+import {parseTeamwork, type TeamworkMessage, type TeamworkState} from './teamwork';
+
 export const PROTOCOL_VERSION = 1;
 
 export type AgentKind =
@@ -44,6 +47,9 @@ export type BoardTask = {
   by: string; // who put it on the board
   at: number;
   doneAt?: number;
+  model?: ModelName; // a suggestion: whoever takes it decides
+  result?: string; // what came out of it, in the words of whoever finished it
+  pipe?: string; // the pipeline this is a step of
 };
 
 export const ROLES = ['Frontend', 'Backend', 'Tests', 'Design', 'Docs'] as const;
@@ -121,6 +127,8 @@ export type Handoff = {
   status: 'open' | 'accepted' | 'declined';
   at: number;
   answeredAt?: number;
+  model?: ModelName; // a suggestion: the person whose AI it is decides
+  pipe?: string; // the pipeline this is a step of
 };
 
 export type RoomState = {
@@ -139,6 +147,7 @@ export type RoomState = {
   host?: string; // member id of the host: the room's creator unless they handed it on
   board?: BoardTask[]; // the room's tasks and bugs, oldest first, capped
   hostOnlyInvites?: boolean; // only the host may make invite codes
+  teamwork?: TeamworkState; // pipelines, expert questions, shared prompts, what people left unfinished
 };
 
 /**
@@ -193,7 +202,8 @@ export type ClientMessage =
   | {type: 'add_note'; kind: NoteKind; text: string}
   | {type: 'activity'; text: string; ai?: boolean} // ai: done by this person's AI, which is now working
   | {type: 'ai_state'; state: AiStateName | 'off'; detail?: string} // off: stop showing this AI's state
-  | {type: 'handoff'; to: string; task: string; done: string; next: string; files: string[]}
+  | {type: 'handoff'; to: string; task: string; done: string; next: string; files: string[]; model?: ModelName}
+  | TeamworkMessage
   | {type: 'handoff_answer'; id: string; accept: boolean}
   | {type: 'term'; data: string} // a chunk of this person's terminal output, already redacted
   | {type: 'term_stop'} // this person stopped sharing their terminal
@@ -204,9 +214,9 @@ export type ClientMessage =
   | {type: 'usage'; costUSD?: number; tokens: number}
   | {type: 'leave'} // stop being in this room: claims released, handoffs closed, reconnects refused
   | {type: 'remove_member'; member: string} // host only: take someone out of the room
-  | {type: 'board_add'; title: string; detail?: string; kind: 'task' | 'bug'; role?: string}
+  | {type: 'board_add'; title: string; detail?: string; kind: 'task' | 'bug'; role?: string; model?: ModelName}
   | {type: 'board_take'; id?: string} // no id: the next free task, matching this person's role first, bugs first
-  | {type: 'board_done'; id: string}
+  | {type: 'board_done'; id: string; result?: string}
   | {type: 'board_drop'; id: string} // give a task back: it is free again
   | {type: 'board_remove'; id: string} // whoever added it, or the host
   | {type: 'set_role'; role: string | null; member?: string} // your own role; the host may set anyone's
@@ -283,7 +293,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       return {type: 'ai_state', state: m.state as AiStateName | 'off', ...(typeof m.detail === 'string' ? {detail: m.detail} : {})};
     case 'handoff':
       if (!str(m.to, 64) || !str(m.task, 300) || !str(m.done, 2000) || !str(m.next, 2000) || !strArr(m.files)) return null;
-      return {type: 'handoff', to: m.to as string, task: m.task as string, done: m.done as string, next: m.next as string, files: m.files as string[]};
+      return {type: 'handoff', to: m.to as string, task: m.task as string, done: m.done as string, next: m.next as string, files: m.files as string[], ...(isModel(m.model) ? {model: m.model} : {})};
     case 'handoff_answer':
       if (!str(m.id, 64) || typeof m.accept !== 'boolean') return null;
       return {type: 'handoff_answer', id: m.id as string, accept: m.accept};
@@ -321,11 +331,13 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       if (!str(m.title, 200) || !(m.title as string).trim() || (m.detail !== undefined && !str(m.detail, 2000))) return null;
       if (m.kind !== 'task' && m.kind !== 'bug') return null;
       if (m.role !== undefined && !str(m.role, 40)) return null;
-      return {type: 'board_add', title: (m.title as string).trim(), kind: m.kind, ...(typeof m.detail === 'string' && m.detail.trim() ? {detail: m.detail.trim()} : {}), ...(typeof m.role === 'string' && m.role ? {role: m.role} : {})};
+      return {type: 'board_add', title: (m.title as string).trim(), kind: m.kind, ...(typeof m.detail === 'string' && m.detail.trim() ? {detail: m.detail.trim()} : {}), ...(typeof m.role === 'string' && m.role ? {role: m.role} : {}), ...(isModel(m.model) ? {model: m.model} : {})};
     case 'board_take':
       if (m.id !== undefined && !str(m.id, 64)) return null;
       return {type: 'board_take', ...(typeof m.id === 'string' ? {id: m.id} : {})};
     case 'board_done':
+      if (m.result !== undefined && !str(m.result, 2000)) return null;
+      return str(m.id, 64) ? {type: 'board_done', id: m.id as string, ...(typeof m.result === 'string' && m.result.trim() ? {result: m.result.trim()} : {})} : null;
     case 'board_drop':
     case 'board_remove':
       return str(m.id, 64) ? {type: m.type, id: m.id as string} : null;
@@ -341,7 +353,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case 'ping':
       return {type: 'ping'};
     default:
-      return null;
+      return parseTeamwork(m);
   }
 }
 
