@@ -8,8 +8,9 @@ import {ListItem} from '@astryxdesign/core/List';
 import {MoreMenu} from '@astryxdesign/core/MoreMenu';
 import {Icon} from '@astryxdesign/core/Icon';
 import {CheckCircleIcon, EyeIcon, FaceSmileIcon, HandThumbUpIcon, HeartIcon, QuestionMarkCircleIcon} from '@heroicons/react/24/outline';
-import {REACTIONS, type ChatMessage, type ClientMessage, type Reaction} from '@crewsync/shared';
+import {REACTIONS, type ChatMessage, type ClientMessage, type Member, type Reaction} from '@crewsync/shared';
 import {usePref} from './chatPrefs';
+import {MentionText} from './Mentions';
 
 export const time = (t: number) => new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
 
@@ -31,6 +32,7 @@ export default function ChatMessageRow(props: {
   /** Set in the main chat: how many replies there are, and how to open them. */
   replies?: ChatMessage[];
   onOpenThread?: () => void;
+  members: Member[];
   isPinned: boolean;
   isMarked: boolean;
 }) {
@@ -85,7 +87,7 @@ export default function ChatMessageRow(props: {
               A reply in a thread
             </Text>
           )}
-          <Text>{c.text}</Text>
+          <MentionText text={c.text} members={props.members} myId={myId} />
           {shown.length > 0 && (
             <HStack gap={1} wrap="wrap">
               {shown.map(r => {

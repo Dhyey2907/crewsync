@@ -7,6 +7,8 @@ import {TextArea} from '@astryxdesign/core/TextArea';
 import {List, ListItem} from '@astryxdesign/core/List';
 import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl';
 import {Divider} from '@astryxdesign/core/Divider';
+import {MentionPicker, MentionText} from './Mentions';
+import {useMarked} from './jump';
 import {looksSecret, type ClientMessage, type NoteKind, type RoomState} from '@crewsync/shared';
 
 const kinds: Array<{value: NoteKind; label: string; variant: 'info' | 'success' | 'warning'}> = [
@@ -27,6 +29,7 @@ export default function NotesPanel(props: {
   const notes = props.state?.notes ?? [];
   const name = (id: string) => props.state?.members.find(m => m.id === id)?.name ?? id;
   const secret = looksSecret(draft);
+  const marked = useMarked('note');
 
   return (
     <VStack gap={3}>
@@ -35,7 +38,9 @@ export default function NotesPanel(props: {
           {[...notes].reverse().map(n => (
             <ListItem
               key={n.id}
-              label={<Text>{n.text}</Text>}
+              id={`note-${n.id}`}
+              isSelected={marked === n.id}
+              label={<MentionText text={n.text} members={props.state!.members} />}
               description={`${kindOf(n.kind).label} · ${name(n.by)}`}
             />
           ))}
@@ -49,6 +54,7 @@ export default function NotesPanel(props: {
           <SegmentedControlItem key={k.value} value={k.value} label={k.label} />
         ))}
       </SegmentedControl>
+      <MentionPicker draft={draft} setDraft={setDraft} members={props.state?.members ?? []} />
       <TextArea
         label="New note"
         isLabelHidden

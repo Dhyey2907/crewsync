@@ -10,6 +10,7 @@ import {Selector} from '@astryxdesign/core/Selector';
 import {looksSecret, threadsOf, type ChatMessage, type ClientMessage, type Poll, type RoomState} from '@crewsync/shared';
 import ChatMessageRow from './ChatMessageRow';
 import {PinnedStrip, PollRow, StartVoteButton} from './Polls';
+import {MentionPicker} from './Mentions';
 import {usePref} from './chatPrefs';
 import {useJump, useMarked} from './jump';
 
@@ -124,6 +125,7 @@ export function ChatPanel(props: {
                     key={c.id}
                     message={c}
                     {...row}
+                    members={props.state!.members}
                     isPinned={pinned.has(c.id)}
                     isMarked={markedChat === c.id}
                     {...(root ? {} : {replies: replies.get(c.id), onOpenThread: threadsOn ? () => setOpenThread(c.id) : undefined})}
@@ -153,13 +155,14 @@ export function ChatPanel(props: {
           ]}
         />
       )}
+      <MentionPicker draft={draft} setDraft={setDraft} members={props.state.members} myId={props.myId} />
       <TextArea
         label={root ? 'Reply in this thread' : 'Message the room'}
         isLabelHidden
         value={draft}
         onChange={setDraft}
         rows={2}
-        placeholder={root ? 'Reply in this thread' : 'Message the room. Start with @ai to ask your AI.'}
+        placeholder={root ? 'Reply in this thread' : 'Message the room. @ai asks your AI, @name tells someone.'}
         status={secret ? {type: 'error', message: `This looks like ${secret}. Chat is shared, so leave it out.`} : undefined}
       />
       <HStack gap={2}>

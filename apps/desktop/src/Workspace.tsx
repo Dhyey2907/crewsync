@@ -47,6 +47,8 @@ import {Grid} from '@astryxdesign/core/Grid';
 import {clashes, redactSecrets, TERM_CHUNK_LIMIT, type ClientMessage, type RoomState} from '@crewsync/shared';
 import BoardPanel from './BoardPanel';
 import ChatSettings from './ChatSettings';
+import {useMentionNotices} from './Mentions';
+import {useJump} from './jump';
 import {AppSettings, InviteLinkDialog, UpdateButton} from './AppExtras';
 import {Switch} from '@astryxdesign/core/Switch';
 import ClaimsPanel from './ClaimsPanel';
@@ -271,6 +273,7 @@ export default function Workspace() {
     return () => clearTimeout(t);
   }, [aiMessage]);
   useOnlineNotices(state, config?.identity?.id);
+  useMentionNotices(state, config?.identity?.id);
   const share = useTerminalSharing(shareTerminal && status === 'connected', send);
   const [view, setView] = useState<View>('chat');
   const [chatTo, setChatTo] = useState('');
@@ -307,6 +310,15 @@ export default function Workspace() {
 
   const startPanel = useResizable({defaultSize: 340, minSize: 260, maxSize: 420, collapsible: true, collapsedSize: 0});
   const bottomPanel = useResizable({defaultSize: 300, minSize: 120, maxSize: Infinity, direction: 'vertical', collapsible: true, collapsedSize: 40, defaultIsCollapsed: true});
+  // Something asked to show one item (a pin, a notice, a search result): open the panel that has it.
+  const jump = useJump();
+  useEffect(() => {
+    if (!jump) return;
+    if (jump.kind === 'chat' || jump.kind === 'poll' || jump.kind === 'note') {
+      setView(jump.kind === 'note' ? 'notes' : 'chat');
+      if (startPanel.isCollapsed) startPanel.expand();
+    } else setCenterTab(jump.kind === 'task' ? 'board' : 'room');
+  }, [jump]);
   // A task a teammate's AI hands over is typed into your terminal, so open it to show your AI starting.
   const autoSay = useCallback((text: string) => {
     setAiMessage(text);

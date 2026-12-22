@@ -7,6 +7,7 @@ import {setPref, usePref, type ChatPref} from './chatPrefs';
 const switches: Array<{pref: ChatPref; label: string; description: string}> = [
   {pref: 'reactions', label: 'Reactions and threads', description: 'Off: reactions are hidden and replies show in the main chat.'},
   {pref: 'polls', label: 'Pinned messages and votes', description: 'Off: both are hidden for you.'},
+  {pref: 'mentions', label: 'Tell me when someone mentions me', description: 'A desktop notice when a message or note has @ and your name, even when CrewSync is in the background.'},
 ];
 
 function PrefSwitch({pref, label, description}: (typeof switches)[number]) {
