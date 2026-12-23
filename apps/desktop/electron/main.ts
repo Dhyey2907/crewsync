@@ -7,7 +7,9 @@ import {randomUUID} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {FileSync} from './files';
 import {detectAgents, removeGeminiSettings, writeGeminiSettings} from './agents';
-import {inviteLink, parseAppLink, type PeerPayload} from '@crewsync/shared';
+import {inviteLink, parseAppLink, type PeerPayload, type TeamworkSettings} from '@crewsync/shared';
+import {teamworkMain, type FeedHow, type StartOptions} from './teamwork';
+import {psQuote, withModel} from './ai-text';
 import {Updates} from './updates';
 import {homedir} from 'node:os';
 import {join, relative, resolve, sep} from 'node:path';
@@ -157,8 +159,6 @@ const CREWSYNC_TOOLS = ['room_status', 'set_task', 'add_note', 'read_notes', 'cl
   .map(t => `mcp__crewsync__${t}`)
   .join(',');
 
-const psQuote = (s: string) => `'${s.replace(/'/g, "''")}'`;
-
 /** Writes the MCP config Claude Code needs to reach this room, and returns its path. */
 function writeClaudeMcp(): string {
   const dir = join(projectDir, '.crewsync');
@@ -176,9 +176,9 @@ function writeClaudeMcp(): string {
 }
 
 /** The command that starts Claude Code in the person's terminal, connected to the room. */
-function claudeCommand(prompt?: string): string {
+function claudeCommand(prompt?: string, o: StartOptions = {}): string {
   const mcpFile = writeClaudeMcp();
-  const extra = process.env.CREWSYNC_AI_ARGS ? ` ${process.env.CREWSYNC_AI_ARGS}` : '';
+  const extra = withModel(process.env.CREWSYNC_AI_ARGS ? ` ${process.env.CREWSYNC_AI_ARGS}` : '', o.model) + (o.resume ? ` --resume ${o.resume}` : '');
   // The first message goes before the options: --allowedTools takes a list and would swallow it.
   const first = prompt ? ` ${psQuote(prompt)}` : '';
   return `claude${first} --plugin-dir ${psQuote(pluginDir)} --mcp-config ${psQuote(mcpFile)} --allowedTools ${psQuote(CREWSYNC_TOOLS)}${extra}`;
@@ -297,7 +297,7 @@ const roomFile = () => join(projectDir, '.crewsync', 'room.json');
 // The installed app uses the online relay; development uses one on this laptop.
 const DEFAULT_RELAY = process.env.CREWSYNC_RELAY ?? (app.isPackaged ? 'https://crewsync-relay.sattvic.workers.dev' : 'http://127.0.0.1:8787');
 
-type RoomSettings = {relay: string; roomId: string; sharing: boolean; files?: boolean; aiBackup?: boolean; aiStatus?: boolean; autoWork?: boolean; autoWorkSince?: number; autoWorkLimit?: number};
+type RoomSettings = {relay: string; roomId: string; sharing: boolean; files?: boolean; aiBackup?: boolean; aiStatus?: boolean; autoWork?: boolean; autoWorkSince?: number; autoWorkLimit?: number; teamwork?: TeamworkSettings};
 
 function writeRoom(room: RoomSettings) {
   mkdirSync(join(projectDir, '.crewsync'), {recursive: true});
@@ -421,21 +421,21 @@ ipcMain.handle('crewsync:set-auto-work', (_e, on: boolean) => {
  * is typed in (Claude queues it if it is busy); if the terminal is at its shell prompt, Claude Code is
  * started with the message as its first prompt.
  */
-ipcMain.handle('crewsync:ai-feed', async (_e, id: string, text: string) => {
-  const term = terminals.get(id);
-  if (!term) return {ok: false, error: 'Your terminal is not running'};
-  const line = text.replace(/\s*[\r\n]+\s*/g, ' ').trim();
-  if (shellIsIdle(id)) {
-    // Windows PowerShell 5 splits a native program's argument at double quotes, so they become single ones.
-    term.write(claudeCommand(line.replace(/"/g, "'")) + '\r');
-    return {ok: true, started: true};
-  }
-  term.write(line);
-  // A short pause so the AI's input box takes the text as typed, not as part of a paste with Enter.
-  await new Promise(r => setTimeout(r, 400));
-  term.write('\r');
-  return {ok: true, started: false};
+const teamwork = teamworkMain({
+  project: () => projectDir,
+  home: crewsyncHome,
+  term: id => terminals.get(id),
+  tails,
+  shellIsIdle,
+  claudeCommand,
+  env: terminalEnv,
+  setTeamwork: change => {
+    const room = readJson<RoomSettings>(roomFile());
+    if (room) writeRoom({...room, teamwork: {...room.teamwork, ...change}});
+    return !!room;
+  },
 });
+ipcMain.handle('crewsync:ai-feed', (_e, id: string, text: string, how?: FeedHow) => teamwork.feed(id, text, how));
 
 ipcMain.handle('crewsync:files-enable', (_e, on: boolean) => {
   const room = readJson<RoomSettings>(roomFile());
@@ -526,6 +526,7 @@ ipcMain.handle('crewsync:ai-start', (_e, id: string, agent: string) => {
   let cmd: string;
   if (agent === 'claude-code') {
     cmd = claudeCommand();
+    teamwork.started(id);
   } else if (agent === 'gemini-cli') {
     writeGeminiSettings({
       projectDir,

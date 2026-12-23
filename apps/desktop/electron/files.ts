@@ -50,8 +50,8 @@ export type FilesView = {
 type SyncState = {base: Record<string, string>; common: Record<string, string>; auto: boolean; inbox: InboxEntry[]};
 
 // .gemini holds CrewSync's Gemini settings, with paths that only make sense on this laptop.
-const ALWAYS_SKIPPED_DIRS = new Set(['.git', 'node_modules', '.crewsync', '.gemini']);
-const SECRET_FILE = /(^|\/)(\.env(\..*)?|id_rsa[^/]*|id_ed25519[^/]*|[^/]+\.(pem|key|p12|pfx|keystore|jks))$/i;
+export const ALWAYS_SKIPPED_DIRS = new Set(['.git', 'node_modules', '.crewsync', '.gemini']);
+export const SECRET_FILE = /(^|\/)(\.env(\..*)?|id_rsa[^/]*|id_ed25519[^/]*|[^/]+\.(pem|key|p12|pfx|keystore|jks))$/i;
 
 const sha256 = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 const isText = (b: Buffer) => !b.subarray(0, 8000).includes(0);

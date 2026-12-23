@@ -36,7 +36,7 @@ import Terminal from './Terminal';
 import NotesPanel from './NotesPanel';
 import WatchTerminal from './WatchTerminal';
 import {HandoffButton, HandoffInbox} from './Handoffs';
-import {aiLine, autoNextOn, BackupNotices, ChatPanel, setAutoNextOn, SplitWorkButton, usageText, useAiWaiting, useAutoNext, useAutoWork, useOnlineNotices, useSpendToday} from './Together';
+import {aiLine, autoNextOn, BackupNotices, ChatPanel, setAutoNextOn, SplitWorkButton, autoWorkPrompt, usageText, useAiWaiting, useAutoNext, useAutoWork, useOnlineNotices, useSpendToday} from './Together';
 import {InviteButton, JoinOrCreate, SharingPanel, WelcomeName} from './RoomAccess';
 import {InviteRule, PersonMenu} from './Team';
 import {Banner} from '@astryxdesign/core/Banner';
@@ -47,6 +47,11 @@ import {Grid} from '@astryxdesign/core/Grid';
 import {clashes, redactSecrets, TERM_CHUNK_LIMIT, type ClientMessage, type RoomState} from '@crewsync/shared';
 import BoardPanel from './BoardPanel';
 import {AppSettings, InviteLinkDialog, UpdateButton} from './AppExtras';
+import TeamworkPanel, {hasTeamwork} from './Teamwork';
+import TeamworkSettings, {isOn} from './TeamworkSettings';
+import {CatchUpCard, LeavingCards, useAway} from './CatchUp';
+import {useExpertAnswers, useSideSpend} from './AskExpert';
+import {boardPrompt, StartTaskDialog, useCosts, type ToStart} from './StartTask';
 import {Switch} from '@astryxdesign/core/Switch';
 import ClaimsPanel from './ClaimsPanel';
 import ProjectPanel from './ProjectPanel';
@@ -311,12 +316,18 @@ export default function Workspace() {
     setAiMessage(text);
     bottomPanel.expand();
   }, [bottomPanel]);
-  const spentToday = useSpendToday(state, config?.identity?.id);
-  useAutoWork(state, config?.identity?.id, config?.room, status === 'connected', send, autoSay, spentToday);
+  const [sideSpend, addSideSpend] = useSideSpend();
+  const spentToday = useSpendToday(state, config?.identity?.id) + sideSpend;
+  const tw = config?.room?.teamwork;
+  const {costs, ranOn} = useCosts(state, config?.identity?.id, isOn(tw, 'costs'));
+  const [toStart, setToStart] = useState<ToStart | null>(null);
+  const [awaySince, closeCatchUp] = useAway(config?.room?.roomId, status === 'connected' && !!state);
+  useExpertAnswers(state, config?.identity?.id, config?.room, status === 'connected', send, setAiMessage, spentToday, addSideSpend);
+  useAutoWork(state, config?.identity?.id, config?.room, status === 'connected', send, autoSay, spentToday, ranOn);
   const aiWaiting = useAiWaiting(state, config?.identity?.id, autoSay);
   const [autoNext, setAutoNext] = useState(false);
   useEffect(() => setAutoNext(config?.room ? autoNextOn(config.room.roomId) : false), [config?.room?.roomId]);
-  useAutoNext(state, config?.identity?.id, config?.room, autoNext, status === 'connected', send, autoSay, spentToday);
+  useAutoNext(state, config?.identity?.id, config?.room, autoNext, status === 'connected', send, autoSay, spentToday, ranOn);
 
   const me = config?.identity;
   const members = (state?.members ?? []).filter(m => !m.hasLeft);
@@ -355,6 +366,7 @@ export default function Workspace() {
               send={send}
               onChanged={reload}
             />
+            <TeamworkSettings config={config} onChanged={reload} />
             <AppSettings />
             <VStack gap={2}>
               <Text type="label" color="secondary">
@@ -422,6 +434,22 @@ export default function Workspace() {
       footer={
         <LayoutFooter hasDivider padding={1}>
           {config && <InviteLinkDialog config={config} onJoined={reload} />}
+          <StartTaskDialog
+            task={toStart}
+            onClose={() => setToStart(null)}
+            state={state}
+            myId={me?.id}
+            allowed={tw?.models}
+            showCost={isOn(tw, 'costs')}
+            costs={costs}
+            onStart={(prompt, model) => {
+              const ai = state?.members.find(m => m.id === me?.id)?.ai;
+              void window.crewsync.feedAi('mine', prompt, {model, isFree: ai?.state === 'idle'}).then(r => {
+                if (r.ok && !r.note) ranOn(model);
+                autoSay(r.ok ? (r.note ?? 'Your AI started on it') : `Couldn't start your AI: ${r.error}`);
+              });
+            }}
+          />
           <HStack gap={4} vAlign="center" paddingInline={2}>
             <HStack gap={1.5} vAlign="center">
               <StatusDot variant={statusVariant[status]} label={statusText[status]} />
@@ -489,11 +517,14 @@ export default function Workspace() {
                               return n ? <Badge label={String(n)} /> : undefined;
                             })()}
                           />
+                          {hasTeamwork(tw) && <Tab label="Teamwork" value="teamwork" />}
                           <Tab label="Terminals" value="terminals" endContent={sharers.length ? <Badge label={String(sharers.length)} /> : undefined} />
                         </TabList>
                         <StackItem size="fill" style={styles.center}>
                           {centerTab === 'terminals' ? (
                             <WatchGrid state={state} sharers={sharers} terms={terms} />
+                          ) : centerTab === 'teamwork' && hasTeamwork(tw) && state && me && status !== 'no-room' ? (
+                            <TeamworkPanel state={state} myId={me.id} settings={tw} canSend={status === 'connected'} send={send} lastError={lastError} onStart={setToStart} onInserted={() => autoSay("It's in your AI's input box. Read it and press Enter to send it.")} />
                           ) : centerTab === 'board' && state && me && status !== 'no-room' ? (
                             <VStack gap={0}>
                               {config?.room && (
@@ -509,7 +540,7 @@ export default function Workspace() {
                                   />
                                 </HStack>
                               )}
-                              <BoardPanel state={state} myId={me.id} canSend={status === 'connected'} send={send} />
+                              <BoardPanel state={state} myId={me.id} canSend={status === 'connected'} send={send} onStart={t => setToStart({title: t.title, about: t.detail, prompt: boardPrompt(t), model: t.model, suggestedBy: state.members.find(m => m.id === t.by)?.name})} />
                             </VStack>
                           ) : status === 'no-room' && config ? (
                             <VStack gap={0}>
@@ -539,6 +570,8 @@ export default function Workspace() {
                           ) : state && members.length ? (
                             <VStack gap={0}>
                               <IncomingNotice view={files.view} state={state} onOpen={() => setView('files')} />
+                              {me && awaySince && isOn(tw, 'catchUp') && <CatchUpCard state={state} myId={me.id} since={awaySince} onClose={closeCatchUp} />}
+                              {me && isOn(tw, 'leaving') && <LeavingCards state={state} myId={me.id} canSend={status === 'connected'} send={send} onStart={setToStart} />}
                               <BackupNotices state={state} myId={me?.id} />
                               {aiWaiting && (
                                 <VStack paddingInline={4} paddingBlockStart={4}>
@@ -551,7 +584,10 @@ export default function Workspace() {
                                   />
                                 </VStack>
                               )}
-                              {me && <HandoffInbox state={state} myId={me.id} canSend={status === 'connected'} send={send} />}
+                              {me && <HandoffInbox state={state} myId={me.id} canSend={status === 'connected'} send={send} onStart={h => {
+                                const from = state.members.find(m => m.id === h.from)?.name ?? 'A teammate';
+                                setToStart({title: h.task, about: h.next, prompt: autoWorkPrompt(h, from), model: h.model, suggestedBy: from});
+                              }} />}
                               <VStack gap={2} paddingInline={4} paddingBlockStart={4}>
                                 <HStack gap={3} vAlign="center">
                                   <Heading level={3} accessibilityLevel={2}>

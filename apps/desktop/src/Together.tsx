@@ -10,7 +10,7 @@ import {Dialog} from '@astryxdesign/core/Dialog';
 import {Banner} from '@astryxdesign/core/Banner';
 import {List, ListItem} from '@astryxdesign/core/List';
 import {Selector} from '@astryxdesign/core/Selector';
-import {looksSecret, type ClientMessage, type Member, type RoomState} from '@crewsync/shared';
+import {followModel, looksSecret, type ClientMessage, type ModelName, type Member, type RoomState} from '@crewsync/shared';
 
 const time = (t: number) => new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
 
@@ -277,11 +277,18 @@ export function usageText(m: Member): string | null {
 
 // ---- teammates' AIs giving this person's AI work ----
 
-const AUTO_LIMIT = 5; // tasks an hour, so two AIs can't keep handing work back and forth forever
-const autoKey = (roomId: string) => `crewsync.autowork.${roomId}`;
+export const AUTO_LIMIT = 5; // tasks an hour, so two AIs can't keep handing work back and forth forever
+export const autoKey = (roomId: string) => `crewsync.autowork.${roomId}`;
 
 /** What this person's AI is told when a task handed to them is taken over automatically. */
-export function autoWorkPrompt(h: {task: string; done: string; next: string; files: string[]}, from: string): string {
+export function autoWorkPrompt(h: {id?: string; pipe?: string; task: string; done: string; next: string; files: string[]}, from: string): string {
+  if (h.pipe) {
+    return (
+      `CrewSync: ${from} started a pipeline and it is your turn: '${h.task}'. What came before, from a teammate's AI: ${h.done} Your step: ${h.next}. ` +
+      `Do only this step, not the later ones, and do not hand anything off. When it is done, call crewsync finish_task with id ${h.id} and result = what came out of it, ` +
+      `in plain text of at most 1500 characters. That result is all the next person's AI gets, and it starts their step.`
+    );
+  }
   const files = h.files.length ? ` Files: ${h.files.join(', ')}.` : '';
   if (/^report:/i.test(h.task)) {
     return `CrewSync: ${from}'s AI finished work you handed out and reports back. '${h.task}'. What they did: ${h.done}. For you: ${h.next}.${files} Read it, check the work if it needs checking, and tell me in a few lines what changed. Do not hand anything back unless I ask.`;
@@ -300,11 +307,12 @@ export function autoWorkPrompt(h: {task: string; done: string; next: string; fil
 export function useAutoWork(
   state: RoomState | null,
   myId: string | undefined,
-  room: {roomId: string; autoWork?: boolean; autoWorkSince?: number; autoWorkLimit?: number} | null | undefined,
+  room: {roomId: string; autoWork?: boolean; autoWorkSince?: number; autoWorkLimit?: number; teamwork?: {models?: ModelName[]}} | null | undefined,
   canSend: boolean,
   send: (m: ClientMessage) => boolean,
   say: (text: string) => void,
   spentToday = 0,
+  ranOn?: (m: ModelName | null) => void,
 ) {
   const busy = useRef(false);
   useEffect(() => {
@@ -343,9 +351,11 @@ export function useAutoWork(
       if (h.files.length) send({type: 'release', paths: h.files});
       send({type: 'set_task', task: prevTask, files: []});
     }
-    void window.crewsync.feedAi('mine', autoWorkPrompt(h, from)).then(r => {
+    const model = followModel(h.model, room.teamwork?.models);
+    void window.crewsync.feedAi('mine', autoWorkPrompt(h, from), {model, isFree: state.members.find(m => m.id === myId)?.ai?.state === 'idle'}).then(r => {
       busy.current = false;
-      say(r.ok ? `${from} handed you "${h.task}". Your AI took it over and started.` : `${from} handed you "${h.task}", but your AI couldn't be started: ${r.error}`);
+      if (r.ok && !r.note) ranOn?.(model);
+      say(r.ok ? `${from} handed you "${h.task}". Your AI took it over and started.${r.note ? ` ${r.note}` : ''}` : `${from} handed you "${h.task}", but your AI couldn't be started: ${r.error}`);
     });
   }, [state, myId, room?.autoWork, room?.autoWorkSince, room?.autoWorkLimit, room?.roomId, canSend, send, say, spentToday]);
 }
@@ -437,12 +447,13 @@ export const setAutoNextOn = (roomId: string, on: boolean) => localStorage.setIt
 export function useAutoNext(
   state: RoomState | null,
   myId: string | undefined,
-  room: {roomId: string; autoWorkLimit?: number} | null | undefined,
+  room: {roomId: string; autoWorkLimit?: number; teamwork?: {models?: ModelName[]}} | null | undefined,
   isOn: boolean,
   canSend: boolean,
   send: (m: ClientMessage) => boolean,
   say: (text: string) => void,
   spentToday: number,
+  ranOn?: (m: ModelName | null) => void,
 ) {
   const asked = useRef(0);
   const feeding = useRef(false);
@@ -452,16 +463,19 @@ export function useAutoNext(
     const fed = JSON.parse(localStorage.getItem(key) ?? '[]') as string[];
     const board = state.board ?? [];
     const mine = board.find(t => t.owner === myId && t.status === 'doing');
-    if (mine && !fed.includes(mine.id)) {
+    // A pipeline step is typed in when its handoff is taken over, not a second time from the board.
+    if (mine && !mine.pipe && !fed.includes(mine.id)) {
       feeding.current = true;
       localStorage.setItem(key, JSON.stringify([...fed, mine.id].slice(-200)));
       const prompt =
         `CrewSync: you took ${mine.kind === 'bug' ? 'the bug' : 'the task'} [${mine.id}] '${mine.title}' from the room board.` +
         (mine.detail ? ` Details: ${mine.detail}.` : '') +
         ` Call crewsync set_task with the files you will touch, do it, then call crewsync finish_task with id ${mine.id}.`;
-      void window.crewsync.feedAi('mine', prompt).then(r => {
+      const model = followModel(mine.model, room.teamwork?.models);
+      void window.crewsync.feedAi('mine', prompt, {model, isFree: state.members.find(m => m.id === myId)?.ai?.state === 'idle'}).then(r => {
         feeding.current = false;
-        say(r.ok ? `Your AI started on "${mine.title}" from the board.` : `Couldn't start your AI on "${mine.title}": ${r.error}`);
+        if (r.ok && !r.note) ranOn?.(model);
+        say(r.ok ? `Your AI started on "${mine.title}" from the board.${r.note ? ` ${r.note}` : ''}` : `Couldn't start your AI on "${mine.title}": ${r.error}`);
       });
       return;
     }
