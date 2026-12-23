@@ -5,7 +5,6 @@ import {useCallback, useEffect, useRef, useState, type CSSProperties, type React
 import {Layout, LayoutContent, LayoutPanel, LayoutFooter, LayoutHeader, Stack, StackItem, HStack, VStack} from '@astryxdesign/core/Layout';
 import {AvatarGroup} from '@astryxdesign/core/AvatarGroup';
 import {MoreMenu} from '@astryxdesign/core/MoreMenu';
-import {DropdownMenu} from '@astryxdesign/core/DropdownMenu';
 import {ResizeHandle, useResizable} from '@astryxdesign/core/Resizable';
 import {Text, Heading} from '@astryxdesign/core/Text';
 import {TabList, Tab} from '@astryxdesign/core/TabList';
@@ -48,8 +47,12 @@ import {clashes, redactSecrets, TERM_CHUNK_LIMIT, type ClientMessage, type RoomS
 import BoardPanel from './BoardPanel';
 import {AppSettings, InviteLinkDialog, UpdateButton} from './AppExtras';
 import {Switch} from '@astryxdesign/core/Switch';
-import {LookSettings} from './Look';
+import {LookSettings, useLaptopSettings} from './Look';
 import {CloseDialog, TraySettings, useSummary} from './Mini';
+import {ProjectMenu, ProjectSettings, useProjects} from './Projects';
+import EditorPane, {EditorSettings, useOpenFiles} from './EditorPane';
+import {PairAsk, PairBar, PairRequest, PairSettings, PairTerminal, usePair} from './PairMode';
+import {ReplayAsks, ReplayKeepers, ReplayPanel, ReplaySettings, useCrewNow, useReplayView} from './Replay';
 import ClaimsPanel from './ClaimsPanel';
 import ProjectPanel from './ProjectPanel';
 import FilesPanel, {IncomingNotice, useFiles} from './FilesPanel';
@@ -116,7 +119,8 @@ function LiveFeed({state, myId}: {state: RoomState; myId: string | undefined}) {
   );
 }
 
-function WatchGrid({state, sharers, terms}: {state: RoomState | null; sharers: string[]; terms: TermStore}) {
+function WatchGrid({state, sharers, terms, pair}: {state: RoomState | null; sharers: string[]; terms: TermStore; pair: ReturnType<typeof usePair>}) {
+  const typesIn = pair.mine?.state === 'on' ? pair.mine.id : null;
   if (!sharers.length) {
     return (
       <EmptyState
@@ -136,10 +140,12 @@ function WatchGrid({state, sharers, terms}: {state: RoomState | null; sharers: s
               <Avatar name={name(id)} size="sm" tooltip={false} />
               <Text weight="semibold">{name(id)}</Text>
               <Text type="supporting" color="secondary">
-                live, read-only
+                {id === typesIn ? 'live, you can type here' : 'live, read-only'}
               </Text>
+              <StackItem size="fill" />
+              <PairAsk id={id} name={name(id)} view={pair} />
             </HStack>
-            <WatchTerminal from={id} store={terms} />
+            {id === typesIn ? <PairTerminal from={id} store={terms} /> : <WatchTerminal from={id} store={terms} />}
           </VStack>
         </Card>
       ))}
@@ -313,7 +319,11 @@ export default function Workspace() {
     setAiMessage(text);
     bottomPanel.expand();
   }, [bottomPanel]);
-  const spentToday = useSpendToday(state, config?.identity?.id);
+  const projects = useProjects();
+  const openFiles = useOpenFiles();
+  const editorOn = !!useLaptopSettings()[0]?.editor;
+  const spentHere = useSpendToday(state, config?.identity?.id);
+  const spentToday = spentHere + projects.spentElsewhere; // the daily limit is for the person, not per project
   useAutoWork(state, config?.identity?.id, config?.room, status === 'connected', send, autoSay, spentToday);
   const aiWaiting = useAiWaiting(state, config?.identity?.id, autoSay);
   const [autoNext, setAutoNext] = useState(false);
@@ -324,7 +334,15 @@ export default function Workspace() {
   const members = (state?.members ?? []).filter(m => !m.hasLeft);
   const online = members.filter(m => m.online).length;
   const projectName = (config?.projectDir ?? '').split(/[\\/]/).filter(Boolean).pop() ?? 'Project';
-  useSummary(state, me?.id, config ? projectName : '', aiWaiting);
+  useCrewNow(state, me?.id, status, terms);
+  const replay = useReplayView();
+  const pair = usePair();
+  // They would type blind, and I'd have no reason to look: no shared terminal, no typing.
+  const canPair = shareTerminal && status === 'connected';
+  useEffect(() => {
+    if (!canPair && pair.guest) window.crewsync.pair.stop();
+  }, [canPair, pair.guest]);
+  useSummary(state, me?.id, config ? projectName : '', aiWaiting, spentHere, pair.guest?.name ?? null);
 
   const activity: Array<{id: View; label: string; icon: typeof UserGroupIcon}> = [
     {id: 'chat', label: 'Chat', icon: ChatBubbleLeftRightIcon},
@@ -341,7 +359,20 @@ export default function Workspace() {
         {viewTitle}
       </Heading>
       <StackItem size="fill" style={styles.sideScroll}>
-        {view === 'project' && <ProjectPanel state={state} myId={me?.id} />}
+        {view === 'project' && (
+          <ProjectPanel
+            state={state}
+            myId={me?.id}
+            onOpen={
+              editorOn
+                ? path => {
+                    openFiles.open(path);
+                    setCenterTab('editor');
+                  }
+                : undefined
+            }
+          />
+        )}
         {view === 'files' && <FilesPanel view={files.view} refresh={files.refresh} state={state} inRoom={!!config?.room} onChanged={reload} />}
         {view === 'notes' && <NotesPanel state={state} canSend={status === 'connected'} send={send} lastError={lastError} />}
         {view === 'claims' && <ClaimsPanel state={state} myId={me?.id} canSend={status === 'connected'} send={send} />}
@@ -360,6 +391,10 @@ export default function Workspace() {
             />
             <LookSettings />
             <TraySettings />
+            <ReplaySettings />
+            <ProjectSettings />
+            <EditorSettings />
+            <PairSettings />
             <AppSettings />
             <VStack gap={2}>
               <Text type="label" color="secondary">
@@ -390,10 +425,7 @@ export default function Workspace() {
             <Divider orientation="vertical" />
             <HStack gap={1.5} vAlign="center">
               <StatusDot variant={statusVariant[status]} label={statusText[status]} />
-              <DropdownMenu
-                button={{label: projectName, size: 'sm', variant: 'ghost'}}
-                items={[{label: 'Open another project folder…', onClick: () => void window.crewsync.switchProject()}]}
-              />
+              <ProjectMenu name={projectName} projects={projects} />
               {!config?.room && (
                 <Text type="supporting" color="secondary">
                   Not in a room
@@ -415,6 +447,7 @@ export default function Workspace() {
             <StackItem size="fill" />
             <UpdateButton />
             <CloseDialog />
+            <PairRequest view={pair} />
             {state && me && members.length > 0 && (
               <HStack gap={2} vAlign="center">
                 <SplitWorkButton state={state} myId={me.id} canSend={status === 'connected'} send={send} />
@@ -485,7 +518,7 @@ export default function Workspace() {
                   content={
                     <LayoutContent padding={0}>
                       <Stack direction="vertical" style={styles.fill}>
-                        <TabList value={centerTab} onChange={setCenterTab} size="sm" hasDivider style={styles.tabListPadding}>
+                        <TabList value={centerTab === 'editor' && !openFiles.files.length ? 'room' : centerTab} onChange={setCenterTab} size="sm" hasDivider style={styles.tabListPadding}>
                           <Tab label="Room" value="room" />
                           <Tab
                             label="Board"
@@ -496,10 +529,28 @@ export default function Workspace() {
                             })()}
                           />
                           <Tab label="Terminals" value="terminals" endContent={sharers.length ? <Badge label={String(sharers.length)} /> : undefined} />
+                          {editorOn && openFiles.files.length > 0 && <Tab label="Editor" value="editor" />}
                         </TabList>
-                        <StackItem size="fill" style={styles.center}>
+                        <PairBar view={pair} onShow={() => setCenterTab('terminals')} />
+                        {editorOn && openFiles.files.length > 0 && (
+                          <StackItem size="fill" style={{minHeight: 0, display: centerTab === 'editor' ? undefined : 'none'}}>
+                            <EditorPane
+                              open={openFiles}
+                              isHidden={centerTab !== 'editor'}
+                              state={state}
+                              myId={me?.id}
+                              canSend={status === 'connected'}
+                              send={send}
+                              colorOf={id => `var(--color-icon-${colorFor(id)})`}
+                            />
+                          </StackItem>
+                        )}
+                        <StackItem size="fill" style={{...styles.center, ...(centerTab === 'editor' && editorOn && openFiles.files.length > 0 ? {display: 'none'} : {})}}>
                           {centerTab === 'terminals' ? (
-                            <WatchGrid state={state} sharers={sharers} terms={terms} />
+                            <VStack gap={0}>
+                              <WatchGrid state={state} sharers={sharers} terms={terms} pair={pair} />
+                              <ReplayPanel view={replay} inRoom={!!config?.room} />
+                            </VStack>
                           ) : centerTab === 'board' && state && me && status !== 'no-room' ? (
                             <VStack gap={0}>
                               {config?.room && (
@@ -546,6 +597,7 @@ export default function Workspace() {
                             <VStack gap={0}>
                               <IncomingNotice view={files.view} state={state} onOpen={() => setView('files')} />
                               <BackupNotices state={state} myId={me?.id} />
+                              <ReplayAsks view={replay} />
                               {aiWaiting && (
                                 <VStack paddingInline={4} paddingBlockStart={4}>
                                   <Banner
@@ -627,6 +679,7 @@ export default function Workspace() {
                                 <Text type="supporting" color="secondary">
                                   {shareTerminal && status === 'connected' ? 'Your crew can watch' : 'Only you can see this'}
                                 </Text>
+                                <ReplayKeepers view={replay} />
                               </HStack>
                               {(() => {
                                 const installed = (config?.agents ?? []).filter(a => a.installed);

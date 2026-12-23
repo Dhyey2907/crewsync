@@ -31,7 +31,7 @@ export function UpdateButton() {
       <Dialog isOpen={isOpen} onOpenChange={setIsOpen} width={440} padding={6}>
         <VStack gap={4}>
           <Heading level={3}>{`CrewSync ${update.version} is ready`}</Heading>
-          <Text>Updating closes CrewSync for a moment and opens it again. Your terminal closes too, so an AI that is working stops. You can also carry on: it installs when you quit CrewSync.</Text>
+          <Text>Updating closes CrewSync for a moment and opens it again. Your terminals close too, in every open project, so an AI that is working stops. You can also carry on: it installs when you quit CrewSync.</Text>
           <HStack gap={2}>
             <Button label="Restart and update" variant="primary" onClick={() => void window.crewsync.updates.install()} />
             <Button label="Later" variant="ghost" onClick={() => setIsOpen(false)} />

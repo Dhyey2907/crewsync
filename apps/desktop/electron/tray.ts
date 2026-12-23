@@ -36,6 +36,7 @@ export class CrewTray {
   private putAway = false;
   private miniHeight = 200;
   private lastIcon: boolean | null = null;
+  private stop: {label: string; click: () => void} | null = null;
 
   constructor(private o: Options) {
     app.on('before-quit', () => (this.quitting = true));
@@ -45,6 +46,7 @@ export class CrewTray {
       if (choice === 'tray') o.win()?.hide();
       else this.quitThis();
     });
+    ipcMain.handle('crewsync:looking-now', () => this.isVisible() && !!o.win()?.isFocused());
     ipcMain.handle('crewsync:mini-view', () => o.projects());
     ipcMain.on('crewsync:mini-open', (_e, key: unknown) => o.open(String(key)));
     ipcMain.on('crewsync:mini-away', () => {
@@ -81,11 +83,21 @@ export class CrewTray {
       this.refresh();
     };
     for (const ev of ['show', 'hide', 'minimize', 'restore'] as const) win.on(ev as 'show', seen);
+    // Is the person looking at this window? The page itself can't tell for sure once it is hidden.
+    const looking = () => !win.isDestroyed() && win.webContents.send('crewsync:looking', this.isVisible() && win.isFocused());
+    for (const ev of ['focus', 'blur', 'show', 'hide', 'minimize', 'restore'] as const) win.on(ev as 'show', looking);
     win.on('closed', () => {
       this.mini?.destroy();
       this.tray?.destroy();
       this.tray = null;
     });
+    this.refresh();
+  }
+
+  /** Something that must be easy to stop from the tray as well (a teammate typing in the terminal). */
+  setStop(stop: {label: string; click: () => void} | null) {
+    if (stop?.label === this.stop?.label) return;
+    this.stop = stop;
     this.refresh();
   }
 
@@ -136,6 +148,7 @@ export class CrewTray {
     this.tray.setToolTip(['CrewSync', needs ? 'something needs you' : null, unread ? `${unread} new in chat` : null].filter(Boolean).join(', '));
     this.tray.setContextMenu(
       Menu.buildFromTemplate([
+        ...(this.stop ? [this.stop, {type: 'separator' as const}] : []),
         ...projects.map(p => ({label: `Open ${p.summary.project}${p.summary.unread ? ` (${p.summary.unread} new)` : ''}`, click: () => this.o.open(p.key)})),
         {type: 'separator' as const},
         {

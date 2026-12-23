@@ -26,7 +26,7 @@ check('Cancel keeps the window', (await vis()).win.shown);
 await big('close');
 await dlg.getByText('Always do this').click();
 await dlg.getByRole('button', {name: 'Keep running in the tray'}).click();
-check('The window goes to the tray and the small window comes up on top', await until(async () => { const v = await vis(); return !v.win.shown && v.mini?.shown && v.mini.top; }));
+check('The window goes to the tray and the small window comes up on top', await until(async () => { const v = await vis(); return !v.win?.shown && v.mini?.shown && v.mini.top; }), JSON.stringify(await vis()));
 const mini = await until(() => ana.app.windows().find(w => w.url().endsWith('#mini')));
 await post('ben', {type: 'set_task', task: 'Trip filters', files: ['src/Trips.tsx']});
 await post('ben', {type: 'ai_state', state: 'working', detail: 'editing Trips.tsx'});

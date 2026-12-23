@@ -7,9 +7,10 @@ export type Summary = {
   crew: CrewLine[];
   needsYou: string[]; // what waits for this person, in plain words
   unread: number; // chat messages since they last looked
+  spent: number; // dollars their AI used today in this project
 };
 
-export const emptySummary = (project: string): Summary => ({project, inRoom: false, crew: [], needsYou: [], unread: 0});
+export const emptySummary = (project: string): Summary => ({project, inRoom: false, crew: [], needsYou: [], unread: 0, spent: 0});
 
 /** Reads a summary another window wrote, keeping only what fits. */
 export function cleanSummary(raw: unknown): Summary | null {
@@ -29,5 +30,6 @@ export function cleanSummary(raw: unknown): Summary | null {
     })),
     needsYou: (Array.isArray(s.needsYou) ? s.needsYou : []).slice(0, 10).map(x => text(x, 200)),
     unread: Number.isFinite(s.unread) ? Math.max(0, Math.min(999, Number(s.unread))) : 0,
+    spent: Number.isFinite(s.spent) ? Math.max(0, Number(s.spent)) : 0,
   };
 }

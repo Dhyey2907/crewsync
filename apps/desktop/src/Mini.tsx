@@ -28,16 +28,10 @@ const readKey = (roomId: string) => `crewsync.lastlook.${roomId}`;
 
 /** Chat messages from others since this window was last looked at. */
 function useUnread(state: RoomState | null, myId: string | undefined): number {
-  const [looking, setLooking] = useState(document.hasFocus());
+  const [looking, setLooking] = useState(true);
   useEffect(() => {
-    const on = () => setLooking(true);
-    const off = () => setLooking(false);
-    window.addEventListener('focus', on);
-    window.addEventListener('blur', off);
-    return () => {
-      window.removeEventListener('focus', on);
-      window.removeEventListener('blur', off);
-    };
+    void window.crewsync.tray.lookingNow().then(setLooking);
+    return window.crewsync.tray.onLooking(setLooking);
   }, []);
   // Times come from the relay's clock, so what was read is remembered as the newest message, not "now".
   const newest = state?.chat?.at(-1)?.at ?? 0;
@@ -54,7 +48,7 @@ function useUnread(state: RoomState | null, myId: string | undefined): number {
 }
 
 /** Tells the main process what this project looks like in a few lines. */
-export function useSummary(state: RoomState | null, myId: string | undefined, project: string, aiWaiting: string | null) {
+export function useSummary(state: RoomState | null, myId: string | undefined, project: string, aiWaiting: string | null, spent: number, typing: string | null) {
   const unread = useUnread(state, myId);
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -72,9 +66,9 @@ export function useSummary(state: RoomState | null, myId: string | undefined, pr
       .sort((a, b) => Number(b.online) - Number(a.online));
     const open = (state?.handoffs ?? []).filter(h => h.to === myId && h.status === 'open');
     const name = (id: string) => state?.members.find(m => m.id === id)?.name ?? 'Someone';
-    const needsYou = [...(aiWaiting ? [`Your AI is waiting for your OK: ${aiWaiting}`] : []), ...open.map(h => `${name(h.from)} handed you: ${h.task}`)];
-    return {project, inRoom: !!state, crew, needsYou, unread};
-  }, [state, myId, project, aiWaiting, unread, tick]);
+    const needsYou = [...(typing ? [`${typing} can type in your terminal`] : []), ...(aiWaiting ? [`Your AI is waiting for your OK: ${aiWaiting}`] : []), ...open.map(h => `${name(h.from)} handed you: ${h.task}`)];
+    return {project, inRoom: !!state, crew, needsYou, unread, spent};
+  }, [state, myId, project, aiWaiting, unread, spent, typing, tick]);
   const text = JSON.stringify(summary);
   const last = useRef('');
   useEffect(() => {

@@ -47,6 +47,7 @@ test('settings keep only what this version understands, and tell the other windo
 
 test('nothing that shares more is on before the person turns it on', () => {
   assert.equal(DEFAULTS.record, false);
+  assert.equal(DEFAULTS.letReplay, 'ask');
   assert.equal(DEFAULTS.shareCursor, false);
   assert.equal(DEFAULTS.pairRequests, false);
 });

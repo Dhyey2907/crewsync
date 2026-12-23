@@ -1,6 +1,6 @@
 // CrewSync desktop: Electron main process. Owns real terminals (node-pty)
 // and reads the project's room settings; the window only draws.
-import {app, BrowserWindow, dialog, ipcMain, screen, shell} from 'electron';
+import {app, BrowserWindow, ipcMain, screen, shell} from 'electron';
 import {existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import ignore from 'ignore';
 import {randomUUID} from 'node:crypto';
@@ -12,6 +12,7 @@ import {Updates} from './updates';
 import {LaptopSettingsFile} from './laptop-settings';
 import {windowColor} from './look';
 import {Crew} from './crew';
+import {startHere, takeHandedOver} from './start';
 import {homedir} from 'node:os';
 import {join, relative, resolve, sep} from 'node:path';
 import type {IPty} from 'node-pty';
@@ -38,7 +39,12 @@ function rememberProject(dir: string) {
   writeFileSync(lastProjectFile(), JSON.stringify({dir}));
 }
 
+const handed = takeHandedOver();
 function pickStartProject() {
+  if (handed.dir) {
+    projectDir = handed.dir;
+    return rememberProject(projectDir);
+  }
   if (process.env.CREWSYNC_PROJECT || !app.isPackaged) return;
   const last = readJson<{dir: string}>(lastProjectFile())?.dir;
   if (last && existsSync(last)) {
@@ -50,26 +56,20 @@ function pickStartProject() {
   rememberProject(projectDir);
 }
 
-// Switching project: pick a folder, remember it, and start CrewSync again in it (terminals, file
-// sharing and the room all belong to one folder, so a clean restart is the safe way to move).
-ipcMain.handle('crewsync:switch-project', async () => {
-  const r = await dialog.showOpenDialog(win!, {
-    title: 'Open a project folder',
-    buttonLabel: 'Open project',
-    defaultPath: projectDir,
-    properties: ['openDirectory', 'createDirectory'],
-  });
-  if (r.canceled || !r.filePaths[0] || resolve(r.filePaths[0]) === projectDir) return {ok: false};
-  rememberProject(r.filePaths[0]);
-  // The installed app remembers the folder; only a run that was given its folder needs it handed on.
-  if (process.env.CREWSYNC_PROJECT || !app.isPackaged) process.env.CREWSYNC_PROJECT = r.filePaths[0];
+// Switching project without having several open: remember the folder and start CrewSync again in it
+// (terminals, file sharing and the room all belong to one folder, so a clean restart is the safe way).
+function restartIn(dir: string) {
+  rememberProject(dir);
+  // The installed app is told the folder once; a run that was given its folder needs it handed on.
+  if (process.env.CREWSYNC_PROJECT || !app.isPackaged) process.env.CREWSYNC_PROJECT = dir;
+  else process.env.CREWSYNC_OPEN_PROJECT = dir;
   for (const t of terminals.values()) t.kill();
   // An invite link that was waiting for an answer comes along to the new folder.
   const args = process.argv.slice(1).filter(a => !a.startsWith('crewsync:'));
   app.relaunch({args: pendingLink ? [...args, pendingLink] : args});
+  crew?.projects.stop();
   app.exit(0);
-  return {ok: true};
-});
+}
 
 function readJson<T>(file: string): T | null {
   try {
@@ -112,13 +112,14 @@ ipcMain.handle('crewsync:app-settings-set', (_e, change: Partial<AppSettings>) =
   if (typeof change.links === 'boolean') next.links = change.links;
   mkdirSync(crewsyncHome, {recursive: true});
   writeFileSync(appSettingsFile(), JSON.stringify(next, null, 2));
-  if (typeof change.updates === 'boolean') updates.setAuto(next.updates);
+  if (typeof change.updates === 'boolean') updates.setAuto(next.updates && (crew?.projects.isFirst() ?? true));
   if (typeof change.links === 'boolean') applyLinks(next.links);
 });
 ipcMain.handle('crewsync:update-view', () => updates.view);
 ipcMain.handle('crewsync:update-check', () => updates.check());
-ipcMain.handle('crewsync:update-install', () => {
+ipcMain.handle('crewsync:update-install', async () => {
   if (updates.view.state !== 'ready') return false;
+  if (crew && !(await crew.closeOthers())) return false; // the installer would stop the other projects by force
   for (const t of terminals.values()) t.kill();
   return updates.install();
 });
@@ -592,8 +593,8 @@ ipcMain.on('crewsync:pty-kill', (_e, id: string) => {
 
 // The installed app runs once: opening it again, or clicking an invite link, comes to the open window.
 // (Runs that are given their folder, as the tests do, may be side by side.)
-const isOnlyOne = !app.isPackaged || !!process.env.CREWSYNC_PROJECT || app.requestSingleInstanceLock();
-if (!isOnlyOne) app.quit();
+pickStartProject();
+const isOnlyOne = startHere(crewsyncHome, projectDir, !!handed.dir);
 app.on('second-instance', (_e, argv) => {
   crew?.tray.show();
   takeLink(argv);
@@ -601,13 +602,33 @@ app.on('second-instance', (_e, argv) => {
 
 app.whenReady().then(() => {
   if (!isOnlyOne) return;
-  pickStartProject();
-  takeLink(process.argv);
-  crew = new Crew({win: () => win, settings: laptop, projectDir: () => projectDir, load: loadPage, preload: join(__dirname, 'preload.cjs')});
+  takeLink(handed.link ? [handed.link] : process.argv);
+  crew = new Crew({
+    win: () => win,
+    settings: laptop,
+    home: crewsyncHome,
+    projectDir: () => projectDir,
+    load: loadPage,
+    preload: join(__dirname, 'preload.cjs'),
+    restartIn,
+    terminal: () => terminals.get('mine'),
+    shareable: path => !!fileSync && !fileSync.skipReason(path),
+    gotLink: link => takeLink([link]),
+    giveLink: () => {
+      const link = pendingLink;
+      pendingLink = null;
+      win?.webContents.send('crewsync:link', null);
+      return link;
+    },
+    // One window looks for updates, and only installs on quit when no other project would be cut off by it.
+    first: isFirst => updates.setAuto(isFirst && appSettings().updates),
+  });
+  app.on('before-quit', () => {
+    if (crew?.projects.othersOpen().length) updates.setAuto(false);
+  });
   createWindow();
   syncFiles();
   applyLinks(appSettings().links);
-  updates.setAuto(appSettings().updates);
 });
 app.on('window-all-closed', () => {
   for (const t of terminals.values()) t.kill();

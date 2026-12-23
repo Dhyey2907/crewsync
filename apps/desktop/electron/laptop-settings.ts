@@ -13,8 +13,12 @@ export type LaptopSettings = {
   mini: boolean;
   /** Keep teammates' shared terminals on this laptop, to scroll back through later. */
   record: boolean;
+  /** May teammates keep my shared terminal? Ask me each time, always, or never. */
+  letReplay: 'ask' | 'yes' | 'no';
   /** Open other projects next to this one instead of restarting in them. */
   severalProjects: boolean;
+  /** Open and change project files in CrewSync. */
+  editor: boolean;
   /** Show teammates where your cursor is in files you open in the editor. */
   shareCursor: boolean;
   /** Let friends ask to type in your terminal at all (each time still needs your yes). */
@@ -30,7 +34,9 @@ export const DEFAULTS: LaptopSettings = {
   onClose: 'ask',
   mini: true,
   record: false,
+  letReplay: 'ask',
   severalProjects: true,
+  editor: true,
   shareCursor: false,
   pairRequests: false,
 };
@@ -41,7 +47,9 @@ const ALLOWED: {[K in keyof LaptopSettings]: (v: unknown) => boolean} = {
   onClose: v => v === 'ask' || v === 'tray' || v === 'quit',
   mini: v => typeof v === 'boolean',
   record: v => typeof v === 'boolean',
+  letReplay: v => v === 'ask' || v === 'yes' || v === 'no',
   severalProjects: v => typeof v === 'boolean',
+  editor: v => typeof v === 'boolean',
   shareCursor: v => typeof v === 'boolean',
   pairRequests: v => typeof v === 'boolean',
 };

@@ -35,8 +35,8 @@ export const idOf = who => JSON.parse(readFileSync(`${home(who)}/identity.json`,
 export const roomOf = who => JSON.parse(readFileSync(`${project(who)}/.crewsync/room.json`, 'utf8'));
 /** Send a room message the way a person's hooks do. */
 export const post = (who, message) => { const r = roomOf(who); return fetch(`${r.relay}/rooms/${r.roomId}/send`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({memberId: idOf(who), message})}).then(x => x.json()); };
-export async function host(who, name) {
-  const w = await open(who);
+export async function host(who, name, env) {
+  const w = await open(who, env);
   await w.win.getByRole('textbox', {name: 'Your name'}).fill(name);
   await btn(w, 'Continue').click();
   await btn(w, 'Create a room').click();

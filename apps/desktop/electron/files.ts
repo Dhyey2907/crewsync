@@ -104,7 +104,7 @@ export class FileSync {
   }
 
   /** Why this path is never shared, or null if it may be. Checks names only. */
-  private skipReason(path: string): string | null {
+  skipReason(path: string): string | null {
     const parts = path.split('/');
     if (parts.some(p => ALWAYS_SKIPPED_DIRS.has(p))) return 'skipped folder';
     if (SECRET_FILE.test(path)) return 'secret file (.env or key)';

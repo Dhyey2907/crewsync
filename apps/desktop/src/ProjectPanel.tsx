@@ -49,7 +49,7 @@ function buildTree(paths: string[]): Node {
   return root;
 }
 
-export default function ProjectPanel(props: {state: RoomState | null; myId: string | undefined}) {
+export default function ProjectPanel(props: {state: RoomState | null; myId: string | undefined; onOpen?: (path: string) => void}) {
   const [paths, setPaths] = useState<string[]>([]);
   const [show, setShow] = useState(localStorage.getItem(SHOW_KEY) !== 'off');
   useEffect(() => {
@@ -88,6 +88,7 @@ export default function ProjectPanel(props: {state: RoomState | null; myId: stri
           ) : undefined,
           isExpanded: !n.isFile && people.length > 0 ? true : undefined,
           children: n.isFile ? undefined : toItems(n),
+          onClick: n.isFile && props.onOpen ? () => props.onOpen!(n.path) : undefined,
         };
       });
 
