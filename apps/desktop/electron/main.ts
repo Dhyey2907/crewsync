@@ -9,6 +9,7 @@ import {FileSync} from './files';
 import {detectAgents, removeGeminiSettings, writeGeminiSettings} from './agents';
 import {inviteLink, parseAppLink, type PeerPayload} from '@crewsync/shared';
 import {Updates} from './updates';
+import {startQuality} from './quality';
 import {homedir} from 'node:os';
 import {join, relative, resolve, sep} from 'node:path';
 import type {IPty} from 'node-pty';
@@ -596,6 +597,15 @@ app.whenReady().then(() => {
   pickStartProject();
   takeLink(process.argv);
   createWindow();
+  startQuality({
+    project: () => projectDir,
+    home: crewsyncHome,
+    room: () => readJson<RoomSettings>(roomFile()),
+    myId: () => readJson<{id: string}>(identityFile())?.id,
+    window: () => win,
+    env: terminalEnv,
+    files: () => fileSync,
+  });
   syncFiles();
   applyLinks(appSettings().links);
   updates.setAuto(appSettings().updates);

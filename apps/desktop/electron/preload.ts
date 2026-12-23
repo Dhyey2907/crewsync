@@ -3,6 +3,7 @@ import {contextBridge, ipcRenderer} from 'electron';
 import type {PeerPayload} from '@crewsync/shared';
 import type {FilesView} from './files';
 import type {UpdateState} from './updates';
+import {quality} from './quality/preload';
 
 export type CrewsyncConfig = {
   projectDir: string;
@@ -18,6 +19,7 @@ export type AppSettingsView = {updates: boolean; links: boolean; version: string
 export type Result<T = Record<string, unknown>> = {ok: boolean; error?: string; data?: T};
 
 const api = {
+  quality,
   config: (): Promise<CrewsyncConfig> => ipcRenderer.invoke('crewsync:config'),
   setName: (name: string): Promise<Result> => ipcRenderer.invoke('crewsync:identity-set', name),
   createRoom: (relay: string): Promise<Result> => ipcRenderer.invoke('crewsync:room-create', relay),

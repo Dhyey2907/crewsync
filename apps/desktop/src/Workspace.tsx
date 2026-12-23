@@ -51,6 +51,8 @@ import {Switch} from '@astryxdesign/core/Switch';
 import ClaimsPanel from './ClaimsPanel';
 import ProjectPanel from './ProjectPanel';
 import FilesPanel, {IncomingNotice, useFiles} from './FilesPanel';
+import {useQuality} from './quality/useQuality';
+import HealthTab, {QualityNotices} from './quality/HealthTab';
 
 const styles: Record<string, CSSProperties> = {
   fill: {height: '100%'},
@@ -317,6 +319,7 @@ export default function Workspace() {
   const [autoNext, setAutoNext] = useState(false);
   useEffect(() => setAutoNext(config?.room ? autoNextOn(config.room.roomId) : false), [config?.room?.roomId]);
   useAutoNext(state, config?.identity?.id, config?.room, autoNext, status === 'connected', send, autoSay, spentToday);
+  const quality = useQuality(state, config?.identity?.id, config?.room, status === 'connected', send);
 
   const me = config?.identity;
   const members = (state?.members ?? []).filter(m => !m.hasLeft);
@@ -490,10 +493,13 @@ export default function Workspace() {
                             })()}
                           />
                           <Tab label="Terminals" value="terminals" endContent={sharers.length ? <Badge label={String(sharers.length)} /> : undefined} />
+                          <Tab label="Project health" value="health" endContent={quality.waiting ? <Badge label={String(quality.waiting)} /> : undefined} />
                         </TabList>
                         <StackItem size="fill" style={styles.center}>
                           {centerTab === 'terminals' ? (
                             <WatchGrid state={state} sharers={sharers} terms={terms} />
+                          ) : centerTab === 'health' && state && me && status !== 'no-room' ? (
+                            <HealthTab q={quality} state={state} myId={me.id} canSend={status === 'connected'} autoWorkLimit={config?.room?.autoWorkLimit} onChanged={reload} />
                           ) : centerTab === 'board' && state && me && status !== 'no-room' ? (
                             <VStack gap={0}>
                               {config?.room && (
@@ -539,6 +545,7 @@ export default function Workspace() {
                           ) : state && members.length ? (
                             <VStack gap={0}>
                               <IncomingNotice view={files.view} state={state} onOpen={() => setView('files')} />
+                              <QualityNotices q={quality} state={state} onOpen={() => setCenterTab('health')} />
                               <BackupNotices state={state} myId={me?.id} />
                               {aiWaiting && (
                                 <VStack paddingInline={4} paddingBlockStart={4}>
