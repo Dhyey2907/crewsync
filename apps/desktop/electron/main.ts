@@ -10,7 +10,8 @@ import {detectAgents, removeGeminiSettings, writeGeminiSettings} from './agents'
 import {inviteLink, parseAppLink, type PeerPayload} from '@crewsync/shared';
 import {Updates} from './updates';
 import {LaptopSettingsFile} from './laptop-settings';
-import {setUpSettings, windowColor} from './look';
+import {windowColor} from './look';
+import {Crew} from './crew';
 import {homedir} from 'node:os';
 import {join, relative, resolve, sep} from 'node:path';
 import type {IPty} from 'node-pty';
@@ -251,6 +252,13 @@ ipcMain.handle('crewsync:split-work', async (_e, goal: string) => {
 });
 
 let win: BrowserWindow | null = null;
+let crew: Crew | null = null; // tray and small crew window
+
+function loadPage(w: BrowserWindow, hash = '') {
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl) void w.loadURL(hash ? `${devUrl}#${hash}` : devUrl);
+  else void w.loadFile(join(__dirname, '..', 'dist', 'index.html'), hash ? {hash} : undefined);
+}
 
 function createWindow() {
   // Test windows go on screen 1 (the primary display).
@@ -270,11 +278,11 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      backgroundThrottling: false, // in the tray, the room and the terminal keep going at full speed
     },
   });
-  const devUrl = process.env.VITE_DEV_SERVER_URL;
-  if (devUrl) void win.loadURL(devUrl);
-  else void win.loadFile(join(__dirname, '..', 'dist', 'index.html'));
+  loadPage(win);
+  crew?.tray.attach(win);
   // Self-test: save a picture of the window, then quit.
   const shot = process.env.CREWSYNC_SCREENSHOT;
   if (shot) {
@@ -587,8 +595,7 @@ ipcMain.on('crewsync:pty-kill', (_e, id: string) => {
 const isOnlyOne = !app.isPackaged || !!process.env.CREWSYNC_PROJECT || app.requestSingleInstanceLock();
 if (!isOnlyOne) app.quit();
 app.on('second-instance', (_e, argv) => {
-  if (win?.isMinimized()) win.restore();
-  win?.focus();
+  crew?.tray.show();
   takeLink(argv);
 });
 
@@ -596,8 +603,7 @@ app.whenReady().then(() => {
   if (!isOnlyOne) return;
   pickStartProject();
   takeLink(process.argv);
-  setUpSettings(laptop, () => [win]);
-  laptop.watch();
+  crew = new Crew({win: () => win, settings: laptop, projectDir: () => projectDir, load: loadPage, preload: join(__dirname, 'preload.cjs')});
   createWindow();
   syncFiles();
   applyLinks(appSettings().links);

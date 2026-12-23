@@ -10,6 +10,8 @@ export const wait = ms => new Promise(r => setTimeout(r, ms));
 export const project = who => `${ROOT}/test-folders/g9-${who}/project`;
 export const home = who => `${ROOT}/test-folders/g9-${who}/home`;
 const results = [];
+// A step that fails ends the run with one readable line (Playwright closes the windows it opened).
+process.on('uncaughtException', e => { console.log(`FAIL stopped: ${String(e.message).split('\n').slice(0, 4).join(' | ')} ${(e.stack ?? '').match(/scripts.[\w-]+\.mjs:\d+/g)?.at(-1) ?? ''}`); process.exit(1); });
 export const check = (name, ok, extra = '') => { results.push(!!ok); console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${extra ? ` (${extra})` : ''}`); };
 export const finish = async (...people) => {
   for (const w of people) await w.app.close().catch(() => {});

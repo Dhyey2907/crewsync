@@ -49,6 +49,7 @@ import BoardPanel from './BoardPanel';
 import {AppSettings, InviteLinkDialog, UpdateButton} from './AppExtras';
 import {Switch} from '@astryxdesign/core/Switch';
 import {LookSettings} from './Look';
+import {CloseDialog, TraySettings, useSummary} from './Mini';
 import ClaimsPanel from './ClaimsPanel';
 import ProjectPanel from './ProjectPanel';
 import FilesPanel, {IncomingNotice, useFiles} from './FilesPanel';
@@ -323,6 +324,7 @@ export default function Workspace() {
   const members = (state?.members ?? []).filter(m => !m.hasLeft);
   const online = members.filter(m => m.online).length;
   const projectName = (config?.projectDir ?? '').split(/[\\/]/).filter(Boolean).pop() ?? 'Project';
+  useSummary(state, me?.id, config ? projectName : '', aiWaiting);
 
   const activity: Array<{id: View; label: string; icon: typeof UserGroupIcon}> = [
     {id: 'chat', label: 'Chat', icon: ChatBubbleLeftRightIcon},
@@ -357,6 +359,7 @@ export default function Workspace() {
               onChanged={reload}
             />
             <LookSettings />
+            <TraySettings />
             <AppSettings />
             <VStack gap={2}>
               <Text type="label" color="secondary">
@@ -411,6 +414,7 @@ export default function Workspace() {
             )}
             <StackItem size="fill" />
             <UpdateButton />
+            <CloseDialog />
             {state && me && members.length > 0 && (
               <HStack gap={2} vAlign="center">
                 <SplitWorkButton state={state} myId={me.id} canSend={status === 'connected'} send={send} />
