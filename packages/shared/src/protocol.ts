@@ -2,6 +2,8 @@
 // (the MCP server, the Claude Code hooks and the desktop app).
 // Two people first, but nothing here assumes only two.
 
+import {parseGuardrailMessage, type AccessRequest, type AccessResult, type GuardrailMessage, type ProtectedPath, type RoomRules, type UndoRequest} from './guardrails';
+
 export const PROTOCOL_VERSION = 1;
 
 export type AgentKind =
@@ -139,6 +141,10 @@ export type RoomState = {
   host?: string; // member id of the host: the room's creator unless they handed it on
   board?: BoardTask[]; // the room's tasks and bugs, oldest first, capped
   hostOnlyInvites?: boolean; // only the host may make invite codes
+  rules?: RoomRules; // what the host wants every AI to follow
+  protected?: ProtectedPath[]; // AIs may change these only after the host says OK
+  access?: AccessRequest[]; // AIs asking to change something protected, newest last
+  undos?: UndoRequest[]; // people asking each other to undo an AI's change, newest last
 };
 
 /**
@@ -212,6 +218,7 @@ export type ClientMessage =
   | {type: 'set_role'; role: string | null; member?: string} // your own role; the host may set anyone's
   | {type: 'make_host'; member: string} // host only: hand hosting to someone else
   | {type: 'host_only_invites'; on: boolean} // host only
+  | GuardrailMessage
   | {type: 'ping'};
 
 // ---- relay -> client ----
@@ -225,6 +232,7 @@ export type ServerMessage =
   | {type: 'term_stop'; from: string}
   | {type: 'peer'; from: string; payload: PeerPayload}
   | {type: 'error'; message: string}
+  | AccessResult
   | {type: 'removed'; by: string} // the host took you out of the room; your connection closes next
   | {type: 'pong'};
 
@@ -338,6 +346,14 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       return str(m.member, 64) ? {type: m.type, member: m.member as string} : null;
     case 'host_only_invites':
       return typeof m.on === 'boolean' ? {type: 'host_only_invites', on: m.on} : null;
+    case 'set_rules':
+    case 'remove_note':
+    case 'protect':
+    case 'access_ask':
+    case 'access_answer':
+    case 'undo_ask':
+    case 'undo_answer':
+      return parseGuardrailMessage(m);
     case 'ping':
       return {type: 'ping'};
     default:
@@ -399,7 +415,9 @@ export type PeerPayload =
   /** "Send me these." */
   | {kind: 'file_request'; paths: string[]}
   /** One slice of one file version. prevHash is the version the sender changed (null if new to them). */
-  | {kind: 'file'; path: string; hash: string; prevHash: string | null; size: number; chunk: number; chunks: number; data: string; reason: 'changed' | 'catch-up'};
+  | {kind: 'file'; path: string; hash: string; prevHash: string | null; size: number; chunk: number; chunks: number; data: string; reason: 'changed' | 'catch-up'}
+  /** An AI's change was undone and the file it had made is gone: `was` is the version that went. */
+  | {kind: 'withdrawn'; files: Array<{path: string; was: string}>};
 
 /** sha256 hex is 64 characters; paths must stay inside the project. */
 export function isSafeSharedPath(p: string): boolean {

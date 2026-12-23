@@ -1,8 +1,10 @@
-// PreToolUse hook for Edit, Write, MultiEdit and NotebookEdit.
+// PreToolUse hook for Edit, Write, MultiEdit and NotebookEdit, and for Bash and PowerShell (protected folders only).
 // - Another person holds a claim on the file: the edit is blocked and Claude is told who and why.
 // - Nobody holds it: the file is claimed for this person (20 min) and the edit goes ahead.
-// - Not in a room, sharing off, or the relay can't be reached: the edit goes ahead untouched.
+// - The host protected it: stopped until the host says OK (guardrails.mjs), also when the relay can't be reached.
+// - Not in a room or sharing off: goes ahead untouched. Relay unreachable: so does everything unprotected.
 import {findProject, forGemini, getState, loadIdentity, loadRoom, readStdin, send, toProjectPath} from './room.mjs';
+import {stopEdit, stopShell} from './guardrails.mjs';
 
 const AUTO_CLAIM_MINUTES = 20;
 
@@ -19,23 +21,34 @@ const deny = reason => {
 
 const input = await readStdin();
 const file = input.tool_input?.file_path ?? input.tool_input?.notebook_path;
-if (!file) process.exit(0);
+const command = file ? null : input.tool_input?.command;
+if (!file && typeof command !== 'string') process.exit(0);
 
 const project = findProject(input.cwd);
 const room = project && loadRoom(project);
 const me = loadIdentity();
 if (!room || !room.sharing || !me) process.exit(0);
 
-const path = toProjectPath(project, file);
-if (!path || path.startsWith('.crewsync/')) process.exit(0);
-
-let state;
+let state = null;
 try {
   state = await getState(room, me);
 } catch {
-  process.exit(0); // relay unreachable: never block work because of CrewSync being down
+  // relay unreachable: only protected folders still count, from the last list this laptop saw
 }
-if (!state) process.exit(0);
+const asked = {project, room, me, state};
+if (!file) {
+  const isPowerShell = input.tool_name === 'PowerShell' || (forGemini && process.platform === 'win32');
+  const why = await stopShell({...asked, cwd: input.cwd ?? project, command, isPowerShell});
+  if (why) deny(why);
+  process.exit(0);
+}
+
+const path = toProjectPath(project, file);
+if (!state || !path || path.startsWith('.crewsync/')) {
+  const why = await stopEdit({...asked, file});
+  if (why) deny(why);
+  process.exit(0); // never block other work because of CrewSync being down
+}
 
 const now = Date.now();
 const held = (state.claims ?? []).find(c => c.path === path && c.owner !== me.id && c.expiresAt > now);
@@ -51,6 +64,8 @@ const blockedBy = c => {
 };
 
 if (held) deny(blockedBy(held));
+const stop = await stopEdit({...asked, file});
+if (stop) deny(stop);
 
 // Nobody else holds it: claim it so nobody else edits it at the same time.
 try {

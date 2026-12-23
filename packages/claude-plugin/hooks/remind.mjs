@@ -1,5 +1,6 @@
 // UserPromptSubmit hook: reminds Claude it works in a shared room, once per prompt.
 import {findProject, forGemini, getState, loadIdentity, loadRoom, readStdin, send} from './room.mjs';
+import {guardSettings, rulesText} from './guardrails.mjs';
 
 const input = await readStdin();
 const project = findProject(input.cwd);
@@ -24,6 +25,7 @@ if (me) {
     const state = await getState(room, me);
     const name = id => state?.members?.find(m => m.id === id)?.name ?? id;
     const role = state?.members?.find(m => m.id === me.id)?.role;
+    waiting += rulesText(state, guardSettings(project));
     if (role) waiting += ` Your role in this crew: ${role}. Prefer work that fits it.`;
     const open = (state?.handoffs ?? []).filter(h => h.to === me.id && h.status === 'open');
     if (open.length) {

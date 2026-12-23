@@ -10,6 +10,7 @@ import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js';
 import {loadIdentity, loadRoomConfig, projectDir} from './config';
 import {RelayClient} from './relay-client';
 import {clashWarning, describeRoom} from './describe';
+import {describeGuardrails} from './guardrails';
 import {looksSecret, normalizePath, type NoteKind, type ServerMessage} from '@crewsync/shared';
 import {isAbsolute, join, relative} from 'node:path';
 import {unwatchFile, watchFile} from 'node:fs';
@@ -58,7 +59,7 @@ server.registerTool(
   async () => {
     const why = unavailable();
     if (why) return why;
-    return text(describeRoom(relay!.state!, me.id, Date.now()));
+    return text(describeRoom(relay!.state!, me.id, Date.now()) + describeGuardrails(relay!.state!, projectDir()));
   },
 );
 
