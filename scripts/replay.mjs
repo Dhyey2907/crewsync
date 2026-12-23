@@ -27,14 +27,17 @@ await shell(ben, '1..80 | % { "line $_ of the build" }');
 await ben.win.locator('.xterm').first().click();
 await ben.win.keyboard.type('echo password=hunter2hunter2', {delay: 170});
 await ben.win.keyboard.press('Enter'); await wait(1500);
+await ben.win.keyboard.type('$env:DB_PASSWORD = "blue-sky-77"', {delay: 120});
+await ben.win.keyboard.press('Enter'); await wait(1500);
 const live = () => ana.win.locator('.xterm-rows').allInnerTexts().then(t => t.join('\n'));
 const liveNow = await live();
 check('Live, Ana sees the line with the password covered', /password=\*{14}/.test(liveNow) && !/password=[^*\s]|hunt|ter2/.test(liveNow), JSON.stringify(liveNow.split('\n').filter(l => /passw/.test(l))));
 await ana.win.screenshot({path: `${EV}/replay-live-covered.png`});
 await shell(ben, 'echo the-last-thing');
+check('The same for $env:DB_PASSWORD = "..."', /DB_PASSWORD = \*/.test(liveNow) && !/blue-|sky-77/.test(liveNow));
 check('It is kept on Ana’s laptop', kept().includes('line 40 of the build'));
 const received = () => files().flatMap(f => readFileSync(`${dir}/${f}`, 'utf8').trim().split('\n').slice(1)).map(l => JSON.parse(l)[1]).join('\n').replace(/\x1b\[[?\d;]*[A-Za-z]/g, '');
-check('Not one letter of the password reached her laptop', /password=\*/.test(received()) && !/password=[^*\s]|hunt|ter2/.test(received()));
+check('Not one letter of the password reached her laptop', /password=\*/.test(received()) && !/password=[^*\s]|hunt|ter2|blue-|sky-77/.test(received()));
 check('Nor what came before the yes', !/before-any-yes|still-no-answer/.test(received()));
 await ben.win.screenshot({path: `${EV}/replay-kept.png`});
 

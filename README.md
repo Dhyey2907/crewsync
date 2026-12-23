@@ -23,18 +23,32 @@ only passes messages between you.
   the same file.
 - Shared notes and decisions that every AI reads before it starts.
 - Hand off a task, or let your AI split new work between everyone.
-- Watch each other's terminals live, if they turn that on.
+- Watch each other's terminals live. On when you join, with a switch to turn it off. With both people's
+  yes, scroll back through what a terminal showed, or type in it together.
 - Room chat that waits for people who are away; start a message with `@ai` to have your own AI answer.
 - Share files between laptops without Git, with restore points.
+- A task board with roles, a kick-off plan for new projects, goals, milestones and progress charts.
+- Room rules and a project brain that every AI reads, protected folders, undo for what your AI did, and
+  looking back at the project as it was.
+- Commit, push, changelogs, GitHub issues and pull requests (through GitHub's own `gh`).
+- Check that the project works on everyone's laptop, warnings when two of you add different versions of a
+  package, reviews by each other's AIs, and help with merges.
+- A browser tab where you point at what to change, sharing your running app, and pictures in chat.
+- Reactions, threads, votes, mentions, photos and search in chat.
+- Pipelines between AIs, questions to a teammate's AI, and a choice of model for each task.
+- A code editor with live cursors, light mode, a small window in the tray, and several projects at once.
+- The room on your phone, and room news in Discord or Slack.
 - See when a teammate goes offline, and read the last turns of their AI chat if they turned backups on.
 
-Nothing leaves your laptop unless you turn sharing on for that project. Secret-looking text,
-environment files and anything in `.gitignore` are never sent. The **Sharing** panel lists exactly
+Nothing leaves your laptop unless you turn sharing on for that project. Environment
+files and anything in `.gitignore` are never sent. Text that looks like a key or password is hidden, but
+CrewSync can't recognise every one, so don't show secrets in a terminal others can watch. The **Sharing** panel lists exactly
 what is shared.
 
 ## Not tested yet
 
-Macs, more than two people at once, and laptops on different networks.
+Macs and Linux, real phones, real Discord and Slack channels, more than three people at once, and laptops
+on different networks.
 
 ## For developers
 

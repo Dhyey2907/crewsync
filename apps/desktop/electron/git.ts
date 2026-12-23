@@ -61,6 +61,7 @@ export const cleanUrl = (url: string) => url.trim().replace(/^([a-z][a-z0-9+.-]*
 /** Why a file name alone keeps it out of a commit. */
 export function refusedName(path: string): string | null {
   if (path.split('/').includes('.crewsync')) return "CrewSync's own settings for this laptop";
+  if (/(^|\/)\.claude\/rules\/crewsync-brain\.md$/.test(path)) return "CrewSync's own copy of the project brain";
   if (SECRET_FILE.test(path) && !EXAMPLE_ENV.test(path)) return 'A secret file (.env or a key)';
   return null;
 }

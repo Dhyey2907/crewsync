@@ -1,9 +1,14 @@
 // Proof for team management: Ana (host), Ben and Cat in three real windows on screen 1.
 // Private message, host-only invites, removing someone, and handing hosting on. No AI needed.
 // Run where Playwright is installed.
+import {mkdirSync, rmSync} from 'node:fs';
 import {_electron as electron} from 'playwright';
 const ROOT = process.env.CREWSYNC_ROOT ?? 'C:/dev/crewsync';
 const EV = `${ROOT}/test-folders/evidence`;
+for (const who of ['ana', 'ben', 'cat']) {
+  rmSync(`${ROOT}/test-folders/host-team/${who}`, {recursive: true, force: true});
+  mkdirSync(`${ROOT}/test-folders/host-team/${who}/project`, {recursive: true});
+}
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const results = [];
 const check = (name, ok, extra = '') => { results.push(ok); console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${extra ? ` (${extra})` : ''}`); };
@@ -11,7 +16,7 @@ async function open(who) {
   // PACKAGED=1: the built app (release/win-unpacked), which uses the online relay.
   const exe = process.env.PACKAGED ? {executablePath: `${ROOT}/apps/desktop/release/win-unpacked/CrewSync.exe`} : {executablePath: `${ROOT}/node_modules/electron/dist/electron.exe`, args: ['.'], cwd: `${ROOT}/apps/desktop`};
   const app = await electron.launch({...exe, colorScheme: 'dark',
-    env: {...process.env, CREWSYNC_PROJECT: `${ROOT}/test-folders/${who}/project`, CREWSYNC_HOME: `${ROOT}/test-folders/${who}/home`}});
+    env: {...process.env, CREWSYNC_PROJECT: `${ROOT}/test-folders/host-team/${who}/project`, CREWSYNC_HOME: `${ROOT}/test-folders/host-team/${who}/home`}});
   return {who, app, win: await app.firstWindow()};
 }
 const btn = (w, name) => w.win.getByRole('button', {name, exact: true});

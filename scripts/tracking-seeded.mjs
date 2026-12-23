@@ -62,7 +62,7 @@ async function open(who) {
     env: {...process.env, CREWSYNC_PROJECT: `${T}/${who}/project`, CREWSYNC_HOME: `${T}/${who}/home`, CREWSYNC_RELAY: RELAY}});
   const win = await app.firstWindow();
   win.on('pageerror', e => { results.push(false); console.log('FAIL page error', e.message); });
-  await win.evaluate(() => localStorage.clear());
+  await win.evaluate(() => Object.keys(localStorage).filter(k => k !== 'crewsync.open-settings').forEach(k => localStorage.removeItem(k)));
   await win.reload();
   await win.getByText('Connected', {exact: true}).first().waitFor({timeout: 20000});
   return {app, win};

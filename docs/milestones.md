@@ -468,3 +468,40 @@ Not covered yet:
 - The link was handed to the app the way Windows does it, not clicked in a browser.
 - The installer isn't signed. Updates are checked against the fingerprint in latest.yml, so whoever
   controls the GitHub account controls what gets installed.
+
+## Nine groups combined for 0.4.0 (2026-12-24)
+
+Built in nine parallel sessions, one branch each, then merged one at a time into `combine-0.4.0` with the
+type check and all tests after every merge. What each group does, its switches and its gaps:
+`docs/groups/group-2.md` to `group-10.md`.
+
+**Three security holes from 0.3.0, closed here**
+
+- **Posing as others.** The relay believed any member id, and everyone in a room can see those. Now each
+  laptop has a secret (`member-secret` in its CrewSync home) and proves itself with a key made from it, a
+  different one per relay. The relay keeps only a hash (`packages/relay/src/member-keys.ts`). The first key an
+  id brings is its key; the host removing someone clears it. An app without keys still works, unprotected,
+  until that person updates. Proof: `scripts/member-keys.mjs` poses as the host in 17 ways, all refused.
+- **Commands hidden in task text.** A curly quote ended the quoted text in PowerShell. All quoting now goes
+  through `electron/platform.ts`; a GitHub issue's words are never typed into an AI from any start button.
+- **Secrets on the shared screen.** Typed keys went out one by one, unhidden. The drawn screen is now
+  covered before it is sent. `DB_PASSWORD`, `$env:...`, Bearer tokens and passwords in web addresses are now
+  recognised too. A password with nothing naming it is not.
+
+**Also changed while combining**
+
+- "Sharing and settings" folds into six sections; sharing, the terminal and AI switches stay in view.
+- "Leaves your laptop while sharing is on" lists the new features as well.
+- CrewSync's copy of the project brain can't be committed by accident.
+- All window proofs run with one command: `node scripts/test-lock.mjs all -- bash scripts/all-windows.sh`.
+
+**Not covered**
+
+- Two real laptops, real phones, Mac, Linux, real Discord or Slack, posting to the real GitHub.
+- Rooms made before this: whoever first connects with a member's id and a key owns that id. Update everyone
+  soon after each other, or make a new room.
+- An AI already running during the update keeps the old connection and is refused once it reconnects:
+  restart it.
+- Protected folders stop an AI's edits and plain commands, not a script it writes and runs.
+- Rules from a kick-off template arrive as notes, not yet as room rules.
+- The online relay must be redeployed first. Older apps should keep working with it (checked without their windows).

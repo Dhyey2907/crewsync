@@ -50,6 +50,7 @@ import BoardPanel from './BoardPanel';
 import {PhoneSettings} from './PhoneSettings';
 import {BridgeSettings, useBridge} from './BridgeSettings';
 import ChatSettings from './ChatSettings';
+import SettingsSection from './SettingsSection';
 import {useMentionNotices} from './Mentions';
 import {useJump, useShown} from './jump';
 import RoomSearch from './RoomSearch';
@@ -470,32 +471,41 @@ export default function Workspace() {
               send={send}
               onChanged={reload}
             />
-            {config.room && <PhoneSettings key={config.room.roomId} roomId={config.room.roomId} />}
-            {config.room && <BridgeSettings bridge={bridge} state={state} />}
-            <ChatSettings />
-            {state && me && <TrackingSettings state={state} myId={me.id} canSend={status === 'connected'} send={send} />}
-            <GitSwitches inRoom={!!config.room} />
-            <TeamworkSettings config={config} onChanged={reload} />
-            <LookSettings />
-            <TraySettings />
-            <ReplaySettings />
-            <ProjectSettings />
-            <EditorSettings />
-            <PairSettings />
-            <AppSettings />
-            <BrowserSettings onChanged={reload} />
-            <PictureSettings onChanged={reload} />
-            <VStack gap={2}>
-              <Text type="label" color="secondary">
-                About this room
-              </Text>
+            {config.room && (
+              <SettingsSection id="outside" title="Phone, Discord and Slack" about="Use the room away from this laptop">
+                <PhoneSettings key={config.room.roomId} roomId={config.room.roomId} />
+                <BridgeSettings bridge={bridge} state={state} />
+              </SettingsSection>
+            )}
+            <SettingsSection id="chat" title="Chat and pictures" about="Reactions, votes, mentions, photos">
+              <ChatSettings />
+              <PictureSettings onChanged={reload} />
+            </SettingsSection>
+            <SettingsSection id="work" title="Planning, Git and teamwork" about="Progress, usage, pipelines, questions to AIs">
+              {state && me && <TrackingSettings state={state} myId={me.id} canSend={status === 'connected'} send={send} />}
+              <GitSwitches inRoom={!!config.room} />
+              <TeamworkSettings config={config} onChanged={reload} />
+            </SettingsSection>
+            <SettingsSection id="tools" title="Editor, browser and terminal" about="Pair mode, recordings, sharing your running app">
+              <EditorSettings />
+              <PairSettings />
+              <ReplaySettings />
+              <BrowserSettings onChanged={reload} />
+            </SettingsSection>
+            <SettingsSection id="laptop" title="This laptop" about="Colours, small window, several projects, updates">
+              <LookSettings />
+              <TraySettings />
+              <ProjectSettings />
+              <AppSettings />
+            </SettingsSection>
+            <SettingsSection id="about" title="About this room" about="Room, relay, project folder, version">
               <MetadataList>
                 <MetadataListItem label="Room">{config.room?.roomId ?? 'None'}</MetadataListItem>
                 <MetadataListItem label="Relay">{config.room?.relay ?? 'None'}</MetadataListItem>
                 <MetadataListItem label="Project">{config.projectDir}</MetadataListItem>
                 <MetadataListItem label="App">{`Electron ${config.versions.electron}`}</MetadataListItem>
               </MetadataList>
-            </VStack>
+            </SettingsSection>
           </VStack>
         )}
       </StackItem>

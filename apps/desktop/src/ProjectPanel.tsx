@@ -25,10 +25,10 @@ function busyFiles(state: RoomState | null, myId: string | undefined, now: numbe
     out.set(path, list);
   };
   for (const c of state.claims) add(c.path, c.owner, `${name(c.owner)} claimed it: ${c.reason}`);
-  for (const m of state.members) if (!m.hasLeft) for (const f of m.files) add(f, m.id, `In ${name(m.id)}'s task`);
+  for (const m of state.members) if (!m.hasLeft) for (const f of m.files) add(f, m.id, m.id === myId ? 'In your task' : `In ${name(m.id)}'s task`);
   for (const l of state.log) {
     const hit = now - l.at < RECENT && l.text.match(/^(?:edited|wrote) (.+)$/);
-    if (hit) add(hit[1], l.by, `${name(l.by)}'s AI ${l.text}`);
+    if (hit) add(hit[1], l.by, `${l.by === myId ? 'Your' : `${name(l.by)}'s`} AI ${l.text}`);
   }
   return out;
 }

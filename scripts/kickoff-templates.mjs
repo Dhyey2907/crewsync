@@ -19,7 +19,7 @@ const win = await app.firstWindow();
 win.on('pageerror', e => { results.push(false); console.log('FAIL page error', e.message); });
 const btn = name => win.getByRole('button', {name, exact: true});
 try {
-  await win.evaluate(() => localStorage.clear());
+  await win.evaluate(() => Object.keys(localStorage).filter(k => k !== 'crewsync.open-settings').forEach(k => localStorage.removeItem(k)));
   await win.getByRole('textbox', {name: 'Your name'}).fill('Ana (test)');
   await btn('Continue').click();
 

@@ -182,7 +182,7 @@ export function SharingPanel(props: {
       />
       <Switch
         label="Let the room watch my terminal"
-        description="Live and read-only. Keys and passwords are blanked out first."
+        description="Live and read-only. What looks like a key or password is blanked out first, but a password with nothing naming it is not recognised."
         value={props.shareTerminal}
         isDisabled={!sharing}
         onChange={props.onShareTerminal}
@@ -263,6 +263,13 @@ export function SharingPanel(props: {
         <ListItem label={<Text>Your Git branch name and how much is waiting, if you switch that on</Text>} />
         <ListItem label={<Text>How much your AI has used this session (cost and tokens)</Text>} />
         <ListItem label={<Text>The last few turns of your AI chat, if backups are on</Text>} />
+        <ListItem label={<Text>Pictures you add to the chat, and marks you hand over from the Browser tab</Text>} />
+        <ListItem label={<Text>Your running app, while you share it from the Browser tab</Text>} />
+        <ListItem label={<Text>Where your cursor is in the Editor, if file sharing is on</Text>} />
+        <ListItem label={<Text>Check results, package versions, reviews and bug snapshots, if you allow or send them (Project health)</Text>} />
+        <ListItem label={<Text>What your AI used per day, if the host keeps daily totals and you switch it on</Text>} />
+        <ListItem label={<Text>Public chat and board news to Discord or Slack, if the host connects it. You see a line near the chat while it does</Text>} />
+        <ListItem label={<Text>A code that proves to the relay that it is you. Your crew never sees it</Text>} />
         <ListItem label={<Text>Pipelines, questions, results and prompts you share, and your AI's answers if teammates may ask it</Text>} />
       </List>
       <Text type="label" color="secondary">

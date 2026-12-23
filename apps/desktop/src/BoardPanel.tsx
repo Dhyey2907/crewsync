@@ -83,7 +83,7 @@ export default function BoardPanel(props: {state: RoomState; myId: string; canSe
                       </Text>
                     )}
                     <Text type="supporting" color="secondary">
-                      {[t.kind === 'bug' ? 'Bug' : 'Task', t.role ?? null, isFromIssue(t) ? 'from GitHub' : null, t.pipe ? 'Pipeline step' : null, `added by ${name(t.by)}`, t.model ? `${modelLabel(t.model)} suggested` : null].filter(Boolean).join(' · ')}
+                      {[t.kind === 'bug' ? 'Bug' : 'Task', t.role ?? null, isFromIssue(t) ? 'from GitHub' : null, t.pipe ? 'Pipeline step' : null, `added by ${t.by === myId ? 'you' : name(t.by)}`, t.model ? `${modelLabel(t.model)} suggested` : null].filter(Boolean).join(' · ')}
                     </Text>
                     {t.owner && (
                       <HStack gap={1.5} vAlign="center">
