@@ -19,6 +19,7 @@ import {handleProfile, Photos} from './profile';
 import {countActivity, countFinished, countHandoff, countUsage, forgetUsage, handleTracking, rememberTask, worked} from './tracking';
 import {setGitStatus} from './git-status';
 import {forgetMember, guardrails} from './guardrails';
+import {captureLeaving, handleTeamwork, syncPipelines} from './teamwork';
 
 /** What handle() returns: replies to send, who this connection now belongs to, and anyone to disconnect. */
 export type Handled = {replies: Reply[]; memberId: string | null; close?: string};
@@ -38,6 +39,9 @@ export class RoomCore {
   /** Recent terminal output per person: memory only, never saved, gone when the relay restarts. */
   terms = new Map<string, string>();
   photos = new Photos();
+  /** For the teamwork rules: the time of the message being handled, new ids, and the room's log. */
+  private now = 0;
+  private tools = {newId: () => newId(this.now), log: (by: string, text: string) => this.log(by, text, this.now)};
 
   constructor(roomId: string, saved?: RoomState) {
     this.state = saved ?? {roomId, members: [], claims: [], notes: [], handoffs: [], log: []};
@@ -69,6 +73,7 @@ export class RoomCore {
    */
   private drop(id: string, now: number) {
     const m = this.member(id)!;
+    captureLeaving(this.state, m, 'left', now);
     Object.assign(m, {hasLeft: true, online: false, task: null, files: [], lastSeen: now});
     this.state.claims = this.state.claims.filter(c => c.owner !== id);
     for (const h of this.state.handoffs) {
@@ -146,18 +151,21 @@ export class RoomCore {
   }
 
   private snapshot(): Reply {
+    syncPipelines(this.state, this.now, this.tools);
     return {to: 'all', msg: {type: 'state', state: this.state}};
   }
 
   /** Handle one message from the connection that belongs to `memberId` (null before hello). */
   handle(memberId: string | null, msg: ClientMessage, now: number): Handled {
     this.expire(now);
+    this.now = now;
     if (msg.type === 'ping') return {replies: [{to: 'sender', msg: {type: 'pong'}}], memberId};
 
     if (msg.type === 'hello') {
       const refused = this.mayJoin(msg.member.id);
       if (refused) return {replies: [{to: 'sender', msg: {type: 'error', message: refused}}], memberId: null};
       const existing = this.member(msg.member.id);
+      delete this.state.teamwork?.leavings?.[msg.member.id]; // they are back
       if (existing) {
         if (existing.hasLeft) this.log(msg.member.id, 'joined the room again', now);
         Object.assign(existing, {name: msg.member.name, agent: msg.member.agent, online: true, lastSeen: now, hasLeft: false});
@@ -245,6 +253,7 @@ export class RoomCore {
           files: msg.files.map(normalizePath),
           status: 'open',
           at: now,
+          ...(msg.model ? {model: msg.model} : {}),
         });
         if (this.state.handoffs.length > HANDOFF_LIMIT) this.state.handoffs.shift();
         this.log(memberId, `handed "${msg.task}" to ${to.name}`, now);
@@ -270,7 +279,7 @@ export class RoomCore {
               c.expiresAt = Math.max(c.expiresAt, now + 60 * 60_000);
             }
           }
-          if (from && from.task === h.task) {
+          if (from && from !== me && from.task === h.task) {
             from.task = null;
             from.files = [];
           }
@@ -348,7 +357,7 @@ export class RoomCore {
         const secret = looksSecret(`${msg.title}\n${msg.detail ?? ''}`);
         if (secret) return {replies: [{to: 'sender', msg: {type: 'error', message: `Not added: it looks like it contains ${secret}.`}}], memberId};
         if (this.state.board!.some(t => t.status !== 'done' && sameIssue(t.issue, msg.issue))) return {replies: [{to: 'sender', msg: {type: 'error', message: 'That issue is already on the board'}}], memberId};
-        this.state.board!.push({id: newId(now), title: msg.title, kind: msg.kind, status: 'todo', by: memberId, at: now, ...(msg.detail ? {detail: msg.detail} : {}), ...(msg.role ? {role: msg.role} : {}), ...(msg.issue ? {issue: msg.issue} : {})});
+        this.state.board!.push({id: newId(now), title: msg.title, kind: msg.kind, status: 'todo', by: memberId, at: now, ...(msg.detail ? {detail: msg.detail} : {}), ...(msg.role ? {role: msg.role} : {}), ...(msg.issue ? {issue: msg.issue} : {}), ...(msg.model ? {model: msg.model} : {})});
         // Done items go first when the board is full; open ones are kept.
         while (this.state.board!.length > BOARD_LIMIT) {
           const i = this.state.board!.findIndex(t => t.status === 'done');
@@ -390,6 +399,7 @@ export class RoomCore {
         }
         if (msg.type === 'board_done') {
           countFinished(this.state, t, now);
+          if (msg.result && !looksSecret(msg.result)) t.result = msg.result;
           t.status = 'done';
           t.doneAt = now;
           this.log(memberId, `finished: ${t.title}`, now);
@@ -472,6 +482,18 @@ export class RoomCore {
         };
         return {replies: guardrails(c, msg, now), memberId};
       }
+      case 'pipeline_start':
+      case 'pipeline_stop':
+      case 'pipeline_retry':
+      case 'expert_open':
+      case 'expert_ask':
+      case 'expert_answer':
+      case 'prompt_save':
+      case 'prompt_remove':
+      case 'take_over': {
+        const refused = handleTeamwork(this.state, me, msg, now, this.tools);
+        return {replies: [refused ? {to: 'sender', msg: {type: 'error', message: refused}} : this.snapshot()], memberId};
+      }
       case 'peer': {
         // File sharing between laptops: passed along as is, never stored or logged.
         if (msg.to) {
@@ -515,6 +537,8 @@ export class RoomCore {
   disconnect(memberId: string, stillConnected: boolean, now: number): Reply[] {
     const me = this.member(memberId);
     if (!me || stillConnected || me.hasLeft) return [];
+    this.now = now;
+    captureLeaving(this.state, me, 'offline', now);
     me.online = false;
     me.lastSeen = now;
     delete me.ai;

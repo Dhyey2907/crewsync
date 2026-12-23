@@ -10,7 +10,7 @@ import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js';
 import {loadIdentity, loadRoomConfig, projectDir} from './config';
 import {RelayClient} from './relay-client';
 import {clashWarning, describeRoom} from './describe';
-import {isFromIssue, looksSecret, normalizePath, type NoteKind, type ServerMessage} from '@crewsync/shared';
+import {isFromIssue, looksSecret, MODELS, normalizePath, type NoteKind, type ServerMessage} from '@crewsync/shared';
 import {describeGuardrails} from './guardrails';
 import {isAbsolute, join, relative} from 'node:path';
 import {unwatchFile, watchFile} from 'node:fs';
@@ -88,6 +88,9 @@ server.registerTool(
     return text((task ? `The room now sees you working on: ${task}${files.length ? ` (files: ${files.join(', ')})` : ''}.` : 'The room now sees you as free.') + warn);
   },
 );
+
+/** A suggestion only: the person whose AI does the work decides what runs on their account. */
+const modelInput = z.enum(MODELS.map(m => m.id) as [(typeof MODELS)[number]['id']]).optional().describe('Suggest a Claude model for it, only if the person asked for one');
 
 const kindLabel: Record<NoteKind, string> = {decision: 'Decision', discovery: 'Discovery', 'dont-redo': "Don't redo"};
 
@@ -238,9 +241,10 @@ server.registerTool(
       done: z.string().min(1).max(2000).describe('What is finished so far, concretely'),
       next: z.string().min(1).max(2000).describe('What is left, in order'),
       files: z.array(z.string().max(300)).max(50).default([]),
+      model: modelInput,
     },
   },
-  async ({to, task, done, next, files}) => {
+  async ({to, task, done, next, files, model}) => {
     const why = unavailable();
     if (why) return why;
     const target = findMember(relay!.state!, to);
@@ -249,7 +253,7 @@ server.registerTool(
     const before = relay!.state!.handoffs.length;
     try {
       await relay!.request(
-        {type: 'handoff', to: target.id, task, done, next, files: files.map(projectPath)},
+        {type: 'handoff', to: target.id, task, done, next, files: files.map(projectPath), ...(model ? {model} : {})},
         isStateWhere(st => st.handoffs.length > before || st.handoffs.some(h => h.from === me.id && h.task === task && h.status === 'open')),
       );
     } catch (err) {
@@ -436,13 +440,24 @@ server.registerTool(
   {
     title: 'Mark a board task done',
     description: 'Marks your board task as done (or gives it back with give_back true if you could not finish it).',
-    inputSchema: {id: z.string().max(64), give_back: z.boolean().default(false)},
+    inputSchema: {
+      id: z.string().max(64),
+      give_back: z.boolean().default(false),
+      result: z.string().max(2000).optional().describe("What came out of it, in plain text. For a pipeline step this is all the next person's AI gets, so put in everything it needs"),
+    },
   },
-  async ({id, give_back}) => {
+  async ({id, give_back, result}) => {
     const why = unavailable();
     if (why) return why;
+    const secret = result && looksSecret(result);
+    if (secret) return text(`Not finished yet: the result looks like it contains ${secret}. Rewrite it without the secret.`, true);
+    // A pipeline step that is given back leaves the board; other tasks become free again.
+    const gone = (st: State) => give_back && !(st.board ?? []).some(t => t.id === id);
     try {
-      await relay!.request({type: give_back ? 'board_drop' : 'board_done', id}, isStateWhere(st => (st.board ?? []).some(t => t.id === id && t.status === (give_back ? 'todo' : 'done'))));
+      await relay!.request(
+        give_back ? {type: 'board_drop', id} : {type: 'board_done', id, ...(result ? {result} : {})},
+        isStateWhere(st => gone(st) || (st.board ?? []).some(t => t.id === id && t.status === (give_back ? 'todo' : 'done'))),
+      );
     } catch (err) {
       return text(relay!.lastError ?? String(err), true);
     }
@@ -461,16 +476,17 @@ server.registerTool(
       detail: z.string().max(2000).optional().describe('What to do, or how to see the bug'),
       kind: z.enum(['task', 'bug']).default('task'),
       role: z.string().max(40).optional().describe('Who it suits: Frontend, Backend, Tests, Design or Docs'),
+      model: modelInput,
     },
   },
-  async ({title, detail, kind, role}) => {
+  async ({title, detail, kind, role, model}) => {
     const why = unavailable();
     if (why) return why;
     const secret = looksSecret(`${title}\n${detail ?? ''}`);
     if (secret) return text(`Not added: it looks like it contains ${secret}.`, true);
     const before = (relay!.state!.board ?? []).length;
     try {
-      await relay!.request({type: 'board_add', title, kind, ...(detail ? {detail} : {}), ...(role ? {role} : {})}, isStateWhere(st => (st.board ?? []).length > before || (st.board ?? []).some(t => t.title === title.trim() && t.by === me.id)));
+      await relay!.request({type: 'board_add', title, kind, ...(detail ? {detail} : {}), ...(role ? {role} : {}), ...(model ? {model} : {})}, isStateWhere(st => (st.board ?? []).length > before || (st.board ?? []).some(t => t.title === title.trim() && t.by === me.id)));
     } catch (err) {
       return text(relay!.lastError ?? String(err), true);
     }

@@ -8,15 +8,16 @@ import {Dialog} from '@astryxdesign/core/Dialog';
 import {Selector} from '@astryxdesign/core/Selector';
 import {TextArea} from '@astryxdesign/core/TextArea';
 import {TextInput} from '@astryxdesign/core/TextInput';
-import {looksSecret, type ClientMessage, type RoomState} from '@crewsync/shared';
+import {looksSecret, modelLabel, type ClientMessage, type Handoff, type RoomState} from '@crewsync/shared';
+import {suggested, SuggestModel} from './StartTask';
 
 type Props = {state: RoomState; myId: string; canSend: boolean; send: (m: ClientMessage) => boolean};
 
 /** Banners for tasks handed to you, plus a line for the ones you handed and are waiting on. */
-export function HandoffInbox({state, myId, canSend, send}: Props) {
+export function HandoffInbox({state, myId, canSend, send, onStart}: Props & {onStart?: (h: Handoff) => void}) {
   const name = (id: string) => state.members.find(m => m.id === id)?.name ?? id;
   const mine = (state.handoffs ?? []).filter(h => h.to === myId && h.status === 'open');
-  const sent = (state.handoffs ?? []).filter(h => h.from === myId && h.status === 'open');
+  const sent = (state.handoffs ?? []).filter(h => h.from === myId && h.to !== myId && h.status === 'open');
   if (!mine.length && !sent.length) return null;
   return (
     <VStack gap={3} padding={4}>
@@ -29,6 +30,9 @@ export function HandoffInbox({state, myId, canSend, send}: Props) {
           endContent={
             <HStack gap={2}>
               <Button label="Take it over" size="sm" variant="primary" isDisabled={!canSend} onClick={() => send({type: 'handoff_answer', id: h.id, accept: true})} />
+              {onStart && (
+                <Button label="Take over and start my AI" size="sm" isDisabled={!canSend} onClick={() => send({type: 'handoff_answer', id: h.id, accept: true}) && onStart(h)} />
+              )}
               <Button label="Turn down" size="sm" variant="ghost" isDisabled={!canSend} onClick={() => send({type: 'handoff_answer', id: h.id, accept: false})} />
             </HStack>
           }>
@@ -46,6 +50,7 @@ export function HandoffInbox({state, myId, canSend, send}: Props) {
                 {h.files.join(', ')}
               </Text>
             )}
+            {h.model && <Text color="secondary">{`${name(h.from)} suggests ${modelLabel(h.model)}. You decide what runs on your account.`}</Text>}
           </VStack>
         </Banner>
       ))}
@@ -67,6 +72,7 @@ export function HandoffButton({state, myId, canSend, send}: Props) {
   const [task, setTask] = useState('');
   const [done, setDone] = useState('');
   const [next, setNext] = useState('');
+  const [model, setModel] = useState('');
   const secret = looksSecret(`${task}\n${done}\n${next}`);
 
   const open = () => {
@@ -74,6 +80,7 @@ export function HandoffButton({state, myId, canSend, send}: Props) {
     setTask(me?.task ?? '');
     setDone('');
     setNext('');
+    setModel('');
     setIsOpen(true);
   };
   return (
@@ -94,6 +101,7 @@ export function HandoffButton({state, myId, canSend, send}: Props) {
           <TextInput label="Task" value={task} onChange={setTask} />
           <TextArea label="What's done" value={done} onChange={setDone} rows={3} />
           <TextArea label="What's next" value={next} onChange={setNext} rows={3} />
+          <SuggestModel value={model} onChange={setModel} />
           {me?.files.length ? <Text type="code" color="secondary">Files: {me.files.join(', ')}</Text> : null}
           {secret && <Text color="secondary">This looks like it contains {secret}. Handoffs are shared, so leave it out.</Text>}
           <HStack gap={2}>
@@ -102,7 +110,7 @@ export function HandoffButton({state, myId, canSend, send}: Props) {
               variant="primary"
               isDisabled={!to || task.trim().length < 3 || !done.trim() || !next.trim() || !!secret}
               onClick={() => {
-                if (send({type: 'handoff', to, task: task.trim(), done: done.trim(), next: next.trim(), files: me?.files ?? []})) setIsOpen(false);
+                if (send({type: 'handoff', to, task: task.trim(), done: done.trim(), next: next.trim(), files: me?.files ?? [], ...suggested(model)})) setIsOpen(false);
               }}
             />
             <Button label="Cancel" onClick={() => setIsOpen(false)} />

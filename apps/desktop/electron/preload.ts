@@ -1,6 +1,8 @@
 // The only bridge between the window and the main process.
 import {contextBridge, ipcRenderer} from 'electron';
-import type {PeerPayload, Plan} from '@crewsync/shared';
+import type {PeerPayload, Plan, TeamworkSettings} from '@crewsync/shared';
+import type {FeedHow, FeedResult, LocalData} from './teamwork';
+import type {ExpertResult} from './expert';
 import type {FilesView} from './files';
 import type {UpdateState} from './updates';
 import {outsideApi} from './outside-preload';
@@ -11,7 +13,7 @@ import {quality} from './quality/preload';
 
 export type CrewsyncConfig = {
   projectDir: string;
-  room: {relay: string; roomId: string; sharing?: boolean; files?: boolean; aiBackup?: boolean; aiStatus?: boolean; autoWork?: boolean; autoWorkSince?: number; autoWorkLimit?: number} | null;
+  room: {relay: string; roomId: string; sharing?: boolean; files?: boolean; aiBackup?: boolean; aiStatus?: boolean; autoWork?: boolean; autoWorkSince?: number; autoWorkLimit?: number; teamwork?: TeamworkSettings} | null;
   identity: {id: string; name: string; agent: string} | null;
   versions: {electron: string; node: string};
   defaultRelay: string;
@@ -72,7 +74,15 @@ const api = {
   setAutoWork: (on: boolean): Promise<Result> => ipcRenderer.invoke('crewsync:set-auto-work', on),
   setAutoWorkLimit: (dollars: number): Promise<Result> => ipcRenderer.invoke('crewsync:set-auto-work-limit', dollars),
   setAiStatus: (on: boolean): Promise<Result> => ipcRenderer.invoke('crewsync:set-ai-status', on),
-  feedAi: (id: string, text: string): Promise<{ok: boolean; started?: boolean; error?: string}> => ipcRenderer.invoke('crewsync:ai-feed', id, text),
+  feedAi: (id: string, text: string, how?: FeedHow): Promise<FeedResult> => ipcRenderer.invoke('crewsync:ai-feed', id, text, how),
+  teamwork: {
+    set: (change: TeamworkSettings): Promise<Result> => ipcRenderer.invoke('crewsync:teamwork-set', change),
+    insertPrompt: (id: string, text: string): Promise<Result> => ipcRenderer.invoke('crewsync:prompt-insert', id, text),
+    answer: (q: {question: string; asker: string; me: string; room: string; model?: string; budget: number}): Promise<ExpertResult> =>
+      ipcRenderer.invoke('crewsync:expert-answer', q),
+    data: (): Promise<LocalData> => ipcRenderer.invoke('crewsync:teamwork-data'),
+    save: (change: Partial<LocalData>) => ipcRenderer.send('crewsync:teamwork-save', change),
+  },
   startPreview: (id: string): Promise<{ok: boolean; command?: string; error?: string}> => ipcRenderer.invoke('crewsync:preview-start', id),
   appSettings: (): Promise<AppSettingsView> => ipcRenderer.invoke('crewsync:app-settings'),
   setAppSettings: (change: {updates?: boolean; links?: boolean}): Promise<void> => ipcRenderer.invoke('crewsync:app-settings-set', change),

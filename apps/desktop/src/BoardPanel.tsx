@@ -13,12 +13,13 @@ import {Selector} from '@astryxdesign/core/Selector';
 import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl';
 import {Dialog} from '@astryxdesign/core/Dialog';
 import {useShown} from './jump';
-import {ROLES, isFromIssue, issueWords, looksSecret, type BoardTask, type ClientMessage, type RoomState} from '@crewsync/shared';
+import {ROLES, isFromIssue, issueWords, looksSecret, modelLabel, type BoardTask, type ClientMessage, type RoomState} from '@crewsync/shared';
+import {suggested, SuggestModel} from './StartTask';
 
 type Send = (m: ClientMessage) => boolean;
 const roleOptions = [{value: '', label: 'Anyone'}, ...ROLES.map(r => ({value: r, label: r}))];
 
-export default function BoardPanel(props: {state: RoomState; myId: string; canSend: boolean; send: Send}) {
+export default function BoardPanel(props: {state: RoomState; myId: string; canSend: boolean; send: Send; onStart?: (t: BoardTask) => void}) {
   const {state, myId, send} = props;
   const [show, setShow] = useState<'all' | 'task' | 'bug'>('all');
   const [adding, setAdding] = useState<'task' | 'bug' | null>(null);
@@ -82,7 +83,7 @@ export default function BoardPanel(props: {state: RoomState; myId: string; canSe
                       </Text>
                     )}
                     <Text type="supporting" color="secondary">
-                      {[t.kind === 'bug' ? 'Bug' : 'Task', t.role ?? null, isFromIssue(t) ? 'from GitHub' : null, `added by ${name(t.by)}`].filter(Boolean).join(' · ')}
+                      {[t.kind === 'bug' ? 'Bug' : 'Task', t.role ?? null, isFromIssue(t) ? 'from GitHub' : null, t.pipe ? 'Pipeline step' : null, `added by ${name(t.by)}`, t.model ? `${modelLabel(t.model)} suggested` : null].filter(Boolean).join(' · ')}
                     </Text>
                     {t.owner && (
                       <HStack gap={1.5} vAlign="center">
@@ -91,6 +92,7 @@ export default function BoardPanel(props: {state: RoomState; myId: string; canSe
                       </HStack>
                     )}
                     <HStack gap={1.5} wrap="wrap">
+                      {t.status === 'doing' && t.owner === myId && props.onStart && <Button label="Start my AI on it" size="sm" onClick={() => props.onStart!(t)} />}
                       {t.status === 'todo' && <Button label="Take it" size="sm" isDisabled={!props.canSend} onClick={() => send({type: 'board_take', id: t.id})} />}
                       {t.status === 'doing' && (t.owner === myId || iHost) && (
                         <>
@@ -118,6 +120,7 @@ function AddDialog(props: {kind: 'task' | 'bug' | null; onClose: () => void; sen
   const [title, setTitle] = useState('');
   const [detail, setDetail] = useState('');
   const [role, setRole] = useState('');
+  const [model, setModel] = useState('');
   const secret = looksSecret(`${title}\n${detail}`);
   const bug = props.kind === 'bug';
   return (
@@ -127,6 +130,7 @@ function AddDialog(props: {kind: 'task' | 'bug' | null; onClose: () => void; sen
         <TextInput label={bug ? "What's wrong" : 'Task'} value={title} onChange={setTitle} />
         <TextArea label={bug ? 'How to see it' : 'Details (optional)'} value={detail} onChange={setDetail} rows={3} />
         <Selector label="Who it suits" value={role} onChange={v => setRole(v ?? '')} options={roleOptions} />
+        <SuggestModel value={model} onChange={setModel} />
         {secret && <Text color="secondary">{`This looks like it contains ${secret}. The board is shared, so leave it out.`}</Text>}
         <HStack gap={2}>
           <Button
@@ -134,10 +138,11 @@ function AddDialog(props: {kind: 'task' | 'bug' | null; onClose: () => void; sen
             variant="primary"
             isDisabled={!title.trim() || !!secret}
             onClick={() => {
-              props.send({type: 'board_add', title, kind: bug ? 'bug' : 'task', ...(detail.trim() ? {detail} : {}), ...(role ? {role} : {})});
+              props.send({type: 'board_add', title, kind: bug ? 'bug' : 'task', ...(detail.trim() ? {detail} : {}), ...(role ? {role} : {}), ...suggested(model)});
               setTitle('');
               setDetail('');
               setRole('');
+              setModel('');
               props.onClose();
             }}
           />

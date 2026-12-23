@@ -263,6 +263,7 @@ export function SharingPanel(props: {
         <ListItem label={<Text>Your Git branch name and how much is waiting, if you switch that on</Text>} />
         <ListItem label={<Text>How much your AI has used this session (cost and tokens)</Text>} />
         <ListItem label={<Text>The last few turns of your AI chat, if backups are on</Text>} />
+        <ListItem label={<Text>Pipelines, questions, results and prompts you share, and your AI's answers if teammates may ask it</Text>} />
       </List>
       <Text type="label" color="secondary">
         Never sent
