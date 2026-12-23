@@ -14,5 +14,7 @@ for (let i = 0; i < 90 && !up; i++) {
   if (!up) await new Promise(r => setTimeout(r, 1000));
 }
 if (!up) { console.error('the relay did not start'); stop(); process.exit(4); }
-const child = spawn(cmd, args, {stdio: 'inherit', env: {...process.env, CREWSYNC_RELAY: `http://127.0.0.1:${port}`}});
+const child = spawn(cmd, args, {stdio: 'inherit', shell: cmd === 'npm', // npm is a .cmd file on Windows
+  env: {...process.env, CREWSYNC_RELAY: `http://127.0.0.1:${port}`}});
+child.on('error', e => { console.error(e.message); stop(); process.exit(1); });
 child.on('exit', code => { stop(); process.exit(code ?? 1); });

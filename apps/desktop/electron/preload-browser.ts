@@ -1,6 +1,8 @@
 // The part of the bridge for the browser view, sharing a running app, and pictures.
 import {ipcRenderer} from 'electron';
+import type {AppShareView} from './app-share';
 import type {BrowserState, NewMark} from './browser';
+import type {Picture} from './pictures';
 
 type R = {ok: boolean; error?: string};
 const on = <T>(channel: string) => (cb: (v: T) => void) => {
@@ -23,4 +25,19 @@ export const browserApi = {
   onState: on<BrowserState>('crewsync:browser'),
   onMark: on<NewMark>('crewsync:browser-mark'),
   onBlocked: on<string>('crewsync:browser-blocked'),
+};
+
+export const appShareApi = {
+  view: (): Promise<AppShareView> => ipcRenderer.invoke('crewsync:app-share-view'),
+  start: (title: string): Promise<R> => ipcRenderer.invoke('crewsync:app-share-start', title),
+  stop: (): Promise<void> => ipcRenderer.invoke('crewsync:app-share-stop'),
+  leave: (): Promise<void> => ipcRenderer.invoke('crewsync:app-share-leave'),
+  open: (member: string): Promise<R> => ipcRenderer.invoke('crewsync:app-share-open', member),
+  onChanged: on<AppShareView>('crewsync:app-share'),
+};
+
+export const picturesApi = {
+  take: (from: 'clipboard' | 'app' | 'screen'): Promise<string | null> => ipcRenderer.invoke('crewsync:picture-take', from),
+  keep: (data: ArrayBuffer): Promise<{ok: true; id: string; path: string} | {ok: false; error: string}> => ipcRenderer.invoke('crewsync:picture-keep', data),
+  get: (id: string, people: string[]): Promise<Picture> => ipcRenderer.invoke('crewsync:picture-get', id, people),
 };

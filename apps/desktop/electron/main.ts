@@ -10,6 +10,8 @@ import {detectAgents, removeGeminiSettings, writeGeminiSettings} from './agents'
 import {inviteLink, parseAppLink, type PeerPayload} from '@crewsync/shared';
 import {Updates} from './updates';
 import {CrewBrowser} from './browser';
+import {setUpAppShare} from './app-share-window';
+import {setUpPictures} from './pictures-window';
 import {homedir} from 'node:os';
 import {join, relative, resolve, sep} from 'node:path';
 import type {IPty} from 'node-pty';
@@ -251,6 +253,8 @@ ipcMain.handle('crewsync:split-work', async (_e, goal: string) => {
 
 let win: BrowserWindow | null = null;
 const crewBrowser = new CrewBrowser(() => win, () => projectDir);
+setUpAppShare(() => win, () => projectDir, crewBrowser);
+setUpPictures(() => win, () => projectDir, crewBrowser);
 
 function createWindow() {
   // The app is dark-only for now; light mode is not designed yet.

@@ -48,6 +48,8 @@ import {clashes, redactSecrets, TERM_CHUNK_LIMIT, type ClientMessage, type RoomS
 import BoardPanel from './BoardPanel';
 import {AppSettings, InviteLinkDialog, UpdateButton} from './AppExtras';
 import BrowserPanel, {browserOn, BrowserSettings} from './BrowserPanel';
+import {AppShareSign} from './AppShare';
+import {PictureSettings} from './Pictures';
 import {Switch} from '@astryxdesign/core/Switch';
 import ClaimsPanel from './ClaimsPanel';
 import ProjectPanel from './ProjectPanel';
@@ -364,6 +366,7 @@ export default function Workspace() {
             />
             <AppSettings />
             <BrowserSettings onChanged={reload} />
+            <PictureSettings onChanged={reload} />
             <VStack gap={2}>
               <Text type="label" color="secondary">
                 About this room
@@ -416,6 +419,7 @@ export default function Workspace() {
               </AvatarGroup>
             )}
             <StackItem size="fill" />
+            <AppShareSign status={status} state={state} />
             <UpdateButton />
             {state && me && members.length > 0 && (
               <HStack gap={2} vAlign="center">

@@ -11,6 +11,7 @@ import {Banner} from '@astryxdesign/core/Banner';
 import {List, ListItem} from '@astryxdesign/core/List';
 import {Selector} from '@astryxdesign/core/Selector';
 import {looksSecret, type ClientMessage, type Member, type RoomState} from '@crewsync/shared';
+import {PictureButton, PictureOr} from './Pictures';
 
 const time = (t: number) => new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
 
@@ -79,10 +80,10 @@ export function ChatPanel(props: {
                     <Text type="supporting" color="secondary">
                       {c.to === props.myId ? 'Private to you' : `Private to ${name(c.to)}`}
                     </Text>
-                    <Text>{c.text}</Text>
+                    <PictureOr message={c} state={props.state} myId={props.myId}><Text>{c.text}</Text></PictureOr>
                   </VStack>
                 ) : (
-                  <Text>{c.text}</Text>
+                  <PictureOr message={c} state={props.state} myId={props.myId}><Text>{c.text}</Text></PictureOr>
                 )
               }
             />
@@ -91,6 +92,7 @@ export function ChatPanel(props: {
       )}
       </StackItem>
       {thinking && <Text color="secondary">Your AI is answering…</Text>}
+      <PictureButton {...props} />
       {(aiError || props.lastError) && <Text color="secondary">{aiError ?? props.lastError}</Text>}
       <Selector
         label="To"

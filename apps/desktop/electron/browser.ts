@@ -2,10 +2,11 @@
 // The view has no preload, no Node and its own in-memory session, so a page can never reach CrewSync.
 import {ipcMain, session, WebContentsView, type BrowserWindow, type Session} from 'electron';
 import {randomUUID} from 'node:crypto';
-import {mkdirSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {isLoopback, localAddress, readPageElement, type PageMark} from '@crewsync/shared';
 import {pagePicker, pagePins} from './page-picker';
+import {privateFolder, pruneFolder} from './private-folder';
 
 export type BrowserState = {
   url: string | null;
@@ -63,6 +64,10 @@ export class CrewBrowser {
   /** Is the browser on screen? Then the preview doesn't also open the normal browser. */
   get isShown() {
     return !!this.rect;
+  }
+  /** The teammate whose app is shown, if it is one. */
+  get sharedFrom() {
+    return this.source?.member ?? null;
   }
   get url() {
     return this.source ? null : this.state.url;
@@ -290,8 +295,7 @@ export class CrewBrowser {
     void this.drawPins();
 
     const id = randomUUID().slice(0, 8);
-    const dir = join(this.projectDir(), '.crewsync', 'marks');
-    mkdirSync(dir, {recursive: true});
+    const dir = privateFolder(this.projectDir(), 'marks');
     const mark: NewMark = {...el, id, wish: '', picture: ''};
     if (img && !img.isEmpty()) {
       writeFileSync(join(dir, `${id}.png`), img.toPNG());
@@ -309,7 +313,3 @@ export class CrewBrowser {
 }
 
 /** Keeps the newest `keep` files of a folder CrewSync fills by itself. */
-export function pruneFolder(dir: string, keep: number) {
-  const files = readdirSync(dir).map(f => ({f: join(dir, f), at: statSync(join(dir, f)).mtimeMs}));
-  for (const {f} of files.sort((a, b) => b.at - a.at).slice(keep)) rmSync(f, {force: true});
-}
