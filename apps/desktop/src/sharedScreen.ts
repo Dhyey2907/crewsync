@@ -6,11 +6,11 @@
 // as plain "put this line there" commands. Nothing of the original output is passed on.
 import type {IBuffer, IBufferCell, IMarker, Terminal} from '@xterm/xterm';
 
-const NAMES = 'password|passwd|passphrase|pwd|secret|api[_-]?key|access[_-]?key|private[_-]?key|token';
+import {SECRET_NAME} from '@crewsync/shared';
 const PATTERNS: RegExp[] = [
   // From the first letter on: while it is being typed, half a password is already too much.
-  new RegExp(String.raw`(?<=(?:${NAMES})["'\`]?[ \t]{0,3}(?:=>|:=|[:=])[ \t]{0,3})(?:"[^"\n]*"?|'[^'\n]*'?|\S+)`, 'gi'),
-  new RegExp(String.raw`(?<=(?:^|\s)--?[\w-]*(?:${NAMES})[ \t]{1,3})(?:"[^"\n]*"?|'[^'\n]*'?|[^\s-]\S*)`, 'gi'),
+  new RegExp(String.raw`(?<=${SECRET_NAME}["'\`]?[ \t]{0,3}(?:=>|:=|[:=])[ \t]{0,3})(?:"[^"\n]*"?|'[^'\n]*'?|\S+)`, 'gi'),
+  new RegExp(String.raw`(?<=(?:^|\s)--?[\w-]*${SECRET_NAME}[ \t]{1,3})(?:"[^"\n]*"?|'[^'\n]*'?|[^\s-]\S*)`, 'gi'),
   /(?<=\bBearer )[A-Za-z0-9._~+/=-]+/gi,
   /(?<=:\/\/[^\s/:@]*:)[^\s/@]+(?=@)/g, // https://name:password@host
   /\bsk-[A-Za-z0-9_-]+/g,

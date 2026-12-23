@@ -1,5 +1,6 @@
 // Runs the real guard hook the way Claude Code does (JSON on stdin) against the local relay.
 // Needs the relay on 127.0.0.1:8787 (npm run relay).
+import {memberKey} from '../../mcp/src/member-key.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
@@ -82,7 +83,7 @@ test('each edit and command shows up in the room log, with secrets hidden', asyn
 
 test('the reminder mentions a task handed to you', async () => {
   const post = (memberId, message) =>
-    fetch(`${RELAY}/rooms/${roomId}/send`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({memberId, message})});
+    fetch(`${RELAY}/rooms/${roomId}/send`, {method: 'POST', headers: {'content-type': 'application/json', 'x-crewsync-key': memberKey(memberId.startsWith('ana') ? ana : ben, RELAY)}, body: JSON.stringify({memberId, message})});
   await post(`ben-${roomId}`, {type: 'hello', version: 1, member: {id: `ben-${roomId}`, name: 'Ben', agent: 'claude-code'}});
   await post(`ana-${roomId}`, {type: 'handoff', to: `ben-${roomId}`, task: 'Trips page', done: 'markup', next: 'budget column', files: []});
   const out = run(remind, ben, {hook_event_name: 'UserPromptSubmit', cwd: project, prompt: 'hi'});

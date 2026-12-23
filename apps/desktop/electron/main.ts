@@ -10,6 +10,7 @@ import {detectAgents, removeGeminiSettings, writeGeminiSettings} from './agents'
 import {inviteLink, parseAppLink, parsePlan, planPrompt, type PeerPayload, type TeamworkSettings} from '@crewsync/shared';
 import {teamworkMain, type FeedHow, type StartOptions} from './teamwork';
 import {withModel} from './ai-text';
+import {memberKey} from '../../../packages/mcp/src/member-key';
 import {Updates} from './updates';
 import {registerPhones} from './phones';
 import {registerBridge, systemVault} from './bridge';
@@ -379,7 +380,7 @@ const guardrails = setupGuardrails<RoomSettings>({
 async function relayCall(relay: string, path: string, body: unknown) {
   const res = await fetch(relay.replace(/\/+$/, '') + path, {
     method: 'POST',
-    headers: {'content-type': 'application/json'},
+    headers: {'content-type': 'application/json', 'x-crewsync-key': memberKey(crewsyncHome, relay)},
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(8000),
   }).catch(() => null);
@@ -540,6 +541,11 @@ ipcMain.handle('crewsync:files-keep-mine', (_e, id: string) => fileSync?.keepMin
 ipcMain.handle('crewsync:files-go-back', (_e, id: string) => fileSync?.goBack(id) ?? false);
 ipcMain.on('crewsync:files-peer', (_e, from: string, payload: PeerPayload) => fileSync?.onPeer(from, payload));
 ipcMain.on('crewsync:files-connected', () => fileSync?.connected());
+
+ipcMain.handle('crewsync:member-key', () => {
+  const room = readJson<RoomSettings>(roomFile());
+  return room ? memberKey(crewsyncHome, room.relay) : null;
+});
 
 ipcMain.handle('crewsync:config', () => ({
   projectDir,

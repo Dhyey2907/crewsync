@@ -2,6 +2,7 @@
 // between laptops and keeps only room state (members, claims, notes, log).
 // It never receives project files in milestone 0-6.
 // Invites live in their own small Durable Object, one per code.
+import {MemberKeys} from './member-keys';
 import {INVITE_HOURS, isValidInviteCode, isValidRoomId, normalizeInviteCode, parseClientMessage, stateFor, type RoomState, type ServerMessage} from '@crewsync/shared';
 import {RoomCore, type Reply} from './room-core';
 import {joinPage} from './join-page';
@@ -81,6 +82,7 @@ export class Room implements DurableObject {
     private ctx: DurableObjectState,
     private env: Env,
   ) {
+    this.keys = new MemberKeys(ctx.storage);
     this.phones = new Phones({
       ctx,
       env,
@@ -91,6 +93,11 @@ export class Room implements DurableObject {
       },
     });
   }
+
+  /** Proof of who is speaking: see member-keys.ts. */
+  private keys: MemberKeys;
+  /** Hellos still being checked, so a message sent right after one waits for it. */
+  private hellos = new WeakMap<WebSocket, Promise<unknown>>();
 
   private async load(roomId: string): Promise<RoomCore> {
     if (!this.core) {
@@ -162,6 +169,12 @@ export class Room implements DurableObject {
     const url = new URL(req.url);
     const [, , roomId, kind] = url.pathname.split('/');
     const core = await this.load(roomId);
+    const key = req.headers.get('x-crewsync-key');
+    if (kind === 'phones' && req.method === 'POST') {
+      const {memberId} = (await req.clone().json().catch(() => ({}))) as {memberId?: unknown};
+      const refused = typeof memberId === 'string' ? await this.keys.refuse(memberId, key) : null;
+      if (refused) return json({error: refused}, 403);
+    }
     const phone = await this.phones.fetch(kind, req);
     if (phone) return phone;
 
@@ -182,6 +195,8 @@ export class Room implements DurableObject {
     if (kind === 'allow') {
       const {memberId} = (await req.json().catch(() => ({}))) as {memberId?: string};
       if (typeof memberId !== 'string' || memberId.length > 64) return json({error: 'bad member'}, 400);
+      const refused = await this.keys.refuse(memberId, key, true);
+      if (refused) return json({error: refused}, 403);
       core.allow(memberId);
       await this.save();
       return json({ok: true});
@@ -191,7 +206,7 @@ export class Room implements DurableObject {
     if (kind === 'invite' && req.method === 'POST') {
       const {memberId} = (await req.json().catch(() => ({}))) as {memberId?: string};
       if (typeof memberId !== 'string') return json({error: 'Only people in the room can invite others'}, 403);
-      const refused = core.mayInvite(memberId);
+      const refused = (await this.keys.refuse(memberId, key)) ?? core.mayInvite(memberId);
       if (refused) return json({error: refused}, 403);
       const expiresAt = Date.now() + INVITE_HOURS * 3_600_000;
       for (let i = 0; i < 5; i++) {
@@ -212,7 +227,10 @@ export class Room implements DurableObject {
 
     if (kind === 'state') {
       // In an invite-only room only members may read it (they pass their member id).
-      const reader = url.searchParams.get('member') ?? '';
+      const asked = url.searchParams.get('member') ?? '';
+      const refused = asked ? await this.keys.refuse(asked, key) : null;
+      if (refused && core.state.inviteOnly) return json({error: refused}, 403);
+      const reader = refused ? '' : asked;
       if (core.state.inviteOnly && !core.isMember(reader)) return json({error: 'not a member'}, 403);
       if (core.expire(Date.now())) await this.save();
       return json(stateFor(core.state, core.isMember(reader) ? reader : null));
@@ -223,12 +241,18 @@ export class Room implements DurableObject {
       const body = (await req.json().catch(() => null)) as {memberId?: string; message?: unknown} | null;
       const msg = body?.message ? parseClientMessage(JSON.stringify(body.message)) : null;
       if (!msg || typeof body?.memberId !== 'string') return json({error: 'bad message'}, 400);
+      const refused = (await this.keys.refuse(body.memberId, key)) ?? (msg.type === 'hello' ? await this.keys.refuse(msg.member.id, key) : null);
+      if (refused) return json({error: refused}, 403);
       const known = core.state.members.some(mm => mm.id === body.memberId);
       if (!known && msg.type !== 'hello') return json({error: 'unknown member: say hello first'}, 403);
       const {replies, close} = core.handle(body.memberId, msg, Date.now());
+      if (msg.type === 'hello' && core.isMember(msg.member.id)) await this.keys.refuse(msg.member.id, key, true);
       await this.save();
       const out = this.deliver(replies, null, body.memberId);
-      if (close) this.closeMember(close, 4002, 'removed from the room');
+      if (close) {
+      await this.keys.forget(close);
+      this.closeMember(close, 4002, 'removed from the room');
+    }
       return json({replies: out});
     }
 
@@ -236,15 +260,26 @@ export class Room implements DurableObject {
   }
 
   async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer) {
-    const att = ws.deserializeAttachment() as Attachment;
-    const core = await this.load(att.roomId);
+    await this.hellos.get(ws);
+    const core = await this.load((ws.deserializeAttachment() as Attachment).roomId);
     if (Phones.isPhone(ws)) return this.phones.message(ws, data);
     const msg = typeof data === 'string' ? parseClientMessage(data) : null;
     if (!msg) return this.send(ws, {type: 'error', message: 'bad message'});
+    if (msg.type === 'hello') {
+      const check = this.keys.refuse(msg.member.id, msg.key);
+      this.hellos.set(ws, check.catch(() => null));
+      const refused = await check;
+      if (refused) return this.send(ws, {type: 'error', message: refused});
+    }
+    const att = ws.deserializeAttachment() as Attachment;
     const {replies, memberId, close} = core.handle(att.memberId, msg, Date.now());
     if (memberId !== att.memberId) ws.serializeAttachment({memberId, roomId: att.roomId} satisfies Attachment);
+    if (msg.type === 'hello' && memberId === msg.member.id && core.isMember(memberId)) await this.keys.refuse(memberId, msg.key, true);
     this.deliver(replies, ws);
-    if (close) this.closeMember(close, 4002, 'removed from the room');
+    if (close) {
+      await this.keys.forget(close);
+      this.closeMember(close, 4002, 'removed from the room');
+    }
     if (msg.type === 'leave' && att.memberId) {
       // Leaving stops everything at once: close every connection this person has (app, MCP server).
       for (const other of this.ctx.getWebSockets()) {
@@ -309,8 +344,11 @@ export class Invite implements DurableObject {
       await this.ctx.storage.put('invite', {...inv, used: true});
       const res = await this.env.ROOMS.get(this.env.ROOMS.idFromName(inv.roomId)).fetch(`https://room/rooms/${inv.roomId}/allow`, {
         method: 'POST',
+        headers: {'x-crewsync-key': req.headers.get('x-crewsync-key') ?? ''},
         body: JSON.stringify({memberId}),
       });
+      if (!res.ok) await this.ctx.storage.put('invite', inv); // not used after all
+      if (res.status === 403) return json({error: ((await res.json()) as {error: string}).error}, 403);
       if (!res.ok) return json({error: 'The room could not be reached'}, 502);
       return json({roomId: inv.roomId});
     }

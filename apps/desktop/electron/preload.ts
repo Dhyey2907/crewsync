@@ -31,6 +31,8 @@ const api = {
   quality,
   ...crewApi,
   config: (): Promise<CrewsyncConfig> => ipcRenderer.invoke('crewsync:config'),
+  /** Proves to the relay that this laptop speaks for its person. */
+  memberKey: (): Promise<string | null> => ipcRenderer.invoke('crewsync:member-key'),
   setName: (name: string): Promise<Result> => ipcRenderer.invoke('crewsync:identity-set', name),
   createRoom: (relay: string): Promise<Result> => ipcRenderer.invoke('crewsync:room-create', relay),
   joinRoom: (relay: string, code: string): Promise<Result> => ipcRenderer.invoke('crewsync:room-join', relay, code),

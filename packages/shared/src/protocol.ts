@@ -220,7 +220,7 @@ export function parseAppLink(link: string): {code: string; relay: string} | null
 // ---- client -> relay ----
 
 export type ClientMessage =
-  | {type: 'hello'; version: number; member: Pick<Member, 'id' | 'name' | 'agent'>}
+  | {type: 'hello'; version: number; member: Pick<Member, 'id' | 'name' | 'agent'>; key?: string} // key: proves it is them, never passed on
   | {type: 'set_task'; task: string | null; files: string[]}
   | {type: 'claim'; paths: string[]; reason: string; minutes: number}
   | {type: 'release'; paths: string[]}
@@ -304,7 +304,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case 'hello': {
       const mem = m.member as Record<string, unknown> | undefined;
       if (!mem || !str(mem.id, 64) || !str(mem.name, 60) || !str(mem.agent, 30)) return null;
-      return {type: 'hello', version: Number(m.version) || 0, member: {id: mem.id as string, name: mem.name as string, agent: mem.agent as AgentKind}};
+      return {type: 'hello', version: Number(m.version) || 0, member: {id: mem.id as string, name: mem.name as string, agent: mem.agent as AgentKind}, ...(typeof m.key === 'string' && /^[0-9a-f]{64}$/.test(m.key) ? {key: m.key} : {})};
     }
     case 'set_task':
       if (!(m.task === null || str(m.task)) || !strArr(m.files)) return null;
@@ -420,6 +420,9 @@ export function parseClientMessage(raw: string): ClientMessage | null {
   }
 }
 
+/** Names that say a secret follows: also inside longer ones, such as DB_PASSWORD or $env:API_KEY. */
+export const SECRET_NAME = '(?:password|passwd|passphrase|pwd|secret|(?<![a-z])pass|api[_-]?key|access[_-]?key|private[_-]?key|token)';
+
 /**
  * Catches text that looks like a key, token or password before it is shared.
  * Not perfect: a guard against accidents, not a security boundary.
@@ -433,7 +436,10 @@ export function looksSecret(text: string): string | null {
     [/\bxox[abposr]-[A-Za-z0-9-]{10,}/, 'a Slack token'],
     [/\bAIza[0-9A-Za-z_-]{30,}\b/, 'a Google API key'],
     [/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/, 'a login token (JWT)'],
-    [/\b(?:password|passwd|pwd|secret|api[_-]?key|token)\s*[:=]\s*\S{6,}/i, 'a password or key'],
+    [/\bgithub_pat_\w{20,}/, 'a GitHub token'],
+    [/\bBearer [A-Za-z0-9._~+/=-]{16,}/i, 'a login token'],
+    [/:\/\/[^\s/:@]*:[^\s/@]{3,}@/, 'a password in a web address'],
+    [new RegExp(SECRET_NAME + String.raw`["'\`]?\s*(?:=>|:=|[:=])\s*\S{6,}`, 'i'), 'a password or key'],
   ];
   for (const [re, what] of checks) if (re.test(text)) return what;
   return null;
@@ -452,7 +458,10 @@ export function redactSecrets(text: string): string {
     .replace(/\bxox[abposr]-[A-Za-z0-9-]{10,}/g, '[token hidden]')
     .replace(/\bAIza[0-9A-Za-z_-]{30,}\b/g, '[key hidden]')
     .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, '[token hidden]')
-    .replace(/\b((?:password|passwd|pwd|secret|api[_-]?key|token)\s*[:=]\s*)\S{6,}/gi, '$1[hidden]');
+    .replace(/\bgithub_pat_\w{20,}/g, '[token hidden]')
+    .replace(/(\bBearer )[A-Za-z0-9._~+/=-]{16,}/gi, '$1[hidden]')
+    .replace(/(:\/\/[^\s/:@]*:)[^\s/@]{3,}(?=@)/g, '$1[hidden]')
+    .replace(new RegExp(String.raw`(${SECRET_NAME}["'\`]?\s*(?:=>|:=|[:=])\s*)(?:"[^"\n]{4,}"|'[^'\n]{4,}'|\S{6,})`, 'gi'), '$1[hidden]');
 }
 
 // ---- file sharing between laptops (milestone 7) ----

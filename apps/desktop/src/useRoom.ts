@@ -79,14 +79,17 @@ export function useRoom(config: CrewsyncConfig | null, onRemoved?: (byName: stri
       void window.crewsync.leaveRoom().then(() => onRemovedRef.current?.(byName ?? 'The host'));
     };
     let retry: ReturnType<typeof setTimeout>;
-    const open = () => {
+    let key: string | null = null;
+    const open = async () => {
       setStatus('connecting');
+      key ??= await window.crewsync.memberKey().catch(() => null);
+      if (stopped) return;
       ws = new WebSocket(`${room.relay.replace(/^http/, 'ws')}/rooms/${room.roomId}/ws`);
       socket.current = ws;
       ws.onopen = () => {
         askedFiles = false;
         setStatus('connected');
-        ws?.send(JSON.stringify({type: 'hello', version: PROTOCOL_VERSION, member: identity}));
+        ws?.send(JSON.stringify({type: 'hello', version: PROTOCOL_VERSION, member: identity, ...(key ? {key} : {})}));
       };
       ws.onmessage = e => {
         const msg = JSON.parse(String(e.data)) as ServerMessage;

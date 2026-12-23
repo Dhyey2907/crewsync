@@ -1,6 +1,7 @@
 // Shared helpers for the CrewSync hooks. Plain Node, no dependencies, so the
 // hooks start fast and work wherever Claude Code runs.
-import {existsSync, readFileSync} from 'node:fs';
+import {createHmac, randomBytes} from 'node:crypto';
+import {existsSync, readFileSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {dirname, isAbsolute, join, relative, resolve} from 'node:path';
 
@@ -74,9 +75,30 @@ async function call(url, init) {
 }
 
 /** The room's state. In an invite-only room, only members can read it, so pass who is asking. */
+/** Proves to the relay that this laptop speaks for `me`: the same as packages/mcp/src/member-key.ts. */
+export function memberKey(relay) {
+  const home = resolve(process.env.CREWSYNC_HOME ?? join(homedir(), '.crewsync'));
+  const file = join(home, 'member-secret');
+  const read = () => {
+    try {
+      return readFileSync(file, 'utf8').trim();
+    } catch {
+      return '';
+    }
+  };
+  if (!/^[0-9a-f]{64}$/.test(read())) {
+    try {
+      writeFileSync(file, randomBytes(32).toString('hex'), {flag: 'wx', mode: 0o600});
+    } catch {
+      // someone else just made it
+    }
+  }
+  return createHmac('sha256', read()).update(relay.replace(/\/+$/, '').toLowerCase()).digest('hex');
+}
+
 export async function getState(room, me) {
   const who = me?.id ? `?member=${encodeURIComponent(me.id)}` : '';
-  const r = await call(`${room.relay}/rooms/${room.roomId}/state${who}`);
+  const r = await call(`${room.relay}/rooms/${room.roomId}/state${who}`, me?.id ? {headers: {'x-crewsync-key': memberKey(room.relay)}} : undefined);
   return r.status === 200 ? r.body : null;
 }
 
@@ -85,7 +107,7 @@ export async function send(room, me, message) {
   const post = body =>
     call(`${room.relay}/rooms/${room.roomId}/send`, {
       method: 'POST',
-      headers: {'content-type': 'application/json'},
+      headers: {'content-type': 'application/json', 'x-crewsync-key': memberKey(room.relay)},
       body: JSON.stringify(body),
     });
   let r = await post({memberId: me.id, message});
