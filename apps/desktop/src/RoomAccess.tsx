@@ -15,6 +15,7 @@ import {List, ListItem} from '@astryxdesign/core/List';
 import {Divider} from '@astryxdesign/core/Divider';
 import {normalizeInviteCode, isValidInviteCode, type ClientMessage} from '@crewsync/shared';
 import type {CrewsyncConfig} from '../electron/preload';
+import {QrCode} from './QrCode';
 import {aiAlertsOn, noticesOn, setAiAlertsOn, setNoticesOn} from './Together';
 
 /** First run: the name people in your rooms will see. */
@@ -115,6 +116,14 @@ export function InviteButton({isDisabled}: {isDisabled: boolean}) {
               : 'Send them this code. They open CrewSync, choose "Join with a code" and type it. No account needed.'}
           </Text>
           <Heading level={2}>{invite?.code ?? ''}</Heading>
+          {invite?.link && (
+            <>
+              <QrCode text={invite.link} label="QR code of the invite link" />
+              <Text type="supporting" color="secondary">
+                Sitting next to you? They can scan this to open the link.
+              </Text>
+            </>
+          )}
           <Text type="supporting" color="secondary">
             Works once, until {invite ? new Date(invite.expiresAt).toLocaleString() : ''}.
           </Text>

@@ -2,6 +2,8 @@
 // (the MCP server, the Claude Code hooks and the desktop app).
 // Two people first, but nothing here assumes only two.
 
+import type {BridgeNotice, BridgeService} from './bridge';
+
 export const PROTOCOL_VERSION = 1;
 
 export type AgentKind =
@@ -139,6 +141,7 @@ export type RoomState = {
   host?: string; // member id of the host: the room's creator unless they handed it on
   board?: BoardTask[]; // the room's tasks and bugs, oldest first, capped
   hostOnlyInvites?: boolean; // only the host may make invite codes
+  bridge?: BridgeNotice; // the host's app sends events to the crew's channel (never its address)
 };
 
 /**
@@ -212,6 +215,7 @@ export type ClientMessage =
   | {type: 'set_role'; role: string | null; member?: string} // your own role; the host may set anyone's
   | {type: 'make_host'; member: string} // host only: hand hosting to someone else
   | {type: 'host_only_invites'; on: boolean} // host only
+  | {type: 'bridge'; service: BridgeService | null; chat: boolean} // host only: tell everyone a bridge is on (null: off)
   | {type: 'ping'};
 
 // ---- relay -> client ----
@@ -338,6 +342,9 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       return str(m.member, 64) ? {type: m.type, member: m.member as string} : null;
     case 'host_only_invites':
       return typeof m.on === 'boolean' ? {type: 'host_only_invites', on: m.on} : null;
+    case 'bridge':
+      if (m.service !== null && m.service !== 'discord' && m.service !== 'slack') return null;
+      return typeof m.chat === 'boolean' ? {type: 'bridge', service: m.service, chat: m.chat} : null;
     case 'ping':
       return {type: 'ping'};
     default:

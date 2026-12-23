@@ -1,6 +1,6 @@
 // CrewSync desktop: Electron main process. Owns real terminals (node-pty)
 // and reads the project's room settings; the window only draws.
-import {app, BrowserWindow, dialog, ipcMain, nativeTheme, screen, shell} from 'electron';
+import {app, BrowserWindow, dialog, ipcMain, nativeTheme, safeStorage, screen, shell} from 'electron';
 import {existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import ignore from 'ignore';
 import {randomUUID} from 'node:crypto';
@@ -9,6 +9,9 @@ import {FileSync} from './files';
 import {detectAgents, removeGeminiSettings, writeGeminiSettings} from './agents';
 import {inviteLink, parseAppLink, type PeerPayload} from '@crewsync/shared';
 import {Updates} from './updates';
+import {registerPhones} from './phones';
+import {registerBridge, systemVault} from './bridge';
+import {codesignInfo, firstPrompt, isIdle, npmTool, pickShell, quote, selfTestLine, shellPath, typedLine, whyNoUpdates, withEnv} from './platform';
 import {homedir} from 'node:os';
 import {join, relative, resolve, sep} from 'node:path';
 import type {IPty} from 'node-pty';
@@ -81,7 +84,7 @@ type AppSettings = {updates: boolean; links: boolean};
 const appSettingsFile = () => join(crewsyncHome, 'app-settings.json');
 const appSettings = (): AppSettings => ({updates: true, links: true, ...readJson<Partial<AppSettings>>(appSettingsFile())});
 
-const updates = new Updates(v => win?.webContents.send('crewsync:update', v));
+const updates = new Updates(v => win?.webContents.send('crewsync:update', v), app.isPackaged ? whyNoUpdates(process.platform, process.env, () => codesignInfo(process.execPath)) : null);
 
 /** The invite link someone clicked, until they answer. */
 let pendingLink: string | null = null;
@@ -126,7 +129,8 @@ const outputWatchers = new Map<string, (data: string) => void>();
 // at its prompt (no AI running) or something (the person's AI) is running in it.
 const tails = new Map<string, string>();
 const stripAnsi = (s: string) => s.replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b\][^\x07]*(\x07|\x1b\\)|\x1b[=>()][0-9A-Za-z]?/g, '');
-const shellIsIdle = (id: string) => /PS [^\r\n>]*>\s*$/.test(tails.get(id) ?? '');
+const theShell = pickShell(process.platform, process.env);
+const shellIsIdle = (id: string) => isIdle(process.platform, theShell, tails.get(id) ?? '', terminals.get(id)?.process);
 
 /**
  * The environment for terminals: this app's environment, minus the markers a Claude Code
@@ -157,7 +161,7 @@ const CREWSYNC_TOOLS = ['room_status', 'set_task', 'add_note', 'read_notes', 'cl
   .map(t => `mcp__crewsync__${t}`)
   .join(',');
 
-const psQuote = (s: string) => `'${s.replace(/'/g, "''")}'`;
+const psQuote = (s: string) => quote(theShell.kind, s);
 
 /** Writes the MCP config Claude Code needs to reach this room, and returns its path. */
 function writeClaudeMcp(): string {
@@ -335,6 +339,9 @@ async function relayCall(relay: string, path: string, body: unknown) {
   return res.ok ? {ok: true, data} : {ok: false, error: String(data.error ?? `The relay said ${res.status}`)};
 }
 
+registerPhones({ipc: ipcMain, home: crewsyncHome, room: () => readJson<RoomSettings>(roomFile()), me: () => readJson<{id: string}>(identityFile()), relayCall});
+registerBridge({ipc: ipcMain, home: crewsyncHome, room: () => readJson<RoomSettings>(roomFile()), vault: () => systemVault(safeStorage), allowLocal: !app.isPackaged});
+
 ipcMain.handle('crewsync:identity-set', (_e, name: string) => {
   const clean = String(name).trim().slice(0, 60);
   if (!clean) return {ok: false, error: 'Type a name'};
@@ -424,10 +431,9 @@ ipcMain.handle('crewsync:set-auto-work', (_e, on: boolean) => {
 ipcMain.handle('crewsync:ai-feed', async (_e, id: string, text: string) => {
   const term = terminals.get(id);
   if (!term) return {ok: false, error: 'Your terminal is not running'};
-  const line = text.replace(/\s*[\r\n]+\s*/g, ' ').trim();
+  const line = typedLine(text);
   if (shellIsIdle(id)) {
-    // Windows PowerShell 5 splits a native program's argument at double quotes, so they become single ones.
-    term.write(claudeCommand(line.replace(/"/g, "'")) + '\r');
+    term.write(claudeCommand(firstPrompt(theShell, line)) + '\r');
     return {ok: true, started: true};
   }
   term.write(line);
@@ -495,8 +501,7 @@ ipcMain.handle('crewsync:config', () => ({
 ipcMain.handle('crewsync:pty-spawn', (_e, id: string, cols: number, rows: number) => {
   if (terminals.has(id)) return {ok: true};
   try {
-    const shell = process.platform === 'win32' ? 'powershell.exe' : process.env.SHELL || 'bash';
-    const args = process.platform === 'win32' ? ['-NoLogo'] : [];
+    const {file: shell, args} = theShell;
     const term = pty().spawn(shell, args, {name: 'xterm-256color', cols, rows, cwd: projectDir, env: terminalEnv()});
     terminals.set(id, term);
     term.onData(data => {
@@ -506,7 +511,7 @@ ipcMain.handle('crewsync:pty-spawn', (_e, id: string, cols: number, rows: number
     });
     // Self-test: type a command into the first terminal so a screenshot can prove it ran.
     if (process.env.CREWSYNC_SELFTEST && terminals.size === 1) {
-      setTimeout(() => term.write('Write-Output ("crewsync terminal ok: " + (6*7))\r'), 2500);
+      setTimeout(() => term.write(selfTestLine(theShell.kind) + '\r'), 2500);
     }
     term.onExit(({exitCode}) => {
       terminals.delete(id);
@@ -536,8 +541,8 @@ ipcMain.handle('crewsync:ai-start', (_e, id: string, agent: string) => {
     });
     // CREWSYNC_AGENT tells the hooks which AI is acting; it is removed again when Gemini exits.
     // gemini.cmd, not gemini: PowerShell's script policy blocks npm's gemini.ps1 shim on many Windows setups.
-    const exe = process.platform === 'win32' ? 'gemini.cmd' : 'gemini';
-    cmd = `$env:CREWSYNC_AGENT='gemini-cli'; ${exe}${process.env.CREWSYNC_AI_ARGS_GEMINI ? ' ' + process.env.CREWSYNC_AI_ARGS_GEMINI : ''}; Remove-Item Env:CREWSYNC_AGENT`;
+    const exe = npmTool(process.platform, 'gemini');
+    cmd = withEnv(theShell.kind, 'CREWSYNC_AGENT', 'gemini-cli', `${exe}${process.env.CREWSYNC_AI_ARGS_GEMINI ? ' ' + process.env.CREWSYNC_AI_ARGS_GEMINI : ''}`);
   } else {
     return {ok: false, error: `CrewSync can't start ${agent} yet`};
   }
@@ -566,7 +571,7 @@ ipcMain.handle('crewsync:preview-start', (_e, id: string) => {
     if (!process.env.CREWSYNC_NO_OPEN) void shell.openExternal(m[0]);
   });
   // npm.cmd, not npm: PowerShell's script policy blocks npm.ps1 on many Windows setups.
-  const cmd = `${process.platform === 'win32' ? 'npm.cmd' : 'npm'} run ${script}`;
+  const cmd = `${npmTool(process.platform, 'npm')} run ${script}`;
   term.write(cmd + '\r');
   return {ok: true, command: cmd};
 });
@@ -591,8 +596,16 @@ app.on('second-instance', (_e, argv) => {
   takeLink(argv);
 });
 
-app.whenReady().then(() => {
+// A Mac hands over a clicked invite link this way, not as a second start.
+app.on('open-url', (e, url) => {
+  e.preventDefault();
+  win?.focus();
+  takeLink([url]);
+});
+
+app.whenReady().then(async () => {
   if (!isOnlyOne) return;
+  if (app.isPackaged) process.env.PATH = (await shellPath(process.platform, process.env)) ?? process.env.PATH;
   pickStartProject();
   takeLink(process.argv);
   createWindow();

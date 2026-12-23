@@ -1,4 +1,5 @@
 // The room's rules, kept apart from Cloudflare so they can be tested in plain Node.
+import {setBridge} from './bridge';
 import {
   LOG_LIMIT,
   TERM_BUFFER_LIMIT,
@@ -390,6 +391,12 @@ export class RoomCore {
           memberId,
           close: msg.member,
         };
+      }
+      case 'bridge': {
+        const said = setBridge(this.state, memberId, msg);
+        if (said.error) return {replies: [{to: 'sender', msg: {type: 'error', message: said.error}}], memberId};
+        if (said.log) this.log(memberId, said.log, now);
+        return {replies: [this.snapshot()], memberId};
       }
       case 'peer': {
         // File sharing between laptops: passed along as is, never stored or logged.
