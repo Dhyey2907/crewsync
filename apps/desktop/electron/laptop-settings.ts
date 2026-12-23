@@ -1,0 +1,111 @@
+// Choices about CrewSync on this laptop (looks, tray, recordings, open projects), in one small file in the
+// person's CrewSync folder. Every open project window reads the same file, so a change shows up in all of them.
+import {existsSync, mkdirSync, readFileSync, renameSync, watch, writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+
+export type LaptopSettings = {
+  /** Dark is what CrewSync always was; light, or whatever Windows is set to. */
+  mode: 'dark' | 'light' | 'system';
+  accent: Accent;
+  /** What the window's close button does. */
+  onClose: 'ask' | 'tray' | 'quit';
+  /** The small always-on-top crew window while CrewSync is minimised or in the tray. */
+  mini: boolean;
+  /** Keep teammates' shared terminals on this laptop, to scroll back through later. */
+  record: boolean;
+  /** Open other projects next to this one instead of restarting in them. */
+  severalProjects: boolean;
+  /** Show teammates where your cursor is in files you open in the editor. */
+  shareCursor: boolean;
+  /** Let friends ask to type in your terminal at all (each time still needs your yes). */
+  pairRequests: boolean;
+};
+
+export const ACCENTS = ['violet', 'blue', 'green', 'rose', 'amber'] as const;
+export type Accent = (typeof ACCENTS)[number];
+
+export const DEFAULTS: LaptopSettings = {
+  mode: 'dark',
+  accent: 'violet',
+  onClose: 'ask',
+  mini: true,
+  record: false,
+  severalProjects: true,
+  shareCursor: false,
+  pairRequests: false,
+};
+
+const ALLOWED: {[K in keyof LaptopSettings]: (v: unknown) => boolean} = {
+  mode: v => v === 'dark' || v === 'light' || v === 'system',
+  accent: v => (ACCENTS as readonly unknown[]).includes(v),
+  onClose: v => v === 'ask' || v === 'tray' || v === 'quit',
+  mini: v => typeof v === 'boolean',
+  record: v => typeof v === 'boolean',
+  severalProjects: v => typeof v === 'boolean',
+  shareCursor: v => typeof v === 'boolean',
+  pairRequests: v => typeof v === 'boolean',
+};
+
+/** Keeps only settings this version knows, with values it understands. */
+export function cleanSettings(raw: unknown): Partial<LaptopSettings> {
+  const out: Record<string, unknown> = {};
+  if (raw && typeof raw === 'object') {
+    for (const [k, ok] of Object.entries(ALLOWED)) {
+      const v = (raw as Record<string, unknown>)[k];
+      if (v !== undefined && ok(v)) out[k] = v;
+    }
+  }
+  return out as Partial<LaptopSettings>;
+}
+
+export class LaptopSettingsFile {
+  private file: string;
+  private last: string;
+  private listeners = new Set<(s: LaptopSettings) => void>();
+
+  constructor(private home: string) {
+    this.file = join(home, 'laptop-settings.json');
+    this.last = JSON.stringify(this.get());
+  }
+
+  get(): LaptopSettings {
+    try {
+      return {...DEFAULTS, ...cleanSettings(existsSync(this.file) ? JSON.parse(readFileSync(this.file, 'utf8')) : {})};
+    } catch {
+      return {...DEFAULTS};
+    }
+  }
+
+  set(change: unknown): LaptopSettings {
+    const next = {...this.get(), ...cleanSettings(change)};
+    mkdirSync(this.home, {recursive: true});
+    // Written next to it and moved into place, so another window never reads half a file.
+    const tmp = `${this.file}.${process.pid}.tmp`;
+    writeFileSync(tmp, JSON.stringify(next, null, 2));
+    renameSync(tmp, this.file);
+    this.check();
+    return next;
+  }
+
+  onChange(l: (s: LaptopSettings) => void) {
+    this.listeners.add(l);
+  }
+
+  /** Notice changes made in another CrewSync window. */
+  watch() {
+    mkdirSync(this.home, {recursive: true});
+    const w = watch(this.home, (_e, name) => {
+      if (!name || name.toString() === 'laptop-settings.json') this.check();
+    });
+    w.on('error', () => w.close());
+    return w;
+  }
+
+  private check() {
+    const now = this.get();
+    const text = JSON.stringify(now);
+    if (text === this.last) return;
+    this.last = text;
+    for (const l of this.listeners) l(now);
+  }
+}

@@ -5,23 +5,13 @@ import {FitAddon} from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import {StackItem} from '@astryxdesign/core/Layout';
 import {Text} from '@astryxdesign/core/Text';
+import {followLook, terminalLook} from './termLook';
 
-// Read colours from the theme so the terminal matches the app.
-export function themeColors() {
-  const css = getComputedStyle(document.documentElement);
-  const v = (name: string) => css.getPropertyValue(name).trim() || undefined;
-  return {
-    background: v('--color-background-body'),
-    foreground: v('--color-text-primary'),
-    cursor: v('--color-text-primary'),
-    selectionBackground: v('--color-background-selected') ?? v('--color-background-hover'),
-  };
-}
 
 export const xtermOptions = () => ({
   fontFamily: 'Cascadia Mono, Consolas, monospace',
   fontSize: 13,
-  theme: themeColors(),
+  ...terminalLook(), // the app's colours, light or dark
   allowProposedApi: false,
 });
 
@@ -39,6 +29,7 @@ export default function Terminal({id, onOutput, isHidden}: {id: string; onOutput
     term.loadAddon(fit);
     term.open(host.current as HTMLElement);
     fit.fit();
+    const offLook = followLook(term);
 
     const offData = window.crewsync.pty.onData((tid, data) => {
       if (tid !== id) return;
@@ -60,6 +51,7 @@ export default function Terminal({id, onOutput, isHidden}: {id: string; onOutput
       input.dispose();
       offData();
       offExit();
+      offLook();
       window.crewsync.pty.kill(id);
       term.dispose();
     };

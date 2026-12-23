@@ -1,6 +1,6 @@
 // CrewSync desktop: Electron main process. Owns real terminals (node-pty)
 // and reads the project's room settings; the window only draws.
-import {app, BrowserWindow, dialog, ipcMain, nativeTheme, screen, shell} from 'electron';
+import {app, BrowserWindow, dialog, ipcMain, screen, shell} from 'electron';
 import {existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import ignore from 'ignore';
 import {randomUUID} from 'node:crypto';
@@ -9,6 +9,8 @@ import {FileSync} from './files';
 import {detectAgents, removeGeminiSettings, writeGeminiSettings} from './agents';
 import {inviteLink, parseAppLink, type PeerPayload} from '@crewsync/shared';
 import {Updates} from './updates';
+import {LaptopSettingsFile} from './laptop-settings';
+import {setUpSettings, windowColor} from './look';
 import {homedir} from 'node:os';
 import {join, relative, resolve, sep} from 'node:path';
 import type {IPty} from 'node-pty';
@@ -27,6 +29,7 @@ function pty() {
 let projectDir = resolve(process.env.CREWSYNC_PROJECT ?? process.cwd());
 const crewsyncHome = resolve(process.env.CREWSYNC_HOME ?? join(homedir(), '.crewsync'));
 
+const laptop = new LaptopSettingsFile(crewsyncHome);
 const lastProjectFile = () => join(crewsyncHome, 'last-project.json');
 
 function rememberProject(dir: string) {
@@ -250,8 +253,6 @@ ipcMain.handle('crewsync:split-work', async (_e, goal: string) => {
 let win: BrowserWindow | null = null;
 
 function createWindow() {
-  // The app is dark-only for now; light mode is not designed yet.
-  nativeTheme.themeSource = 'dark';
   // Test windows go on screen 1 (the primary display).
   const primary = screen.getPrimaryDisplay().workArea;
   win = new BrowserWindow({
@@ -262,7 +263,7 @@ function createWindow() {
     minWidth: 900,
     minHeight: 560,
     title: 'CrewSync',
-    backgroundColor: '#161618',
+    backgroundColor: windowColor(),
     autoHideMenuBar: true,
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
@@ -595,6 +596,8 @@ app.whenReady().then(() => {
   if (!isOnlyOne) return;
   pickStartProject();
   takeLink(process.argv);
+  setUpSettings(laptop, () => [win]);
+  laptop.watch();
   createWindow();
   syncFiles();
   applyLinks(appSettings().links);

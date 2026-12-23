@@ -4,6 +4,7 @@ import {Terminal as XTerm} from '@xterm/xterm';
 import {FitAddon} from '@xterm/addon-fit';
 import {StackItem} from '@astryxdesign/core/Layout';
 import {xtermOptions} from './Terminal';
+import {followLook} from './termLook';
 import type {TermStore} from './useRoom';
 
 export default function WatchTerminal({from, store}: {from: string; store: TermStore}) {
@@ -15,6 +16,7 @@ export default function WatchTerminal({from, store}: {from: string; store: TermS
     term.loadAddon(fit);
     term.open(host.current as HTMLElement);
     fit.fit();
+    const offLook = followLook(term);
     term.write(store.history(from));
     const off = store.subscribe((f, data) => {
       if (f !== from) return;
@@ -25,6 +27,7 @@ export default function WatchTerminal({from, store}: {from: string; store: TermS
     ro.observe(host.current as HTMLElement);
     return () => {
       off();
+      offLook();
       ro.disconnect();
       term.dispose();
     };

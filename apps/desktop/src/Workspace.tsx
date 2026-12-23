@@ -48,6 +48,7 @@ import {clashes, redactSecrets, TERM_CHUNK_LIMIT, type ClientMessage, type RoomS
 import BoardPanel from './BoardPanel';
 import {AppSettings, InviteLinkDialog, UpdateButton} from './AppExtras';
 import {Switch} from '@astryxdesign/core/Switch';
+import {LookSettings} from './Look';
 import ClaimsPanel from './ClaimsPanel';
 import ProjectPanel from './ProjectPanel';
 import FilesPanel, {IncomingNotice, useFiles} from './FilesPanel';
@@ -355,6 +356,7 @@ export default function Workspace() {
               send={send}
               onChanged={reload}
             />
+            <LookSettings />
             <AppSettings />
             <VStack gap={2}>
               <Text type="label" color="secondary">
