@@ -17,6 +17,7 @@ import {setUpAppShare} from './app-share-window';
 import {setUpPictures} from './pictures-window';
 import {registerGit} from './git-ipc';
 import {setupGuardrails, type GuardrailSettings} from './guardrails';
+import {startQuality} from './quality';
 import {homedir} from 'node:os';
 import {join, relative, resolve, sep} from 'node:path';
 import type {IPty} from 'node-pty';
@@ -648,6 +649,15 @@ app.whenReady().then(async () => {
   pickStartProject();
   takeLink(process.argv);
   createWindow();
+  startQuality({
+    project: () => projectDir,
+    home: crewsyncHome,
+    room: () => readJson<RoomSettings>(roomFile()),
+    myId: () => readJson<{id: string}>(identityFile())?.id,
+    window: () => win,
+    env: terminalEnv,
+    files: () => fileSync,
+  });
   syncFiles();
   guardrails.sync();
   applyLinks(appSettings().links);

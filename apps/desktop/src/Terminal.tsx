@@ -25,6 +25,9 @@ export const xtermOptions = () => ({
   allowProposedApi: false,
 });
 
+/** What each terminal shows now, as plain lines (a bug snapshot can include it). */
+export const terminalText = new Map<string, (lines: number) => string>();
+
 /** Your own terminal. `onOutput` gets everything the shell prints (used to share it with the room). */
 export default function Terminal({id, onOutput, isHidden}: {id: string; onOutput?: (data: string) => void; isHidden?: boolean}) {
   const output = useRef(onOutput);
@@ -39,6 +42,17 @@ export default function Terminal({id, onOutput, isHidden}: {id: string; onOutput
     term.loadAddon(fit);
     term.open(host.current as HTMLElement);
     fit.fit();
+    terminalText.set(id, n => {
+      const b = term.buffer.active;
+      const out: string[] = [];
+      for (let i = Math.max(0, b.length - n - term.rows); i < b.length; i++) {
+        const l = b.getLine(i);
+        const text = l?.translateToString(true) ?? '';
+        if (l?.isWrapped && out.length) out[out.length - 1] += text;
+        else out.push(text);
+      }
+      return out.join('\n').trimEnd().split('\n').slice(-n).join('\n');
+    });
 
     const offData = window.crewsync.pty.onData((tid, data) => {
       if (tid !== id) return;
@@ -57,6 +71,7 @@ export default function Terminal({id, onOutput, isHidden}: {id: string; onOutput
     ro.observe(host.current as HTMLElement);
     return () => {
       ro.disconnect();
+      terminalText.delete(id);
       input.dispose();
       offData();
       offExit();

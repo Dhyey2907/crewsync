@@ -1,0 +1,28 @@
+scripts/quality-room.mjs, 2026-12-23, two real windows, local relay, no AI
+
+ok   Nobody allowed it: Ana sees that Ben hasn't
+ok   And nothing ran on either laptop
+ok   Ana sees that Ben allows it now
+ok   Ana sees Ben's laptop working
+ok   One press: Ana green, Ben red
+ok   The failing part of Ben's tests is readable on Ana's screen
+ok   Ben's password in his output is blanked out
+ok   Ben sees the same about Ana
+ok   Each ran once, only its own build and test (build test / build test)
+ok   A changed command waits for Ben, and Ana sees that
+ok   Pressing again runs nothing new at Ben (build test)
+ok   After his OK it runs, with the new command (build test build other)
+ok   Ana is warned about two versions of zod
+ok   Ben is warned too
+ok   The same version on both sides is only mentioned
+ok   The Room tab says it as well
+ok   When Ben picks the same version the warning goes
+ok   Ben sees exactly what goes out before sending
+ok   His password is already blanked out there
+ok   Nothing has reached Ana yet
+ok   Ben is told it arrived
+ok   Ana gets a notice in the room
+ok   She can read the error, the steps and the file
+ok   It lies in a separate folder
+ok   Ana's project is untouched
+PASS

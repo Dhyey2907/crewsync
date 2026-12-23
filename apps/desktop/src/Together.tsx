@@ -315,6 +315,12 @@ export function useSpendToday(state: RoomState | null, myId: string | undefined)
     localStorage.setItem(SPEND_KEY, JSON.stringify(s));
     setSpent(s.total);
   }, [cost]);
+  // Background answers (AI reviews, merging) add their cost through addSpend in src/quality/spend.ts.
+  useEffect(() => {
+    const h = (e: Event) => setSpent((e as CustomEvent<number>).detail);
+    window.addEventListener('crewsync:spend', h);
+    return () => window.removeEventListener('crewsync:spend', h);
+  }, []);
   return spent;
 }
 

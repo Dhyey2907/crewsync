@@ -10,6 +10,7 @@ import {parseTrackingMessage, parseUsageSession, type Milestone, type RoomGoal, 
 import {parseIssueRef, type IssueRef} from './github';
 import {parseGitStatus, type GitStatus, type GitStatusMessage} from './git-status';
 import {parseGuardrailMessage, type AccessRequest, type AccessResult, type GuardrailMessage, type ProtectedPath, type RoomRules, type UndoRequest} from './guardrails';
+import type {QualityPayload} from './quality';
 
 export const PROTOCOL_VERSION = 1;
 
@@ -464,7 +465,9 @@ export type PeerPayload =
   /** One slice of one file version. prevHash is the version the sender changed (null if new to them). */
   | {kind: 'file'; path: string; hash: string; prevHash: string | null; size: number; chunk: number; chunks: number; data: string; reason: 'changed' | 'catch-up'}
   /** An AI's change was undone and the file it had made is gone: `was` is the version that went. */
-  | {kind: 'withdrawn'; files: Array<{path: string; was: string}>};
+  | {kind: 'withdrawn'; files: Array<{path: string; was: string}>}
+  /** Project health, dependency guard and bug snapshots (quality.ts). */
+  | QualityPayload;
 
 /** sha256 hex is 64 characters; paths must stay inside the project. */
 export function isSafeSharedPath(p: string): boolean {

@@ -67,6 +67,10 @@ export class FileSync {
   private gitignore: Ignore = ignore();
   private held = new Map<string, string>();
   enabled = false;
+  /** Keep a copy of the last version both sides had of each text file (the merge helper needs it). */
+  static keepCommon = true;
+  /** Told about every changed version that arrives, with the version before it (for AI reviews). */
+  static onReceived: ((from: string, path: string, before: string | null, after: string) => void) | null = null;
 
   constructor(
     private project: string,
@@ -174,8 +178,10 @@ export class FileSync {
       else {
         this.state.base[path] ??= r.hash;
         this.state.common[path] ??= r.hash;
+        if (this.state.common[path] === r.hash) this.saveCommon(r.hash, r.data);
       }
     }
+    this.cleanCommon();
     this.saveState();
     this.watcher = watch(this.project, {recursive: true}, (_ev, name) => {
       if (!name) return;
@@ -309,6 +315,7 @@ export class FileSync {
       // Already the same here: remember it as the common version.
       this.state.base[path] = hash;
       this.state.common[path] = hash;
+      this.saveCommon(hash, data);
       this.state.inbox = this.state.inbox.filter(e => e.path !== path);
       this.saveState();
       this.changed();
@@ -319,6 +326,7 @@ export class FileSync {
     // Clean when this laptop's copy is missing, is the version they changed, or has not been edited
     // here since the last version both sides had. Anything else was changed on both sides: a conflict.
     const common = this.state.common[path] ?? null;
+    if (reason === 'changed' && isText(data)) FileSync.onReceived?.(from, path, this.commonText(path) ?? this.localText(path), data.toString('utf8'));
     const clean = local === null || local === prevHash || local === common;
     const entry: InboxEntry = {id: randomUUID(), path, from, hash, prevHash, size: data.length, reason, status: clean ? 'ready' : 'conflict', at: Date.now()};
     this.state.inbox = [...this.state.inbox.filter(e => !(e.path === path && e.from === from)), entry];
@@ -360,7 +368,9 @@ export class FileSync {
       mkdirSync(dirname(target), {recursive: true});
       this.state.base[e.path] = e.hash; // set first so the watcher does not send it straight back
       this.state.common[e.path] = e.hash;
-      writeFileSync(target, readFileSync(blob));
+      const data = readFileSync(blob);
+      this.saveCommon(e.hash, data);
+      writeFileSync(target, data);
     }
     this.state.inbox = this.state.inbox.filter(e => !ids.includes(e.id));
     this.saveState();
@@ -383,6 +393,82 @@ export class FileSync {
     const dir = this.dir('incoming');
     if (!existsSync(dir)) return;
     for (const f of readdirSync(dir)) if (!keep.has(f)) rmSync(join(dir, f), {force: true});
+  }
+
+  // ---------- merging (the merge helper, electron/quality/merge.ts) ----------
+
+  private saveCommon(hash: string, data: Buffer) {
+    if (!FileSync.keepCommon || data.length > 500_000 || !isText(data) || existsSync(this.dir('common', hash))) return;
+    mkdirSync(this.dir('common'), {recursive: true});
+    writeFileSync(this.dir('common', hash), data);
+  }
+  private cleanCommon() {
+    if (!existsSync(this.dir('common'))) return;
+    const keep = new Set(FileSync.keepCommon ? Object.values(this.state.common) : []);
+    for (const f of readdirSync(this.dir('common'))) if (!keep.has(f)) rmSync(this.dir('common', f), {force: true});
+  }
+  private commonText(path: string): string | null {
+    try {
+      return readFileSync(this.dir('common', this.state.common[path] ?? '-'), 'utf8');
+    } catch {
+      return null;
+    }
+  }
+  private localText(path: string): string | null {
+    try {
+      const data = readFileSync(this.abs(path));
+      return isText(data) ? data.toString('utf8') : null;
+    } catch {
+      return null;
+    }
+  }
+  /** The last version of this file both sides had. */
+  commonHash(path: string): string | null {
+    return this.state.common[path] ?? null;
+  }
+  /** Read one file by the same rules as sharing it: refused if it is ignored, secret or too big. */
+  readShareable(path: string) {
+    this.loadGitignore();
+    return this.read(path);
+  }
+  /** Whether a name is one that is never shared or taken in. */
+  refuses(path: string): string | null {
+    this.loadGitignore();
+    return this.skipReason(path);
+  }
+
+  /** Both versions of a conflicting file, and the one they started from if it is still here. */
+  mergeInputs(id: string): {path: string; from: string; base: string | null; mine: string; theirs: string} | {error: string} {
+    const e = this.state.inbox.find(x => x.id === id);
+    if (!e) return {error: 'That change is gone'};
+    const mine = this.localText(e.path);
+    let theirs: Buffer;
+    try {
+      theirs = readFileSync(this.dir('incoming', e.hash));
+    } catch {
+      return {error: 'Their version is gone'};
+    }
+    if (mine === null || !isText(theirs)) return {error: "This isn't a text file, so it can't be merged"};
+    return {path: e.path, from: e.from, base: this.commonText(e.path), mine, theirs: theirs.toString('utf8')};
+  }
+
+  /** Save a merged file the person agreed to. Refused if their copy changed since the merge was made. */
+  saveMerge(id: string, merged: string, mineWas: string): {ok: boolean; error?: string} {
+    const e = this.state.inbox.find(x => x.id === id);
+    if (!e) return {ok: false, error: 'That change is gone, or a newer one arrived. Merge again.'};
+    if (this.localText(e.path) !== mineWas) return {ok: false, error: 'Your file changed in the meantime. Merge again.'};
+    this.makeRestorePoint(`Before merging ${e.path}`, [e.path]);
+    // The merge continues from their version, so it reaches them (and everyone) as a clean update.
+    this.state.base[e.path] = e.hash;
+    this.state.common[e.path] = e.hash;
+    this.saveCommon(e.hash, readFileSync(this.dir('incoming', e.hash)));
+    writeFileSync(this.abs(e.path), merged);
+    this.state.inbox = this.state.inbox.filter(x => x.id !== id);
+    this.saveState();
+    this.cleanBlobs();
+    this.activity(`merged ${e.path}`);
+    this.changed();
+    return {ok: true};
   }
 
   // ---------- restore points ----------

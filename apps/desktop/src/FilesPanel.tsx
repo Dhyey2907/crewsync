@@ -12,6 +12,7 @@ import {Heading} from '@astryxdesign/core/Text';
 import {CodeBlock} from '@astryxdesign/core/CodeBlock';
 import type {RoomState} from '@crewsync/shared';
 import type {FilesView} from '../electron/files';
+import MergeButton from './quality/MergeButton';
 
 const OFF: FilesView = {enabled: false, auto: false, shared: 0, inbox: [], heldBack: [], restorePoints: []};
 
@@ -95,9 +96,10 @@ export default function FilesPanel(props: {view: FilesView; refresh: () => void;
                 description={
                   <VStack gap={2}>
                     <Text type="supporting" color="secondary">
-                      {name(e.from)} changed it and so did you. Pick one; the other is kept in a restore point.
+                      {name(e.from)} changed it and so did you. Merge both, or pick one. Your version is kept in a restore point.
                     </Text>
-                    <HStack gap={2}>
+                    <HStack gap={2} wrap="wrap">
+                      <MergeButton id={e.id} from={name(e.from)} onSaved={props.refresh} />
                       <Button label="Review" size="sm" variant="ghost" onClick={() => openReview(e.id)} />
                       <Button label="Take theirs" size="sm" onClick={() => act(window.crewsync.files.bringIn([e.id]))} />
                       <Button label="Keep mine" size="sm" variant="ghost" onClick={() => act(window.crewsync.files.keepMine(e.id))} />
