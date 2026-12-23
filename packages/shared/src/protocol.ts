@@ -467,6 +467,9 @@ export const FILE_SIZE_LIMIT = 2_000_000;
 export type FileEntry = {path: string; hash: string; size: number};
 
 export type PeerPayload =
+  | import('./replay').ReplayMessage
+  | import('./cursor').CursorMessage
+  | import('./pair').PairMessage
   /** "Tell me what you have": sent when someone connects or turns file sharing on. */
   | {kind: 'manifest_request'}
   /** The files this person shares, by hash. */

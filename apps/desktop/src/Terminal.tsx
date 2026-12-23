@@ -5,31 +5,21 @@ import {FitAddon} from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import {StackItem} from '@astryxdesign/core/Layout';
 import {Text} from '@astryxdesign/core/Text';
+import {followLook, terminalLook} from './termLook';
 
-// Read colours from the theme so the terminal matches the app.
-export function themeColors() {
-  const css = getComputedStyle(document.documentElement);
-  const v = (name: string) => css.getPropertyValue(name).trim() || undefined;
-  return {
-    background: v('--color-background-body'),
-    foreground: v('--color-text-primary'),
-    cursor: v('--color-text-primary'),
-    selectionBackground: v('--color-background-selected') ?? v('--color-background-hover'),
-  };
-}
 
 export const xtermOptions = () => ({
   fontFamily: 'Cascadia Mono, Consolas, monospace',
   fontSize: 13,
-  theme: themeColors(),
+  ...terminalLook(), // the app's colours, light or dark
   allowProposedApi: false,
 });
 
 /** What each terminal shows now, as plain lines (a bug snapshot can include it). */
 export const terminalText = new Map<string, (lines: number) => string>();
 
-/** Your own terminal. `onOutput` gets everything the shell prints (used to share it with the room). */
-export default function Terminal({id, onOutput, isHidden}: {id: string; onOutput?: (data: string) => void; isHidden?: boolean}) {
+/** Your own terminal. `onOutput` is called each time something new is on its screen (used to share it with the room). */
+export default function Terminal({id, onOutput, isHidden}: {id: string; onOutput?: (term: XTerm) => void; isHidden?: boolean}) {
   const output = useRef(onOutput);
   output.current = onOutput;
   const host = useRef<HTMLElement | null>(null);
@@ -53,11 +43,11 @@ export default function Terminal({id, onOutput, isHidden}: {id: string; onOutput
       }
       return out.join('\n').trimEnd().split('\n').slice(-n).join('\n');
     });
+    const offLook = followLook(term);
 
     const offData = window.crewsync.pty.onData((tid, data) => {
       if (tid !== id) return;
-      term.write(data);
-      output.current?.(data);
+      term.write(data, () => output.current?.(term));
     });
     const offExit = window.crewsync.pty.onExit((tid, code) => tid === id && term.write(`\r\n[shell ended with code ${code}]\r\n`));
     void window.crewsync.pty.spawn(id, term.cols, term.rows).then(r => {
@@ -75,6 +65,7 @@ export default function Terminal({id, onOutput, isHidden}: {id: string; onOutput
       input.dispose();
       offData();
       offExit();
+      offLook();
       window.crewsync.pty.kill(id);
       term.dispose();
     };

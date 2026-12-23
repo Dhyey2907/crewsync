@@ -5,7 +5,6 @@ import {useCallback, useEffect, useRef, useState, type CSSProperties, type React
 import {Layout, LayoutContent, LayoutPanel, LayoutFooter, LayoutHeader, Stack, StackItem, HStack, VStack} from '@astryxdesign/core/Layout';
 import {AvatarGroup} from '@astryxdesign/core/AvatarGroup';
 import {MoreMenu} from '@astryxdesign/core/MoreMenu';
-import {DropdownMenu} from '@astryxdesign/core/DropdownMenu';
 import {ResizeHandle, useResizable} from '@astryxdesign/core/Resizable';
 import {Text, Heading} from '@astryxdesign/core/Text';
 import {TabList, Tab} from '@astryxdesign/core/TabList';
@@ -46,7 +45,7 @@ import {TermStore} from './useRoom';
 import {Badge} from '@astryxdesign/core/Badge';
 import {Card} from '@astryxdesign/core/Card';
 import {Grid} from '@astryxdesign/core/Grid';
-import {clashes, redactSecrets, TERM_CHUNK_LIMIT, type ClientMessage, type RoomState} from '@crewsync/shared';
+import {clashes, TERM_CHUNK_LIMIT, type ClientMessage, type RoomState} from '@crewsync/shared';
 import BoardPanel from './BoardPanel';
 import {PhoneSettings} from './PhoneSettings';
 import {BridgeSettings, useBridge} from './BridgeSettings';
@@ -69,6 +68,14 @@ import {CatchUpCard, LeavingCards, useAway} from './CatchUp';
 import {useExpertAnswers, useSideSpend} from './AskExpert';
 import {boardPrompt, StartTaskDialog, useCosts, type ToStart} from './StartTask';
 import {Switch} from '@astryxdesign/core/Switch';
+import {LookSettings, useLaptopSettings} from './Look';
+import type {Terminal as XTerm} from '@xterm/xterm';
+import {SharedScreen} from './sharedScreen';
+import {CloseDialog, TraySettings, useSummary} from './Mini';
+import {ProjectMenu, ProjectSettings, useProjects} from './Projects';
+import EditorPane, {EditorSettings, useOpenFiles} from './EditorPane';
+import {PairAsk, PairBar, PairRequest, PairSettings, PairTerminal, usePair} from './PairMode';
+import {ReplayAsks, ReplayKeepers, ReplayPanel, ReplaySettings, useCrewNow, useReplayView} from './Replay';
 import ClaimsPanel from './ClaimsPanel';
 import ProjectPanel from './ProjectPanel';
 import FilesPanel, {IncomingNotice, useFiles} from './FilesPanel';
@@ -93,25 +100,27 @@ const styles: Record<string, CSSProperties> = {
 
 type View = 'git' | 'project' | 'files' | 'notes' | 'claims' | 'chat' | 'sharing' | 'rules' | 'back';
 
-/** Batches your terminal output, hides secrets, and sends it to the room while sharing is on. */
+/** While sharing is on, sends what changed on your terminal's screen to the room, with secrets covered. */
 function useTerminalSharing(isOn: boolean, send: (m: ClientMessage) => boolean) {
-  const pending = useRef('');
+  const term = useRef<XTerm | null>(null);
+  const screen = useRef<SharedScreen | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const on = useRef(isOn);
   on.current = isOn;
+  // What was on the screen before sharing began stays private.
+  useEffect(() => {
+    screen.current = isOn && term.current ? new SharedScreen(term.current, TERM_CHUNK_LIMIT, true) : null;
+  }, [isOn]);
   return useCallback(
-    (data: string) => {
+    (from: XTerm) => {
+      term.current = from;
       if (!on.current) return;
-      pending.current += data;
+      if (screen.current?.term !== from) screen.current = new SharedScreen(from, TERM_CHUNK_LIMIT, false);
       if (timer.current) return;
       timer.current = setTimeout(() => {
         timer.current = null;
-        let out = redactSecrets(pending.current);
-        pending.current = '';
-        while (out.length && on.current) {
-          send({type: 'term', data: out.slice(0, TERM_CHUNK_LIMIT)});
-          out = out.slice(TERM_CHUNK_LIMIT);
-        }
+        if (!on.current || !screen.current) return;
+        for (const data of screen.current.update()) send({type: 'term', data});
       }, 120);
     },
     [send],
@@ -156,7 +165,8 @@ function LiveFeed({state, myId, onLookBack}: {state: RoomState; myId: string | u
   );
 }
 
-function WatchGrid({state, sharers, terms}: {state: RoomState | null; sharers: string[]; terms: TermStore}) {
+function WatchGrid({state, sharers, terms, pair}: {state: RoomState | null; sharers: string[]; terms: TermStore; pair: ReturnType<typeof usePair>}) {
+  const typesIn = pair.mine?.state === 'on' ? pair.mine.id : null;
   if (!sharers.length) {
     return (
       <EmptyState
@@ -176,10 +186,12 @@ function WatchGrid({state, sharers, terms}: {state: RoomState | null; sharers: s
               <Avatar name={name(id)} size="sm" tooltip={false} />
               <Text weight="semibold">{name(id)}</Text>
               <Text type="supporting" color="secondary">
-                live, read-only
+                {id === typesIn ? 'live, you can type here' : 'live, read-only'}
               </Text>
+              <StackItem size="fill" />
+              <PairAsk id={id} name={name(id)} view={pair} />
             </HStack>
-            <WatchTerminal from={id} store={terms} />
+            {id === typesIn ? <PairTerminal from={id} store={terms} /> : <WatchTerminal from={id} store={terms} />}
           </VStack>
         </Card>
       ))}
@@ -375,7 +387,11 @@ export default function Workspace() {
     setTermTab('preview');
   };
   const [sideSpend, addSideSpend] = useSideSpend();
-  const spentToday = useSpendToday(state, config?.identity?.id) + sideSpend;
+  const projects = useProjects();
+  const openFiles = useOpenFiles();
+  const editorOn = !!useLaptopSettings()[0]?.editor;
+  const spentHere = useSpendToday(state, config?.identity?.id) + sideSpend;
+  const spentToday = spentHere + projects.spentElsewhere; // the daily limit is for the person, not per project
   const tw = config?.room?.teamwork;
   const {costs, ranOn} = useCosts(state, config?.identity?.id, isOn(tw, 'costs'));
   const [toStart, setToStart] = useState<ToStart | null>(null);
@@ -393,6 +409,15 @@ export default function Workspace() {
   const members = (state?.members ?? []).filter(m => !m.hasLeft);
   const online = members.filter(m => m.online).length;
   const projectName = (config?.projectDir ?? '').split(/[\\/]/).filter(Boolean).pop() ?? 'Project';
+  useCrewNow(state, me?.id, status, terms);
+  const replay = useReplayView();
+  const pair = usePair();
+  // They would type blind, and I'd have no reason to look: no shared terminal, no typing.
+  const canPair = shareTerminal && status === 'connected';
+  useEffect(() => {
+    if (!canPair && pair.guest) window.crewsync.pair.stop();
+  }, [canPair, pair.guest]);
+  useSummary(state, me?.id, config ? projectName : '', aiWaiting, spentHere, pair.guest?.name ?? null);
 
   const activity: Array<{id: View; label: string; icon: typeof UserGroupIcon}> = [
     {id: 'chat', label: 'Chat', icon: ChatBubbleLeftRightIcon},
@@ -413,7 +438,20 @@ export default function Workspace() {
       </Heading>
       <StackItem size="fill" style={styles.sideScroll}>
         {view === 'git' && <GitPanel state={state} canSend={status === 'connected'} send={send} />}
-        {view === 'project' && <ProjectPanel state={state} myId={me?.id} />}
+        {view === 'project' && (
+          <ProjectPanel
+            state={state}
+            myId={me?.id}
+            onOpen={
+              editorOn
+                ? path => {
+                    openFiles.open(path);
+                    setCenterTab('editor');
+                  }
+                : undefined
+            }
+          />
+        )}
         {view === 'files' && <FilesPanel view={files.view} refresh={files.refresh} state={state} inRoom={!!config?.room} onChanged={reload} />}
         {view === 'notes' && <NotesPanel state={state} canSend={status === 'connected'} send={send} lastError={lastError} />}
         {view === 'claims' && <ClaimsPanel state={state} myId={me?.id} canSend={status === 'connected'} send={send} />}
@@ -438,6 +476,12 @@ export default function Workspace() {
             {state && me && <TrackingSettings state={state} myId={me.id} canSend={status === 'connected'} send={send} />}
             <GitSwitches inRoom={!!config.room} />
             <TeamworkSettings config={config} onChanged={reload} />
+            <LookSettings />
+            <TraySettings />
+            <ReplaySettings />
+            <ProjectSettings />
+            <EditorSettings />
+            <PairSettings />
             <AppSettings />
             <BrowserSettings onChanged={reload} />
             <PictureSettings onChanged={reload} />
@@ -470,10 +514,7 @@ export default function Workspace() {
             <Divider orientation="vertical" />
             <HStack gap={1.5} vAlign="center">
               <StatusDot variant={statusVariant[status]} label={statusText[status]} />
-              <DropdownMenu
-                button={{label: projectName, size: 'sm', variant: 'ghost'}}
-                items={[{label: 'Open another project folder…', onClick: () => void window.crewsync.switchProject()}]}
-              />
+              <ProjectMenu name={projectName} projects={projects} />
               {!config?.room && (
                 <Text type="supporting" color="secondary">
                   Not in a room
@@ -495,6 +536,8 @@ export default function Workspace() {
             <StackItem size="fill" />
             <AppShareSign status={status} state={state} />
             <UpdateButton />
+            <CloseDialog />
+            <PairRequest view={pair} />
             {state && me && members.length > 0 && (
               <HStack gap={2} vAlign="center">
                 <RoomSearch state={state} myId={me.id} />
@@ -583,7 +626,7 @@ export default function Workspace() {
                     <LayoutContent padding={0}>
                       <Stack direction="vertical" style={styles.fill}>
                         {config?.room && <GuardrailNotices state={state} myId={me?.id} canSend={status === 'connected'} send={send} guard={guard} onReadRules={() => setView('rules')} onSay={setAiMessage} />}
-                        <TabList value={centerTab} onChange={setCenterTab} size="sm" hasDivider style={styles.tabListPadding}>
+                        <TabList value={centerTab === 'editor' && !openFiles.files.length ? 'room' : centerTab} onChange={setCenterTab} size="sm" hasDivider style={styles.tabListPadding}>
                           <Tab label="Room" value="room" />
                           <Tab
                             label="Board"
@@ -598,10 +641,29 @@ export default function Workspace() {
                           {hasTeamwork(tw) && <Tab label="Teamwork" value="teamwork" />}
                           <Tab label="Terminals" value="terminals" endContent={sharers.length ? <Badge label={String(sharers.length)} /> : undefined} />
                           <Tab label="Project health" value="health" endContent={quality.waiting ? <Badge label={String(quality.waiting)} /> : undefined} />
+                          {editorOn && openFiles.files.length > 0 && <Tab label="Editor" value="editor" />}
                         </TabList>
-                        <StackItem size="fill" style={styles.center}>
+                        <PairBar view={pair} onShow={() => setCenterTab('terminals')} />
+                        {editorOn && openFiles.files.length > 0 && (
+                          <StackItem size="fill" style={{minHeight: 0, display: centerTab === 'editor' ? undefined : 'none'}}>
+                            <EditorPane
+                              open={openFiles}
+                              isHidden={centerTab !== 'editor'}
+                              state={state}
+                              myId={me?.id}
+                              canSend={status === 'connected'}
+                              filesShared={config?.room?.files === true}
+                              send={send}
+                              colorOf={id => `var(--color-icon-${colorFor(id)})`}
+                            />
+                          </StackItem>
+                        )}
+                        <StackItem size="fill" style={{...styles.center, ...(centerTab === 'editor' && editorOn && openFiles.files.length > 0 ? {display: 'none'} : {})}}>
                           {centerTab === 'terminals' ? (
-                            <WatchGrid state={state} sharers={sharers} terms={terms} />
+                            <VStack gap={0}>
+                              <WatchGrid state={state} sharers={sharers} terms={terms} pair={pair} />
+                              <ReplayPanel view={replay} inRoom={!!config?.room} />
+                            </VStack>
                           ) : centerTab === 'browser' && browserOn() ? (
                             <BrowserPanel
                               state={state}
@@ -671,6 +733,7 @@ export default function Workspace() {
                               {me && awaySince && isOn(tw, 'catchUp') && <CatchUpCard state={state} myId={me.id} since={awaySince} onClose={closeCatchUp} />}
                               {me && isOn(tw, 'leaving') && <LeavingCards state={state} myId={me.id} canSend={status === 'connected'} send={send} onStart={setToStart} />}
                               <BackupNotices state={state} myId={me?.id} />
+                              <ReplayAsks view={replay} />
                               {aiWaiting && (
                                 <VStack paddingInline={4} paddingBlockStart={4}>
                                   <Banner
@@ -762,6 +825,7 @@ export default function Workspace() {
                                 <Text type="supporting" color="secondary">
                                   {shareTerminal && status === 'connected' ? 'Your crew can watch' : 'Only you can see this'}
                                 </Text>
+                                <ReplayKeepers view={replay} />
                               </HStack>
                               {(() => {
                                 const installed = (config?.agents ?? []).filter(a => a.installed);

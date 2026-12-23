@@ -10,6 +10,7 @@ import {appShareApi, browserApi, picturesApi} from './preload-browser';
 import {gitApi} from './git-bridge';
 import {guard} from './guardrails-bridge';
 import {quality} from './quality/preload';
+import {crewApi} from './preload-crew';
 
 export type CrewsyncConfig = {
   projectDir: string;
@@ -28,6 +29,7 @@ const api = {
   ...outsideApi,
   guard,
   quality,
+  ...crewApi,
   config: (): Promise<CrewsyncConfig> => ipcRenderer.invoke('crewsync:config'),
   setName: (name: string): Promise<Result> => ipcRenderer.invoke('crewsync:identity-set', name),
   createRoom: (relay: string): Promise<Result> => ipcRenderer.invoke('crewsync:room-create', relay),

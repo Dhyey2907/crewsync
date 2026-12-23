@@ -18,3 +18,6 @@ export * from './quality';
 export * from './models';
 export * from './teamwork';
 export * from './room-insight';
+export * from './replay';
+export * from './cursor';
+export * from './pair';
