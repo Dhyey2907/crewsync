@@ -1,6 +1,6 @@
 // The room's board: tasks and bugs in three columns. Anyone (or any AI) adds; people take, give back and
 // finish. Your role decides which free tasks are offered to you first.
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {VStack, HStack, StackItem} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
 import {Button} from '@astryxdesign/core/Button';
@@ -13,6 +13,7 @@ import {Selector} from '@astryxdesign/core/Selector';
 import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl';
 import {Dialog} from '@astryxdesign/core/Dialog';
 import {ROLES, looksSecret, type BoardTask, type ClientMessage, type RoomState} from '@crewsync/shared';
+import {useShown} from './jump';
 
 type Send = (m: ClientMessage) => boolean;
 const roleOptions = [{value: '', label: 'Anyone'}, ...ROLES.map(r => ({value: r, label: r}))];
@@ -25,6 +26,11 @@ export default function BoardPanel(props: {state: RoomState; myId: string; canSe
   const name = (id: string) => (id === myId ? 'You' : (state.members.find(m => m.id === id)?.name ?? id));
   const board = (state.board ?? []).filter(t => show === 'all' || t.kind === show);
   const iHost = state.host === myId;
+  const doneIds = (state.board ?? []).filter(t => t.status === 'done').map(t => t.id);
+  const {count: doneShown, marked} = useShown('task', doneIds, 15, show);
+  useEffect(() => {
+    if (marked) setShow('all');
+  }, [marked]);
   const columns: Array<{status: BoardTask['status']; title: string}> = [
     {status: 'todo', title: 'To do'},
     {status: 'doing', title: 'Doing'},
@@ -55,7 +61,7 @@ export default function BoardPanel(props: {state: RoomState; myId: string; canSe
       </HStack>
       <Grid columns={{minWidth: 260, max: 3, repeat: 'fit'}} gap={3}>
         {columns.map(col => {
-          const items = board.filter(t => t.status === col.status).slice(col.status === 'done' ? -15 : 0).reverse();
+          const items = board.filter(t => t.status === col.status).slice(col.status === 'done' ? -doneShown : 0).reverse();
           return (
             <VStack key={col.status} gap={2}>
               <Text type="label" color="secondary">
@@ -67,7 +73,7 @@ export default function BoardPanel(props: {state: RoomState; myId: string; canSe
                 </Text>
               )}
               {items.map(t => (
-                <Card key={t.id} padding={3} variant={t.kind === 'bug' ? 'red' : 'default'}>
+                <Card key={t.id} id={`task-${t.id}`} padding={3} variant={marked === t.id ? 'blue' : t.kind === 'bug' ? 'red' : 'default'}>
                   <VStack gap={2}>
                     <Text weight="semibold">{t.title}</Text>
                     {t.detail && (

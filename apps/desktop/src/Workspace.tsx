@@ -48,7 +48,8 @@ import {clashes, redactSecrets, TERM_CHUNK_LIMIT, type ClientMessage, type RoomS
 import BoardPanel from './BoardPanel';
 import ChatSettings from './ChatSettings';
 import {useMentionNotices} from './Mentions';
-import {useJump} from './jump';
+import {useJump, useShown} from './jump';
+import RoomSearch from './RoomSearch';
 import {useCrewPhotos} from './photos';
 import {CrewAvatar, StatusLine} from './Profile';
 import {AppSettings, InviteLinkDialog, UpdateButton} from './AppExtras';
@@ -95,7 +96,8 @@ function useTerminalSharing(isOn: boolean, send: (m: ClientMessage) => boolean) 
 
 function LiveFeed({state, myId}: {state: RoomState; myId: string | undefined}) {
   const name = (id: string) => (id === myId ? 'You' : (state.members.find(m => m.id === id)?.name ?? id));
-  const recent = state.log.slice(-10).reverse();
+  const {count, marked, showMore} = useShown('log', state.log.map(l => l.id), 10);
+  const recent = state.log.slice(-count).reverse();
   return (
     <VStack gap={2} paddingInline={4} paddingBlock={4}>
       <Heading level={3} accessibilityLevel={2}>
@@ -105,6 +107,8 @@ function LiveFeed({state, myId}: {state: RoomState; myId: string | undefined}) {
         {recent.map(l => (
           <ListItem
             key={l.id}
+            id={`log-${l.id}`}
+            isSelected={marked === l.id}
             startContent={<Avatar name={name(l.by)} size="xsm" tooltip={false} />}
             label={`${name(l.by)} ${l.by === myId ? l.text.replace(/\btheir\b/g, 'your') : l.text}`}
             endContent={
@@ -115,6 +119,11 @@ function LiveFeed({state, myId}: {state: RoomState; myId: string | undefined}) {
           />
         ))}
       </List>
+      {state.log.length > count && (
+        <HStack>
+          <Button label="Show earlier" size="sm" variant="ghost" onClick={showMore} />
+        </HStack>
+      )}
     </VStack>
   );
 }
@@ -429,6 +438,7 @@ export default function Workspace() {
             <UpdateButton />
             {state && me && members.length > 0 && (
               <HStack gap={2} vAlign="center">
+                <RoomSearch state={state} myId={me.id} />
                 <SplitWorkButton state={state} myId={me.id} canSend={status === 'connected'} send={send} />
                 <HandoffButton state={state} myId={me.id} canSend={status === 'connected'} send={send} />
                 <InviteButton isDisabled={status !== 'connected' || (!!state.hostOnlyInvites && state.host !== me.id)} />

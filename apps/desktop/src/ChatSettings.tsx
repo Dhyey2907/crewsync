@@ -9,6 +9,7 @@ const switches: Array<{pref: ChatPref; label: string; description: string}> = [
   {pref: 'polls', label: 'Pinned messages and votes', description: 'Off: both are hidden for you.'},
   {pref: 'mentions', label: 'Tell me when someone mentions me', description: 'A desktop notice when a message or note has @ and your name, even when CrewSync is in the background.'},
   {pref: 'profiles', label: "Show my crew's photos and statuses", description: 'Off: initials only. Your own are only shared if you set them, on your card.'},
+  {pref: 'search', label: 'Search the room', description: 'The search button in the top bar. It searches on this laptop only.'},
 ];
 
 function PrefSwitch({pref, label, description}: (typeof switches)[number]) {
