@@ -12,6 +12,9 @@ import {Updates} from './updates';
 import {registerPhones} from './phones';
 import {registerBridge, systemVault} from './bridge';
 import {codesignInfo, firstPrompt, isIdle, npmTool, pickShell, quote, selfTestLine, shellPath, typedLine, whyNoUpdates, withEnv} from './platform';
+import {CrewBrowser} from './browser';
+import {setUpAppShare} from './app-share-window';
+import {setUpPictures} from './pictures-window';
 import {homedir} from 'node:os';
 import {join, relative, resolve, sep} from 'node:path';
 import type {IPty} from 'node-pty';
@@ -259,6 +262,9 @@ ipcMain.handle('crewsync:split-work', async (_e, goal: string) => {
 });
 
 let win: BrowserWindow | null = null;
+const crewBrowser = new CrewBrowser(() => win, () => projectDir);
+setUpAppShare(() => win, () => projectDir, crewBrowser);
+setUpPictures(() => win, () => projectDir, crewBrowser);
 
 function createWindow() {
   // The app is dark-only for now; light mode is not designed yet.
@@ -575,7 +581,7 @@ ipcMain.handle('crewsync:preview-start', (_e, id: string) => {
     if (!m) return;
     opened = true;
     win?.webContents.send('crewsync:preview-url', m[0]);
-    if (!process.env.CREWSYNC_NO_OPEN) void shell.openExternal(m[0]);
+    if (!process.env.CREWSYNC_NO_OPEN && !crewBrowser.isShown) void shell.openExternal(m[0]);
   });
   // npm.cmd, not npm: PowerShell's script policy blocks npm.ps1 on many Windows setups.
   const cmd = `${npmTool(process.platform, 'npm')} run ${script}`;

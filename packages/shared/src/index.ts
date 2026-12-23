@@ -5,3 +5,6 @@ export * from './chat';
 export * from './polls';
 export * from './mentions';
 export * from './profile';
+export * from './browser';
+export * from './app-share';
+export * from './pictures';

@@ -1,4 +1,5 @@
 // One chat message: who, when, the text, its reactions and its replies, and what you can do with it.
+import {PictureOr} from './Pictures';
 import {HStack, VStack} from '@astryxdesign/core/Layout';
 import {Text} from '@astryxdesign/core/Text';
 import {Button} from '@astryxdesign/core/Button';
@@ -7,7 +8,7 @@ import {ListItem} from '@astryxdesign/core/List';
 import {MoreMenu} from '@astryxdesign/core/MoreMenu';
 import {Icon} from '@astryxdesign/core/Icon';
 import {CheckCircleIcon, EyeIcon, FaceSmileIcon, HandThumbUpIcon, HeartIcon, QuestionMarkCircleIcon} from '@heroicons/react/24/outline';
-import {REACTIONS, type ChatMessage, type ClientMessage, type Member, type Reaction} from '@crewsync/shared';
+import {REACTIONS, type ChatMessage, type ClientMessage, type Member, type Reaction, type RoomState} from '@crewsync/shared';
 import {usePref} from './chatPrefs';
 import {MentionText} from './Mentions';
 import {CrewAvatar} from './Profile';
@@ -25,6 +26,7 @@ const reactionLook: Record<Reaction, {label: string; icon: typeof HeartIcon}> = 
 
 export default function ChatMessageRow(props: {
   message: ChatMessage;
+  state: RoomState | null;
   myId: string | undefined;
   name: (id: string) => string;
   canSend: boolean;
@@ -93,7 +95,9 @@ export default function ChatMessageRow(props: {
               A reply in a thread
             </Text>
           )}
-          <MentionText text={c.text} members={props.members} myId={myId} />
+          <PictureOr message={c} state={props.state} myId={myId}>
+            <MentionText text={c.text} members={props.members} myId={myId} />
+          </PictureOr>
           {shown.length > 0 && (
             <HStack gap={1} wrap="wrap">
               {shown.map(r => {

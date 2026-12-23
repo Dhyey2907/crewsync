@@ -1,5 +1,6 @@
 // The room chat: everyone's messages, private ones, threads, and "@ai" for your own AI.
 import {BridgeNote} from './BridgeSettings';
+import {PictureButton} from './Pictures';
 import {useEffect, useRef, useState} from 'react';
 import {VStack, HStack, StackItem} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
@@ -99,7 +100,7 @@ export function ChatPanel(props: {
 
   if (!props.state) return <Text color="secondary">Join or create a room to chat with your crew.</Text>;
   const newestBy = new Map(shown.flatMap(t => (t.message && !t.message.ai ? [[t.message.by, t.message.id] as const] : [])));
-  const row = {myId: props.myId, name, canSend: props.canSend, send: props.send};
+  const row = {state: props.state, myId: props.myId, name, canSend: props.canSend, send: props.send};
   const pinned = new Set((props.state.pins ?? []).map(p => p.id));
   return (
     <VStack gap={3} height="100%">
@@ -115,7 +116,7 @@ export function ChatPanel(props: {
           <Divider />
         </VStack>
       )}
-      {!root && pollsOn && <PinnedStrip state={props.state} {...row} />}
+      {!root && pollsOn && <PinnedStrip {...row} />}
       <StackItem
         size="fill"
         ref={scroller}
@@ -137,7 +138,7 @@ export function ChatPanel(props: {
             <List density="compact">
               {shown.map(({message: c, poll}) =>
                 poll ? (
-                  <PollRow key={poll.id} poll={poll} state={props.state!} {...row} isMarked={markedPoll === poll.id} />
+                  <PollRow key={poll.id} poll={poll} {...row} isMarked={markedPoll === poll.id} />
                 ) : (
                   <ChatMessageRow
                     key={c.id}
@@ -187,6 +188,8 @@ export function ChatPanel(props: {
       />
       <HStack gap={2}>
         <Button label={root ? 'Reply' : 'Send'} variant="primary" size="sm" isDisabled={!props.canSend || !draft.trim() || !!secret || thinking} onClick={() => void post()} />
+        {/* From a private thread, a picture goes to the same person as the thread, never to the room. */}
+        <PictureButton state={props.state} myId={props.myId} canSend={props.canSend} send={props.send} to={root ? (privateTo ?? '') : props.to} thread={root?.id} />
         {!root && pollsOn && <StartVoteButton canSend={props.canSend} send={props.send} />}
       </HStack>
     </VStack>
