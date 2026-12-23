@@ -36,7 +36,8 @@ This is about the repository of the project you open in CrewSync, not CrewSync's
 
 ## Proof
 - `apps/desktop/test/git.test.ts`, `commit-message.test.ts`, `changelog.test.ts`, `github.test.ts` (with
-  `fake-gh.mjs`), `packages/relay/test/git-status.test.ts`, `github-board.test.ts`.
+  `fake-gh.mjs`), `packages/relay/test/git-status.test.ts`, `github-board.test.ts`,
+  `packages/mcp/test/describe-issues.test.ts`.
 - `scripts/git-github.mjs`: two real windows, throwaway repositories, a bare repository on disk as the remote, a
   stand-in for `gh`, and one small real-Claude commit message (`NO_AI=1` skips it).
 - The real `gh` was only used to read a public repository.
@@ -45,6 +46,7 @@ This is about the repository of the project you open in CrewSync, not CrewSync's
 - **Closing an issue and opening a pull request were never tried on the real GitHub**, only on the stand-in.
 - Pushing was only tried to a repository on disk, not over the internet with a sign-in.
 - Not tried on macOS or Linux.
+- No real AI has taken an issue task yet: only the text it would get was tested.
 - Marking issue text as a quote lowers the risk that an AI obeys it. It can't rule it out.
 - Only Claude Code writes commit messages. Only github.com, not GitHub Enterprise or GitLab.
 - Files are committed whole, not line by line. No pull, merge or branch switching.

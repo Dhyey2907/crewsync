@@ -32,7 +32,7 @@ git(P('ana'), 'remote', 'add', 'origin', `${T}/remote.git`);
 git(P('ana'), 'push', '-q', 'origin', 'main');
 git(P('ana'), 'checkout', '-qb', 'trip-prices');
 mkdirSync(`${T}/ben`, {recursive: true});
-git(`${T}/ben`, 'clone', '-q', `${T}/remote.git`, 'project');
+git(`${T}/ben`, 'clone', '-q', '-c', 'core.autocrlf=false', `${T}/remote.git`, 'project');
 me(P('ben'));
 git(P('ben'), 'checkout', '-qb', 'login');
 writeFileSync(`${P('ana')}/price.js`, 'export const total = (price, people) => {\n  if (people < 1) throw new Error("At least one person");\n  return price * people;\n};\n');

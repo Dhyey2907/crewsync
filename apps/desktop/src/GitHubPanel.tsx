@@ -125,7 +125,7 @@ export default function GitHubPanel(props: {state: RoomState | null; canSend: bo
             <VStack gap={2}>
               <Text weight="semibold">{`#${i.number} ${i.title}`}</Text>
               <Text type="supporting" color="secondary">{[`by ${i.author}`, ...i.labels].join(' · ')}</Text>
-              <HStack gap={1.5} wrap="wrap">
+              <HStack gap={1.5} vAlign="center" wrap="wrap">
                 <Button label="Read" size="sm" variant="ghost" onClick={() => setReading(i)} />
                 {onBoard(i.number) ? (
                   <Text type="supporting" color="secondary">On the board</Text>
