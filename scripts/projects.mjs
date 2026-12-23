@@ -17,11 +17,12 @@ check('Two projects are open, each in its own room', reg().length === 2);
 const ben = await join(band, 'ben', 'Ben (test)');
 const room = JSON.parse(readFileSync(`${BAND}/.crewsync/room.json`, 'utf8'));
 const say = message => fetch(`${room.relay}/rooms/${room.roomId}/send`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({memberId: idOf('ben'), message})});
-await trip.app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].focus()); await wait(500);
+// Windows doesn't let one app give another the focus, so put band-site out of sight to stop "looking" at it.
+await band.app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].minimize()); await wait(500);
 await say({type: 'chat', text: 'New song is up'});
 await say({type: 'chat', text: 'Have a listen'});
 const menu = () => trip.win.getByRole('button', {name: 'trip-planner', exact: true});
-check('The top bar counts what is new in the other project', await until(async () => /trip-planner\s*2/.test((await trip.win.locator('header').first().innerText()).replace(/\n/g, ' '))));
+check('The top bar counts what is new in the other project', await until(async () => /trip-planner\s*2/.test((await trip.win.locator('[aria-label="Room"]').first().innerText()).replace(/\n/g, ' '))));
 await menu().click();
 check('The list names the project and its count', await seen(trip, 'band-site · 2 new in chat'));
 await trip.win.screenshot({path: `${EV}/projects-menu.png`});
@@ -40,7 +41,7 @@ await trip.app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].re
 
 const ticks = () => readFileSync(`${TRIP}/ticks.txt`, 'utf8').trim().split(/\s+/).length;
 const before = ticks();
-process.kill(band.app.process().pid, 'SIGKILL');
+process.kill(reg().find(e => e.dir.endsWith('band-site')).pid, 'SIGKILL'); // CrewSync itself, not the wrapper that started it
 await wait(2500);
 check('One project killed hard: the other terminal keeps working', ticks() > before + 2, `${before} then ${ticks()}`);
 check('And it goes from the list', await until(() => trip.win.evaluate(() => window.crewsync.projects.view()).then(v => v.open.length === 1), 15000));
@@ -54,6 +55,7 @@ const shop = await until(() => reg().find(e => e.dir.endsWith('shop')), 20000);
 check('Opening another folder starts it next to this one', !!shop && shop.pid !== trip.app.process().pid, shop?.dir);
 check('Its window came up', await until(() => reg().find(e => e.dir.endsWith('shop'))?.summary.project === 'shop' && existsSync(`${home('ana')}/profile`), 10000));
 check('It took over the small choices', await until(() => !readdirSync(`${home('ana')}/first-choices`).length));
+await trip.app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].moveTop()); // a covered window isn't drawn
 await menu().click(); await wait(500);
 check('A project used before is offered again', await seen(trip, 'Open band-site'));
 await trip.win.screenshot({path: `${EV}/projects-recent.png`});

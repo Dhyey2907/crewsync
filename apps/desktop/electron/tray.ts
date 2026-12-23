@@ -187,7 +187,7 @@ export class CrewTray {
         backgroundColor: windowColor(),
         webPreferences: {preload: this.o.preload, contextIsolation: true, nodeIntegration: false, sandbox: false},
       });
-      this.mini.setAlwaysOnTop(true, 'floating');
+      this.mini.setAlwaysOnTop(true, 'screen-saver'); // on Windows the lower levels don't stay on top
       const m = this.mini;
       m.on('closed', () => {
         if (this.mini === m) this.mini = null;
