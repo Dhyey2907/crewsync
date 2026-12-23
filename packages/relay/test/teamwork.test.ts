@@ -178,7 +178,7 @@ test('catching up lists what others did since then, not your own work', () => {
   say('c', {type: 'handoff', to: 'a', task: 'Header', done: 'x', next: 'y', files: []});
   const text = JSON.stringify(catchUp(room.state, 'a', since));
   for (const has of ['Cat handed you', 'theirs.ts', 'Use SQLite', '1 new message']) assert.ok(text.includes(has), has);
-  for (const no of ['mine.ts', 'old news']) assert.ok(!text.includes(no), no);
+  for (const no of ['mine.ts', 'old news', 'a note:']) assert.ok(!text.includes(no), no);
 });
 
 test('a suggested model is followed only if its owner allows it', () => {

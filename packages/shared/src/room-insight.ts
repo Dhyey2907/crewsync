@@ -13,7 +13,7 @@ export function topicWords(text: string): string[] {
   return [...new Set(w.filter(x => !STOP.has(x)).map(x => (x.length > 3 ? x.replace(/s$/, '') : x)))];
 }
 
-const editedFile = (line: string) => line.match(/^(?:edited|wrote|changed) (\S.*)$/)?.[1];
+const editedFile = (line: string) => line.match(/^(?:edited|wrote|changed) (?!a note: |a file outside the project)(\S.*)$/)?.[1];
 
 // ---------- who knows this part of the code best ----------
 

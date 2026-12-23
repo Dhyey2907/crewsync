@@ -36,7 +36,7 @@ export default function PromptsPanel(props: {state: RoomState; myId: string; can
         <StackItem size="fill">
           <Text color="secondary">Prompts that worked, for the whole room. Using one puts it in your AI's input box. You read it and send it yourself.</Text>
         </StackItem>
-        <Button label="Save a prompt" size="sm" variant="primary" isDisabled={!props.canSend} onClick={() => setIsAdding(true)} />
+        <Button style={{flexShrink: 0}} label="Save a prompt" size="sm" variant="primary" isDisabled={!props.canSend} onClick={() => setIsAdding(true)} />
       </HStack>
       {!prompts.length && <Text color="secondary">No prompts yet. Save one that worked well, so nobody has to write it again.</Text>}
       {prompts.length > 0 && (

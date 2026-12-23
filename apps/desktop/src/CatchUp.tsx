@@ -120,6 +120,7 @@ export function LeavingCards(props: {state: RoomState; myId: string; canSend: bo
               <StackItem size="fill" />
               <Button
                 label="Take this over"
+                style={{flexShrink: 0}}
                 size="sm"
                 variant="primary"
                 isDisabled={!props.canSend}
@@ -129,7 +130,7 @@ export function LeavingCards(props: {state: RoomState; myId: string; canSend: bo
                   if (!(l.pipeline && l.how === 'left')) props.onStart({title: l.task, about: `Left by ${m.name}`, prompt: leavingPrompt(l, m.name)});
                 }}
               />
-              <Button label="Hide" size="sm" variant="ghost" onClick={() => setHidden([...hidden, l.at])} />
+              <Button style={{flexShrink: 0}} label="Hide" size="sm" variant="ghost" onClick={() => setHidden([...hidden, l.at])} />
             </HStack>
             <Text>
               <Text weight="semibold">Done: </Text>

@@ -29,7 +29,7 @@ export default function PipelinesPanel(props: Props) {
             work. For everyone else it waits until they take it.
           </Text>
         </StackItem>
-        <Button label="New pipeline" size="sm" variant="primary" isDisabled={!props.canSend} onClick={() => setIsAdding(true)} />
+        <Button style={{flexShrink: 0}} label="New pipeline" size="sm" variant="primary" isDisabled={!props.canSend} onClick={() => setIsAdding(true)} />
       </HStack>
       {!all.length && <Text color="secondary">No pipelines yet. For example: one person's AI plans, the next one builds, the last one tests.</Text>}
       {all.map(p => (
@@ -64,12 +64,12 @@ function PipelineCard({p, state, myId, canSend, send, onStart}: Props & {p: Pipe
           <VStack gap={0.5}>
             <Text weight="semibold">{p.title}</Text>
             <Text type="supporting" color="secondary">
-              {`${p.status === 'done' ? 'Finished' : p.status === 'stopped' ? 'Stopped' : `Step ${Math.min(done + 1, p.steps.length)} of ${p.steps.length}`} · started by ${name(p.by)} at ${time(p.at)}`}
+              {`${p.status === 'done' ? 'Finished' : p.status === 'stopped' ? 'Stopped' : `Step ${Math.min(done + 1, p.steps.length)} of ${p.steps.length}`} · started by ${p.by === myId ? 'you' : name(p.by)} at ${time(p.at)}`}
             </Text>
           </VStack>
           <StackItem size="fill" />
           {p.status === 'running' && mayRun && (
-            <Button label="Stop pipeline" size="sm" isDisabled={!canSend} onClick={() => send({type: 'pipeline_stop', id: p.id})} />
+            <Button style={{flexShrink: 0}} label="Stop pipeline" size="sm" isDisabled={!canSend} onClick={() => send({type: 'pipeline_stop', id: p.id})} />
           )}
         </HStack>
         <List hasDividers>
