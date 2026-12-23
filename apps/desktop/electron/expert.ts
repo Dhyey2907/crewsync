@@ -5,7 +5,7 @@
 // nothing in .gitignore, nothing that looks like it holds a key). It gets three tools, Read, Grep and Glob:
 // no edits, no commands, no web, no room tools, none of the person's own settings, plugins or MCP servers.
 import {spawn} from 'node:child_process';
-import {existsSync} from 'node:fs';
+import {existsSync, realpathSync} from 'node:fs';
 import {copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {dirname, join, relative, sep} from 'node:path';
@@ -69,7 +69,8 @@ export function expertArgs(o: {model?: ModelName | string; budget: number}): str
     '-p',
     '--tools', 'Read,Grep,Glob',
     '--permission-mode', 'dontAsk',
-    '--setting-sources', 'project',
+    '--restricted', // file tools stay inside the folder, no settings files, nothing that runs code
+    '--safe-mode', // none of the person's own CLAUDE.md, hooks, skills or plugins
     '--strict-mcp-config',
     '--mcp-config', '{"mcpServers":{}}',
     '--no-session-persistence',
@@ -88,7 +89,8 @@ export async function answerQuestion(o: {
   budget: number;
   env: Record<string, string>;
 }): Promise<ExpertResult> {
-  const dir = await mkdtemp(join(tmpdir(), 'crewsync-answer-'));
+  // The full name: Windows may give a short one (LONGNA~1), and Claude Code refuses to read through those.
+  const dir = await mkdtemp(join(realpathSync.native(tmpdir()), 'crewsync-answer-'));
   try {
     await copyShareable(o.project, dir);
     return await new Promise<ExpertResult>(done => {
