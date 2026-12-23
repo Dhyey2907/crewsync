@@ -48,6 +48,7 @@ import {clashes, redactSecrets, TERM_CHUNK_LIMIT, type ClientMessage, type RoomS
 import BoardPanel from './BoardPanel';
 import {KickoffButton, PendingTemplate} from './Kickoff';
 import {GoalCard, MilestoneBanner} from './Goal';
+import ProgressPanel, {TrackingSettings} from './ProgressPanel';
 import {AppSettings, InviteLinkDialog, UpdateButton} from './AppExtras';
 import {Switch} from '@astryxdesign/core/Switch';
 import ClaimsPanel from './ClaimsPanel';
@@ -357,6 +358,7 @@ export default function Workspace() {
               send={send}
               onChanged={reload}
             />
+            {state && me && <TrackingSettings state={state} myId={me.id} canSend={status === 'connected'} send={send} />}
             <AppSettings />
             <VStack gap={2}>
               <Text type="label" color="secondary">
@@ -491,11 +493,14 @@ export default function Workspace() {
                               return n ? <Badge label={String(n)} /> : undefined;
                             })()}
                           />
+                          <Tab label="Progress" value="progress" />
                           <Tab label="Terminals" value="terminals" endContent={sharers.length ? <Badge label={String(sharers.length)} /> : undefined} />
                         </TabList>
                         <StackItem size="fill" style={styles.center}>
                           {centerTab === 'terminals' ? (
                             <WatchGrid state={state} sharers={sharers} terms={terms} />
+                          ) : centerTab === 'progress' && state && me && status !== 'no-room' ? (
+                            <ProgressPanel state={state} myId={me.id} canSend={status === 'connected'} send={send} />
                           ) : centerTab === 'board' && state && me && status !== 'no-room' ? (
                             <VStack gap={0}>
                               {config?.room && (
