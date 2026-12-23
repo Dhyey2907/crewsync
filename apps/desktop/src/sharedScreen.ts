@@ -206,6 +206,7 @@ export class SharedScreen {
       // Absurdly many colours in one line: better without them than cut in half.
       if (head.length + step.length + tail.length > this.limit) step = step.replace(/\x1b\[[\d;]*m/g, '').slice(0, this.limit - head.length - tail.length);
       steps.push(step);
+      if (text !== '\x1b[0m') this.shown = true;
     });
     sent.top = top;
     for (const n of sent.lines.keys()) if (n < top) sent.lines.delete(n);
@@ -218,6 +219,7 @@ export class SharedScreen {
       this.setMark(offset);
     }
 
+    if (!this.shown) return []; // only a cursor on an empty screen: no reason to open an empty terminal for everyone
     const out: string[] = [];
     let body = '';
     for (const s of steps) {
@@ -233,6 +235,7 @@ export class SharedScreen {
     return out;
   }
   private where = '';
+  private shown = false;
 }
 
 /** Did this come from SharedScreen, so already covered? (Older versions send the shell's own output.) */

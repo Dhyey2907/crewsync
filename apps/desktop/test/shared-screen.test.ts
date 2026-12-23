@@ -111,7 +111,9 @@ test('what was there before sharing began stays private, also after a resize', a
   const x = pair();
   await write(x.mine, 'my private notes\r\nPS> ');
   x.screen = new SharedScreen(x.mine, LIMIT, true);
-  await x.out('dir\r\nfile.txt\r\nPS> ');
+  await x.out('\x1b[2;3H');
+  assert.equal(x.wire, '', 'moving the cursor alone shows nobody an empty terminal');
+  await x.out('\x1b[2;6Hdir\r\nfile.txt\r\nPS> ');
   x.mine.resize(50, 10);
   await x.out('cd x\r\n');
   assert.doesNotMatch(x.wire, /private notes/);
@@ -132,7 +134,8 @@ test('random output: the copy always matches', async () => {
         d += [() => 'word '.repeat(rnd(9)), () => '\r\n', () => `\x1b[${1 + rnd(12)};${1 + rnd(40)}H`, () => '\x1b[K', () => (rnd(2) ? '\x1b[J' : '\x1b[2J'), () => `\x1b[4${rnd(8)}m`, () => '\x1b[0m', () => `\x1b[${rnd(4)}L`, () => '\n'.repeat(rnd(15)), () => 'x'.repeat(rnd(60)), () => `\x1b[2;${3 + rnd(3)}r`, () => '\x1b[r'][rnd(12)]();
       }
       await x.out(d);
-      assert.equal(text(x.theirs, false), text(x.mine, false), `round ${round}, step ${i}, ${JSON.stringify(d)}`);
+      if (!x.wire) assert.equal(text(x.mine).trim(), '', 'nothing sent, so there is nothing to see');
+      else assert.equal(text(x.theirs, false), text(x.mine, false), `round ${round}, step ${i}, ${JSON.stringify(d)}`);
     }
   }
 });
