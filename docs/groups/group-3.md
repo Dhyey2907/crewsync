@@ -60,7 +60,7 @@ key files, files that look like they hold a key, files over 2 MB. It survives cl
 ## Proof
 
 All on this laptop with a local relay on port 8803; screenshots looked at. The scripts need Playwright beside
-them (copy `g3-lib.mjs` as `_g3-lib.mjs`), `CREWSYNC_ROOT` and `CREWSYNC_RELAY`.
+them (copy `g3-lib.mjs` and `g3-hooks.mjs` there with a `_` in front), `CREWSYNC_ROOT` and `CREWSYNC_RELAY`.
 
 - `scripts/g3-rules-ai.mjs`, one session of real Claude Code (Opus 5.5) in Ben's window: it began a new file
   with the line the room rule asks for, named the launch city that was only in the room's notes, was stopped
@@ -72,8 +72,14 @@ them (copy `g3-lib.mjs` as `_g3-lib.mjs`), `CREWSYNC_ROOT` and `CREWSYNC_RELAY`.
   `.env` untouched, nothing old sent to the teammate, AI edits stopped, and back to exactly now.
 - Automatic tests: `guardrails.test.*` in `packages/relay`, `packages/claude-plugin` and `apps/desktop`.
 
-Only tested automatically, not clicked in a window: the switches, "Allow for an hour", "No", "Undo anyway",
-"Put back", "Keep this version", the brain as a project file, and the relay being unreachable.
+- `scripts/g3-buttons.mjs`, two windows, no AI: every switch and what it changes for the AI, "No", "Allow for
+  an hour", "Undo the rest", "Undo anyway", "Put back", a teammate keeping or removing a taken-back file,
+  "Keep this version", deleting the snapshots, and leaving the room (the brain file goes, `CLAUDE.md` stays).
+
+Only tested automatically, not in a window: the relay being unreachable.
+
+`astryx doctor --built dist` fails here on `src/astryx-themes.ts`. That is only Git's Windows line endings in
+the checkout: with plain ones it passes with 0 failures.
 
 ## Not covered
 

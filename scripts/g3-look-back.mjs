@@ -1,30 +1,12 @@
 // Proof for undo and the time machine in two real windows, no AI: the "AI's" edits go through the real hooks,
 // called the way Claude Code calls them. Also checks the rules, brain and protected folder screens.
-import {spawnSync} from 'node:child_process';
 import {existsSync} from 'node:fs';
-import {check, EV, get, P, put, ROOT, twoWindows, until, wait} from './_g3-lib.mjs';
+import {aiEdit as edit, aiPrompt as prompt} from './_g3-hooks.mjs';
+import {check, EV, get, P, put, twoWindows, until, wait} from './_g3-lib.mjs';
 
 const {ana, ben, state, home, finish} = await twoWindows({'app.ts': 'export const title = "Trips";\n', 'db/schema.sql': 'create table trips;\n', '.gitignore': 'dist/\n', '.env': 'A=1\n'});
-let n = 0;
-/** One AI edit in this person's project. Returns the reason if the guard stopped it. */
-function aiEdit(who, path, text) {
-  const id = `toolu_g3_${++n}`;
-  const hook = (name, event) =>
-    spawnSync('node', [`${ROOT}/packages/claude-plugin/hooks/${name}.mjs`], {
-      input: JSON.stringify({cwd: P(who), session_id: `s-${who}`, hook_event_name: event, tool_name: 'Write', tool_use_id: id, tool_input: {file_path: `${P(who)}/${path}`}}),
-      env: {...process.env, CREWSYNC_HOME: home(who), CREWSYNC_PROJECT: ''},
-      encoding: 'utf8',
-    }).stdout;
-  const no = hook('guard', 'PreToolUse');
-  if (no) return JSON.parse(no).hookSpecificOutput.permissionDecisionReason;
-  hook('undo', 'PreToolUse');
-  put(who, path, text);
-  hook('undo', 'PostToolUse');
-  hook('activity', 'PostToolUse');
-  return null;
-}
-const aiPrompt = (who, prompt) =>
-  spawnSync('node', [`${ROOT}/packages/claude-plugin/hooks/undo.mjs`], {input: JSON.stringify({cwd: P(who), session_id: `s-${who}`, hook_event_name: 'UserPromptSubmit', prompt}), env: {...process.env, CREWSYNC_HOME: home(who), CREWSYNC_PROJECT: ''}});
+const aiEdit = (...a) => edit(home, ...a);
+const aiPrompt = (...a) => prompt(home, ...a);
 
 try {
   // Rules, brain and protection through the windows.

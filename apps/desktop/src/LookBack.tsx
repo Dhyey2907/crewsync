@@ -143,7 +143,8 @@ function TheirAi({state, myId, canSend, send}: Props & {state: RoomState}) {
 
 function TimePanel({state, myId, guard}: Props & {state: RoomState}) {
   const t = guard.time;
-  const [said, setSaid] = useState<string | null>(null);
+  // Said while looking back or in the present; it goes once that changes, also through the notice above the tabs.
+  const [said, setSaid] = useState<{text: string | null; away: boolean} | null>(null);
   const [busy, setBusy] = useState(false);
   const [all, setAll] = useState(false);
   if (!t) return null;
@@ -154,11 +155,11 @@ function TimePanel({state, myId, guard}: Props & {state: RoomState}) {
     setBusy(true);
     void window.crewsync.guard.goTo(at).then(r => {
       setBusy(false);
-      setSaid(r.ok ? `${r.changed === 1 ? '1 file is as it was then.' : `${r.changed} files are as they were then.`}${r.left?.length ? ` Left as they are now: ${r.left.join(', ')}.` : ''}` : (r.error ?? null));
+      setSaid({away: r.ok, text: r.ok ? `${r.changed === 1 ? '1 file is as it was then.' : `${r.changed} files are as they were then.`}${r.left?.length ? ` Left as they are now: ${r.left.join(', ')}.` : ''}` : (r.error ?? null)});
       guard.refresh();
     });
   };
-  const mb = (n: number) => `${Math.max(0.1, n / 1_000_000).toFixed(1)} MB`;
+  const mb = (n: number) => `${n ? Math.max(0.1, n / 1_000_000).toFixed(1) : 0} MB`;
   return (
     <VStack gap={3}>
       <VStack gap={1}>
@@ -167,7 +168,7 @@ function TimePanel({state, myId, guard}: Props & {state: RoomState}) {
           See your copy of the project as it was at a moment in the room, then come back. The present is saved first. Your crew's copies don't change. Changes a few seconds apart can count as one moment.
         </Text>
       </VStack>
-      {said && <Text color="secondary">{said}</Text>}
+      {said?.text && said.away === !!t.away && <Text color="secondary">{said.text}</Text>}
       {t.problem && <Banner status="warning" title={t.problem} collapsible={false} />}
       {t.away ? (
         <HStack gap={2}>
@@ -175,7 +176,7 @@ function TimePanel({state, myId, guard}: Props & {state: RoomState}) {
             setBusy(true);
             void window.crewsync.guard.comeBack(false).then(r => {
               setBusy(false);
-              setSaid(r.ok ? 'Back to now.' : (r.error ?? null));
+              setSaid({away: !r.ok, text: r.ok ? 'Back to now.' : (r.error ?? null)});
               guard.refresh();
             });
           }} />
