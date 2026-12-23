@@ -3,6 +3,7 @@ import {contextBridge, ipcRenderer} from 'electron';
 import type {PeerPayload} from '@crewsync/shared';
 import type {FilesView} from './files';
 import type {UpdateState} from './updates';
+import {browserApi} from './preload-browser';
 
 export type CrewsyncConfig = {
   projectDir: string;
@@ -85,6 +86,7 @@ const api = {
       return () => ipcRenderer.off('crewsync:link', h);
     },
   },
+  browser: browserApi,
   onPreviewUrl: (cb: (url: string) => void) => {
     const h = (_: unknown, url: string) => cb(url);
     ipcRenderer.on('crewsync:preview-url', h);

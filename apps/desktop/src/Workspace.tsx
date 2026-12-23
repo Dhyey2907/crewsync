@@ -47,6 +47,7 @@ import {Grid} from '@astryxdesign/core/Grid';
 import {clashes, redactSecrets, TERM_CHUNK_LIMIT, type ClientMessage, type RoomState} from '@crewsync/shared';
 import BoardPanel from './BoardPanel';
 import {AppSettings, InviteLinkDialog, UpdateButton} from './AppExtras';
+import BrowserPanel, {browserOn, BrowserSettings} from './BrowserPanel';
 import {Switch} from '@astryxdesign/core/Switch';
 import ClaimsPanel from './ClaimsPanel';
 import ProjectPanel from './ProjectPanel';
@@ -311,6 +312,12 @@ export default function Workspace() {
     setAiMessage(text);
     bottomPanel.expand();
   }, [bottomPanel]);
+  const startPreview = () => {
+    bottomPanel.expand();
+    setPreviewUrl(null);
+    setPreviewOn(true);
+    setTermTab('preview');
+  };
   const spentToday = useSpendToday(state, config?.identity?.id);
   useAutoWork(state, config?.identity?.id, config?.room, status === 'connected', send, autoSay, spentToday);
   const aiWaiting = useAiWaiting(state, config?.identity?.id, autoSay);
@@ -356,6 +363,7 @@ export default function Workspace() {
               onChanged={reload}
             />
             <AppSettings />
+            <BrowserSettings onChanged={reload} />
             <VStack gap={2}>
               <Text type="label" color="secondary">
                 About this room
@@ -489,11 +497,23 @@ export default function Workspace() {
                               return n ? <Badge label={String(n)} /> : undefined;
                             })()}
                           />
+                          {browserOn() && <Tab label="Browser" value="browser" />}
                           <Tab label="Terminals" value="terminals" endContent={sharers.length ? <Badge label={String(sharers.length)} /> : undefined} />
                         </TabList>
                         <StackItem size="fill" style={styles.center}>
                           {centerTab === 'terminals' ? (
                             <WatchGrid state={state} sharers={sharers} terms={terms} />
+                          ) : centerTab === 'browser' && browserOn() ? (
+                            <BrowserPanel
+                              state={state}
+                              myId={me?.id}
+                              canSend={status === 'connected'}
+                              send={send}
+                              previewUrl={previewUrl}
+                              isPreviewOn={previewOn && !previewUrl}
+                              onPreview={startPreview}
+                              onAi={text => (setTermTab('mine'), autoSay(text))}
+                            />
                           ) : centerTab === 'board' && state && me && status !== 'no-room' ? (
                             <VStack gap={0}>
                               {config?.room && (
@@ -633,12 +653,7 @@ export default function Workspace() {
                                   {
                                     label: 'Preview the app',
                                     isDisabled: previewOn,
-                                    onClick: () => {
-                                      bottomPanel.expand();
-                                      setPreviewUrl(null);
-                                      setPreviewOn(true);
-                                      setTermTab('preview');
-                                    },
+                                    onClick: startPreview,
                                   },
                                 ];
                                 return (

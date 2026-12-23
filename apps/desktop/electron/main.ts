@@ -9,6 +9,7 @@ import {FileSync} from './files';
 import {detectAgents, removeGeminiSettings, writeGeminiSettings} from './agents';
 import {inviteLink, parseAppLink, type PeerPayload} from '@crewsync/shared';
 import {Updates} from './updates';
+import {CrewBrowser} from './browser';
 import {homedir} from 'node:os';
 import {join, relative, resolve, sep} from 'node:path';
 import type {IPty} from 'node-pty';
@@ -157,7 +158,8 @@ const CREWSYNC_TOOLS = ['room_status', 'set_task', 'add_note', 'read_notes', 'cl
   .map(t => `mcp__crewsync__${t}`)
   .join(',');
 
-const psQuote = (s: string) => `'${s.replace(/'/g, "''")}'`;
+// PowerShell also ends a string at the curly single quotes, so those are doubled too.
+const psQuote = (s: string) => `'${s.replace(/['\u2018-\u201b]/g, '$&$&')}'`;
 
 /** Writes the MCP config Claude Code needs to reach this room, and returns its path. */
 function writeClaudeMcp(): string {
@@ -248,6 +250,7 @@ ipcMain.handle('crewsync:split-work', async (_e, goal: string) => {
 });
 
 let win: BrowserWindow | null = null;
+const crewBrowser = new CrewBrowser(() => win, () => projectDir);
 
 function createWindow() {
   // The app is dark-only for now; light mode is not designed yet.
@@ -424,7 +427,9 @@ ipcMain.handle('crewsync:set-auto-work', (_e, on: boolean) => {
 ipcMain.handle('crewsync:ai-feed', async (_e, id: string, text: string) => {
   const term = terminals.get(id);
   if (!term) return {ok: false, error: 'Your terminal is not running'};
-  const line = text.replace(/\s*[\r\n]+\s*/g, ' ').trim();
+  // No control characters: in a terminal they would act as key presses.
+  // eslint-disable-next-line no-control-regex
+  const line = text.replace(/\s*[\r\n]+\s*/g, ' ').replace(/[\u0000-\u001f\u007f-\u009f]/g, '').trim();
   if (shellIsIdle(id)) {
     // Windows PowerShell 5 splits a native program's argument at double quotes, so they become single ones.
     term.write(claudeCommand(line.replace(/"/g, "'")) + '\r');
@@ -563,7 +568,7 @@ ipcMain.handle('crewsync:preview-start', (_e, id: string) => {
     if (!m) return;
     opened = true;
     win?.webContents.send('crewsync:preview-url', m[0]);
-    if (!process.env.CREWSYNC_NO_OPEN) void shell.openExternal(m[0]);
+    if (!process.env.CREWSYNC_NO_OPEN && !crewBrowser.isShown) void shell.openExternal(m[0]);
   });
   // npm.cmd, not npm: PowerShell's script policy blocks npm.ps1 on many Windows setups.
   const cmd = `${process.platform === 'win32' ? 'npm.cmd' : 'npm'} run ${script}`;
