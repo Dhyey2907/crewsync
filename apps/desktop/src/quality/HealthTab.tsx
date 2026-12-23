@@ -241,7 +241,7 @@ export function QualityNotices({q, state, onOpen}: {q: Quality; state: RoomState
           status="warning"
           collapsible={false}
           title={clash.length === 1 ? 'Two different versions of a package' : `${clash.length} packages with different versions`}
-          description={clashText(clash[0], name(clash[0].who))}
+          description={`${clash[0].name}: ${clashText(clash[0], name(clash[0].who))}`}
           endContent={<Button label="Show" size="sm" onClick={onOpen} />}
         />
       )}

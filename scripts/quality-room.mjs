@@ -103,8 +103,8 @@ try {
   await wait(3500);
   pkg('ana', {zod: '^3.23.0', axios: '1.7.0'});
   pkg('ben', {zod: '^4.0.0', axios: '1.7.0'}, 'node other.cjs');
-  check('Ana is warned about two versions of zod', await seen(ana.win.getByText(/zod: you picked \^3\.23\.0, Ben \(test\) picked \^4\.0\.0/)));
-  check('Ben is warned too', await seen(ben.win.getByText(/zod: you picked \^4\.0\.0, Ana \(test\) picked \^3\.23\.0/)));
+  check('Ana is warned about two versions of zod', await seen(ana.win.getByText(/You picked \^3\.23\.0, Ben \(test\) picked \^4\.0\.0/)));
+  check('Ben is warned too', await seen(ben.win.getByText(/You picked \^4\.0\.0, Ana \(test\) picked \^3\.23\.0/)));
   check('The same version on both sides is only mentioned', await seen(ana.win.getByText(/both have 1\.7\.0 now/)));
   await ana.win.getByText('Packages', {exact: true}).scrollIntoViewIfNeeded();
   await shot(ana, 'g4-packages-ana');
@@ -120,7 +120,7 @@ try {
   const d = ben.win.getByRole('dialog');
   await d.getByRole('textbox', {name: 'What goes wrong'}).fill('Error: expected 3 trips but got 2\nwith password ben-very-secret-77');
   await d.getByRole('textbox', {name: /Steps to see it/}).fill('1. npm test');
-  await d.getByRole('combobox', {name: 'Files'}).click();
+  await d.getByText('Pick files').click();
   await ben.win.getByRole('option', {name: 'src/count.ts'}).click();
   await ben.win.keyboard.press('Escape');
   await shot(ben, 'g4-snapshot-write');

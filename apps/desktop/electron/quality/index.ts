@@ -148,9 +148,10 @@ export function startQuality(o: {
   };
   const timer = setInterval(look, 3000);
 
-  const runHere = (id: string, by: string) => {
-    if (permission() !== 'ready' || health.busy) return;
+  const runHere = (id: string, by: string): boolean => {
+    if (permission() !== 'ready' || health.busy) return false;
     void health.start(id, by, () => permission() === 'ready');
+    return true;
   };
 
   // ---- from the room ----
@@ -171,10 +172,8 @@ export function startQuality(o: {
         tellWindow();
         return;
       case 'q_check':
-        if (Date.now() - lastRemoteRun > REMOTE_GAP_MS && !health.busy) {
-          lastRemoteRun = Date.now();
-          runHere(p.id, from);
-        }
+        // The pause counts from a check that really ran, not from a request this laptop didn't allow.
+        if (Date.now() - lastRemoteRun > REMOTE_GAP_MS && runHere(p.id, from)) lastRemoteRun = Date.now();
         share(from);
         return;
       case 'q_snapshot': {

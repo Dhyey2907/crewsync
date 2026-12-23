@@ -29,7 +29,7 @@ const notice = (title: string, body: string) => {
 export function clashText(c: PackageClash, who: string): string {
   if (c.same) return c.mine === null ? `You and ${who} both removed it.` : `You and ${who} both have ${c.mine} now, so this should be fine.`;
   const has = (v: string | null) => (v === null ? 'removed it' : `picked ${v}`);
-  return `${c.name}: you ${has(c.mine)}, ${who} ${has(c.theirs)}. Agree on one before the build breaks.`;
+  return `You ${has(c.mine)}, ${who} ${has(c.theirs)}. Agree on one before the build breaks.`;
 }
 
 export function useQuality(state: RoomState | null, myId: string | undefined, room: Room, canSend: boolean, send: (m: ClientMessage) => boolean): Quality {
@@ -60,7 +60,7 @@ export function useQuality(state: RoomState | null, myId: string | undefined, ro
       const key = `${c.who} ${c.name} ${c.mine} ${c.theirs}`;
       if (c.same || told.current.has(key)) continue;
       told.current.add(key);
-      notice('Package clash', clashText(c, nameRef.current(c.who)));
+      notice(`Package clash: ${c.name}`, clashText(c, nameRef.current(c.who)));
     }
   });
 
