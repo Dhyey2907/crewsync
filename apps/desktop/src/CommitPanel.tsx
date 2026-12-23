@@ -59,7 +59,7 @@ export function DiffDialog(props: {path: string | null; onClose: () => void}) {
   );
 }
 
-export default function CommitPanel(props: {view: GitView | null; refresh: () => Promise<void>; settings: GitSettings; change: (c: Partial<GitSettings>) => void}) {
+export default function CommitPanel(props: {view: GitView | null; refresh: () => Promise<void>; settings: GitSettings}) {
   const {view, refresh, settings} = props;
   const [ticked, setTicked] = useState<string[]>([]);
   const [sure, setSure] = useState<string[]>([]);

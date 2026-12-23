@@ -3,14 +3,16 @@ import {ipcMain} from 'electron';
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {askForMessage, plainMessage} from './commit-message';
+import {Changelog, cleanItems} from './changelog';
 import {Git, type GitView, type PushPlan} from './git';
 
 export type GitSettings = {
   commit: boolean; // commit and push from CrewSync
   aiMessages: boolean; // your AI writes the message when you ask (uses your AI plan)
   shareStatus: boolean; // your branch and counts on your card
+  changelog: boolean; // the changelog writer
 };
-const DEFAULTS: GitSettings = {commit: true, aiMessages: false, shareStatus: false};
+const DEFAULTS: GitSettings = {commit: true, aiMessages: false, shareStatus: false, changelog: true};
 
 export function registerGit(o: {projectDir: () => string; aiEnv: () => Record<string, string>}) {
   const file = () => join(o.projectDir(), '.crewsync', 'git.json');
@@ -67,6 +69,12 @@ export function registerGit(o: {projectDir: () => string; aiEnv: () => Record<st
   });
   ipcMain.handle('crewsync:git-commit', (_e, files: Array<{path: string; stamp: string}>, message: string, sure: string[]) =>
     settings().commit ? write(() => repo().commit(files, String(message), sure)) : off,
+  );
+  const log = () => new Changelog(o.projectDir());
+  ipcMain.handle('crewsync:changelog-draft', async (_e, tasks: Array<{title: string; kind: 'task' | 'bug'}>) => log().draft(tasks, await repo().commitsSince(log().name())));
+  ipcMain.handle('crewsync:changelog-preview', (_e, heading: string, items: unknown) => log().preview(String(heading), cleanItems(items)));
+  ipcMain.handle('crewsync:changelog-write', (_e, heading: string, items: unknown, basedOn: string) =>
+    settings().changelog ? write(async () => log().write(String(heading), cleanItems(items), basedOn)) : off,
   );
   ipcMain.handle('crewsync:git-push', (_e, shown: PushPlan) => (settings().commit ? write(() => repo().push(shown)) : off));
 }

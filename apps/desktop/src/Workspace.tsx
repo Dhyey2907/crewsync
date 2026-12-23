@@ -344,7 +344,7 @@ export default function Workspace() {
         {viewTitle}
       </Heading>
       <StackItem size="fill" style={styles.sideScroll}>
-        {view === 'git' && <GitPanel />}
+        {view === 'git' && <GitPanel state={state} />}
         {view === 'project' && <ProjectPanel state={state} myId={me?.id} />}
         {view === 'files' && <FilesPanel view={files.view} refresh={files.refresh} state={state} inRoom={!!config?.room} onChanged={reload} />}
         {view === 'notes' && <NotesPanel state={state} canSend={status === 'connected'} send={send} lastError={lastError} />}

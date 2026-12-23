@@ -1,17 +1,40 @@
 // The Git side view, its switches in "Sharing and settings", and the Git line on a person's card.
+import {useState} from 'react';
 import {VStack} from '@astryxdesign/core/Layout';
 import {Text} from '@astryxdesign/core/Text';
 import {Switch} from '@astryxdesign/core/Switch';
-import {gitLine, type Member} from '@crewsync/shared';
+import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl';
+import {gitLine, type Member, type RoomState} from '@crewsync/shared';
 import CommitPanel, {useGitView} from './CommitPanel';
+import ChangelogPanel from './ChangelogPanel';
 import {useGitSettings} from './gitHooks';
 
-export default function GitPanel() {
+type Part = 'commit' | 'changelog';
+
+export default function GitPanel(props: {state: RoomState | null}) {
   const {view, refresh} = useGitView();
-  const [settings, change] = useGitSettings();
+  const [settings] = useGitSettings();
+  const [part, setPart] = useState<Part>('commit');
   if (!settings) return null;
-  if (!settings.commit) return <Text color="secondary">Committing from CrewSync is switched off. You can switch it on in Sharing and settings.</Text>;
-  return <CommitPanel view={view} refresh={refresh} settings={settings} change={change} />;
+  const parts = ([
+    ['commit', 'Commit', settings.commit],
+    ['changelog', 'Changelog', settings.changelog],
+  ] as Array<[Part, string, boolean]>).filter(p => p[2]);
+  if (!parts.length) return <Text color="secondary">Everything here is switched off. You can switch it on in Sharing and settings.</Text>;
+  const at = parts.some(p => p[0] === part) ? part : parts[0][0];
+  return (
+    <VStack gap={3}>
+      {parts.length > 1 && (
+        <SegmentedControl label="Git" value={at} onChange={v => setPart(v as Part)} size="sm">
+          {parts.map(([id, label]) => (
+            <SegmentedControlItem key={id} value={id} label={label} />
+          ))}
+        </SegmentedControl>
+      )}
+      {at === 'commit' && <CommitPanel view={view} refresh={refresh} settings={settings} />}
+      {at === 'changelog' && <ChangelogPanel state={props.state} />}
+    </VStack>
+  );
 }
 
 /** The Git switches, in "Sharing and settings". */
@@ -38,6 +61,7 @@ export function GitSwitches(props: {inRoom: boolean}) {
         isDisabled={!props.inRoom}
         onChange={v => change({shareStatus: v})}
       />
+      <Switch label="Changelog writer" description="Suggests lines for CHANGELOG.md from finished tasks and commits. You see the change before the file is written." value={s.changelog} onChange={v => change({changelog: v})} />
     </VStack>
   );
 }
