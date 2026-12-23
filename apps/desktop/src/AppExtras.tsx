@@ -55,7 +55,7 @@ function updateLine(u: UpdateState): string {
     case 'error':
       return `Couldn't check for a new version: ${u.error}`;
     default:
-      return '';
+      return u.why ?? '';
   }
 }
 
@@ -82,7 +82,7 @@ export function AppSettings() {
         </Text>
         {s.installed && (
           <HStack>
-            <Button label="Check now" size="sm" isDisabled={['checking', 'downloading', 'ready'].includes(update.state)} onClick={() => void window.crewsync.updates.check()} />
+            <Button label="Check now" size="sm" isDisabled={['checking', 'downloading', 'ready', 'unsupported'].includes(update.state)} onClick={() => void window.crewsync.updates.check()} />
           </HStack>
         )}
       </VStack>

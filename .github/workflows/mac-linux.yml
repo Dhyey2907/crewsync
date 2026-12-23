@@ -1,0 +1,37 @@
+# Builds CrewSync for Mac and Linux and runs the tests there. It only runs when someone presses
+# "Run workflow" on GitHub, publishes nothing, and has never been run yet. The Mac build is not signed
+# by a registered developer: identity "-" only lets it open on
+# Apple-chip Macs for testing, after right-click, Open (see docs/groups/group-10.md).
+name: Mac and Linux (by hand)
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: macos-latest, dist: 'dist:mac', extra: '-- -c.mac.identity=- -c.mac.hardenedRuntime=false'}
+          - {os: ubuntu-latest, dist: 'dist:linux'}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run ${{ matrix.dist }} -w @crewsync/desktop ${{ matrix.extra }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crewsync-${{ matrix.os }}
+          path: |
+            apps/desktop/release/*.dmg
+            apps/desktop/release/*.zip
+            apps/desktop/release/*.AppImage
+          retention-days: 7

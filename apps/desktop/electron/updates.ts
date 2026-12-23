@@ -9,6 +9,7 @@ export type UpdateState = {
   version?: string;
   percent?: number;
   error?: string;
+  why?: string; // for 'unsupported' in an installed app: what to do instead
 };
 
 const EVERY = 4 * 3600_000;
@@ -17,9 +18,9 @@ export class Updates {
   view: UpdateState = {state: 'idle'};
   private timer: ReturnType<typeof setInterval> | null = null;
 
-  constructor(private changed: (v: UpdateState) => void) {
-    if (!app.isPackaged) {
-      this.view = {state: 'unsupported'};
+  constructor(private changed: (v: UpdateState) => void, private whyNot: string | null = null) {
+    if (!app.isPackaged || whyNot) {
+      this.view = {state: 'unsupported', ...(whyNot ? {why: whyNot} : {})};
       return;
     }
     autoUpdater.autoDownload = true;
@@ -39,7 +40,7 @@ export class Updates {
 
   /** The switch: check now and every few hours, or not at all (and don't install on close either). */
   setAuto(on: boolean) {
-    if (!app.isPackaged) return;
+    if (!app.isPackaged || this.whyNot) return;
     autoUpdater.autoInstallOnAppQuit = on;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
@@ -49,7 +50,7 @@ export class Updates {
   }
 
   async check() {
-    if (!app.isPackaged || ['checking', 'downloading', 'ready'].includes(this.view.state)) return;
+    if (!app.isPackaged || this.whyNot || ['checking', 'downloading', 'ready'].includes(this.view.state)) return;
     try {
       await autoUpdater.checkForUpdates();
     } catch {

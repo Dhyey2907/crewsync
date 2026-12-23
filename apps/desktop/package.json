@@ -12,7 +12,9 @@
     "typecheck": "tsc -p .",
     "test": "node --import tsx --test test/*.test.ts",
     "build:mcp": "esbuild ../../packages/mcp/src/cli.ts --bundle --platform=node --format=esm --outfile=dist-electron/mcp.mjs --banner:js=\"import {createRequire} from 'node:module'; const require = createRequire(import.meta.url);\"",
-    "dist": "npm run build && electron-builder --win nsis --publish never"
+    "dist": "npm run build && electron-builder --win nsis --publish never",
+    "dist:mac": "npm run build && electron-builder --mac --publish never",
+    "dist:linux": "npm run build && electron-builder --linux --publish never"
   },
   "dependencies": {
     "@astryxdesign/core": "^0.7.28",
@@ -74,8 +76,34 @@
       "**/node_modules/node-pty/**"
     ],
     "npmRebuild": false,
+    "afterPack": "build/after-pack.cjs",
     "win": {
       "target": "nsis"
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "category": "public.app-category.developer-tools",
+      "artifactName": "CrewSync-${version}-mac-${arch}.${ext}",
+      "protocols": {
+        "name": "CrewSync invite",
+        "schemes": [
+          "crewsync"
+        ]
+      }
+    },
+    "linux": {
+      "target": "AppImage",
+      "category": "Development",
+      "artifactName": "CrewSync-${version}-linux-${arch}.${ext}",
+      "protocols": {
+        "name": "CrewSync invite",
+        "schemes": [
+          "crewsync"
+        ]
+      }
     },
     "nsis": {
       "oneClick": false,
