@@ -9,6 +9,7 @@ import {parseProfileMessage, type PhotoMessage, type ProfileMessage} from './pro
 import {parseTrackingMessage, parseUsageSession, type Milestone, type RoomGoal, type Track, type TrackingMessage, type UsageSession} from './tracking';
 import {parseIssueRef, type IssueRef} from './github';
 import {parseGitStatus, type GitStatus, type GitStatusMessage} from './git-status';
+import {parseGuardrailMessage, type AccessRequest, type AccessResult, type GuardrailMessage, type ProtectedPath, type RoomRules, type UndoRequest} from './guardrails';
 
 export const PROTOCOL_VERSION = 1;
 
@@ -159,6 +160,10 @@ export type RoomState = {
   goal?: RoomGoal;
   milestones?: Milestone[]; // newest last, capped
   track?: Track; // small daily totals, only while the host keeps them on
+  rules?: RoomRules; // what the host wants every AI to follow
+  protected?: ProtectedPath[]; // AIs may change these only after the host says OK
+  access?: AccessRequest[]; // AIs asking to change something protected, newest last
+  undos?: UndoRequest[]; // people asking each other to undo an AI's change, newest last
 };
 
 /**
@@ -238,6 +243,7 @@ export type ClientMessage =
   | {type: 'host_only_invites'; on: boolean} // host only
   | {type: 'bridge'; service: BridgeService | null; chat: boolean} // host only: tell everyone a bridge is on (null: off)
   | GitStatusMessage
+  | GuardrailMessage
   | {type: 'ping'};
 
 // ---- relay -> client ----
@@ -252,6 +258,7 @@ export type ServerMessage =
   | {type: 'peer'; from: string; payload: PeerPayload}
   | {type: 'error'; message: string}
   | PhotoMessage
+  | AccessResult
   | {type: 'removed'; by: string} // the host took you out of the room; your connection closes next
   | {type: 'pong'};
 
@@ -386,6 +393,14 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case 'git_status':
     case 'git_status_off':
       return parseGitStatus(m);
+    case 'set_rules':
+    case 'remove_note':
+    case 'protect':
+    case 'access_ask':
+    case 'access_answer':
+    case 'undo_ask':
+    case 'undo_answer':
+      return parseGuardrailMessage(m);
     case 'ping':
       return {type: 'ping'};
     default:
@@ -447,7 +462,9 @@ export type PeerPayload =
   /** "Send me these." */
   | {kind: 'file_request'; paths: string[]}
   /** One slice of one file version. prevHash is the version the sender changed (null if new to them). */
-  | {kind: 'file'; path: string; hash: string; prevHash: string | null; size: number; chunk: number; chunks: number; data: string; reason: 'changed' | 'catch-up'};
+  | {kind: 'file'; path: string; hash: string; prevHash: string | null; size: number; chunk: number; chunks: number; data: string; reason: 'changed' | 'catch-up'}
+  /** An AI's change was undone and the file it had made is gone: `was` is the version that went. */
+  | {kind: 'withdrawn'; files: Array<{path: string; was: string}>};
 
 /** sha256 hex is 64 characters; paths must stay inside the project. */
 export function isSafeSharedPath(p: string): boolean {

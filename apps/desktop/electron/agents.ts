@@ -59,9 +59,10 @@ export function writeGeminiSettings(o: {projectDir: string; pluginDir: string; m
   });
   s.mcpServers = {...(s.mcpServers ?? {}), [MARK]: {command: o.mcpCommand ?? 'node', args: o.mcpArgs, env: o.env, trust: true}};
   const ours: Record<string, HookEntry> = {
-    BeforeTool: {matcher: 'write_file|replace', hooks: [hook('guard.mjs')]},
-    AfterTool: {matcher: 'write_file|replace|run_shell_command', hooks: [hook('activity.mjs')]},
-    BeforeAgent: {hooks: [hook('remind.mjs')]},
+    BeforeTool: {matcher: 'write_file|replace|run_shell_command', hooks: [hook('guard.mjs'), hook('undo.mjs')]},
+    AfterTool: {matcher: 'write_file|replace|run_shell_command', hooks: [hook('activity.mjs'), hook('undo.mjs')]},
+    BeforeAgent: {hooks: [hook('remind.mjs'), hook('undo.mjs')]},
+    SessionStart: {hooks: [hook('start.mjs')]},
   };
   s.hooks = s.hooks ?? {};
   for (const [event, entry] of Object.entries(ours)) {

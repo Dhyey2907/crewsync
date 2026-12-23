@@ -11,6 +11,7 @@ import {loadIdentity, loadRoomConfig, projectDir} from './config';
 import {RelayClient} from './relay-client';
 import {clashWarning, describeRoom} from './describe';
 import {isFromIssue, looksSecret, normalizePath, type NoteKind, type ServerMessage} from '@crewsync/shared';
+import {describeGuardrails} from './guardrails';
 import {isAbsolute, join, relative} from 'node:path';
 import {unwatchFile, watchFile} from 'node:fs';
 
@@ -58,7 +59,7 @@ server.registerTool(
   async () => {
     const why = unavailable();
     if (why) return why;
-    return text(describeRoom(relay!.state!, me.id, Date.now()));
+    return text(describeRoom(relay!.state!, me.id, Date.now()) + describeGuardrails(relay!.state!, projectDir()));
   },
 );
 

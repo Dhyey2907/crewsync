@@ -6,6 +6,7 @@ import type {UpdateState} from './updates';
 import {outsideApi} from './outside-preload';
 import {appShareApi, browserApi, picturesApi} from './preload-browser';
 import {gitApi} from './git-bridge';
+import {guard} from './guardrails-bridge';
 
 export type CrewsyncConfig = {
   projectDir: string;
@@ -22,6 +23,7 @@ export type Result<T = Record<string, unknown>> = {ok: boolean; error?: string; 
 
 const api = {
   ...outsideApi,
+  guard,
   config: (): Promise<CrewsyncConfig> => ipcRenderer.invoke('crewsync:config'),
   setName: (name: string): Promise<Result> => ipcRenderer.invoke('crewsync:identity-set', name),
   createRoom: (relay: string): Promise<Result> => ipcRenderer.invoke('crewsync:room-create', relay),

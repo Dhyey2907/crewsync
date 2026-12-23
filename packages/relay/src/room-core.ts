@@ -18,6 +18,7 @@ import {handlePoll, trimChat} from './polls';
 import {handleProfile, Photos} from './profile';
 import {countActivity, countFinished, countHandoff, countUsage, forgetUsage, handleTracking, rememberTask, worked} from './tracking';
 import {setGitStatus} from './git-status';
+import {forgetMember, guardrails} from './guardrails';
 
 /** What handle() returns: replies to send, who this connection now belongs to, and anyone to disconnect. */
 export type Handled = {replies: Reply[]; memberId: string | null; close?: string};
@@ -82,6 +83,7 @@ export class RoomCore {
         delete t.owner;
       }
     }
+    forgetMember(this.state, id);
     this.terms.delete(id);
     delete this.state.backups![id];
     delete m.usage;
@@ -450,6 +452,25 @@ export class RoomCore {
       case 'usage_share': {
         const refused = handleTracking(this.state, me, msg, now, text => this.log(memberId, text, now));
         return {replies: [refused ? {to: 'sender', msg: {type: 'error', message: refused}} : this.snapshot()], memberId};
+      }
+      case 'set_rules':
+      case 'remove_note':
+      case 'protect':
+      case 'access_ask':
+      case 'access_answer':
+      case 'undo_ask':
+      case 'undo_answer': {
+        const c = {
+          state: this.state,
+          me: memberId,
+          isHost: this.isHost(memberId),
+          isMember: (id: string) => this.isMember(id),
+          name: (id: string) => this.member(id)?.name ?? id,
+          log: (text: string) => this.log(memberId, text, now),
+          newId: () => newId(now),
+          snapshot: () => this.snapshot(),
+        };
+        return {replies: guardrails(c, msg, now), memberId};
       }
       case 'peer': {
         // File sharing between laptops: passed along as is, never stored or logged.

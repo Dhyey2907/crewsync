@@ -50,8 +50,11 @@ export type FilesView = {
 type SyncState = {base: Record<string, string>; common: Record<string, string>; auto: boolean; inbox: InboxEntry[]};
 
 // .gemini holds CrewSync's Gemini settings, with paths that only make sense on this laptop.
-const ALWAYS_SKIPPED_DIRS = new Set(['.git', 'node_modules', '.crewsync', '.gemini']);
+export const ALWAYS_SKIPPED_DIRS = new Set(['.git', 'node_modules', '.crewsync', '.gemini']);
 export const SECRET_FILE = /(^|\/)(\.env(\..*)?|id_rsa[^/]*|id_ed25519[^/]*|[^/]+\.(pem|key|p12|pfx|keystore|jks))$/i;
+
+/** CrewSync's own copy of the project brain (electron/brain.ts); each laptop keeps its own. */
+const BRAIN_FILE = '.claude/rules/crewsync-brain.md';
 
 const sha256 = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 const isText = (b: Buffer) => !b.subarray(0, 8000).includes(0);
@@ -107,6 +110,7 @@ export class FileSync {
   private skipReason(path: string): string | null {
     const parts = path.split('/');
     if (parts.some(p => ALWAYS_SKIPPED_DIRS.has(p))) return 'skipped folder';
+    if (path === BRAIN_FILE) return 'kept by CrewSync';
     if (SECRET_FILE.test(path)) return 'secret file (.env or key)';
     try {
       if (this.gitignore.ignores(path)) return 'in .gitignore';
@@ -439,6 +443,62 @@ export class FileSync {
     this.activity(`went back to a restore point (${rp.files.length} file${rp.files.length > 1 ? 's' : ''})`);
     this.changed();
     return true;
+  }
+
+  // ---------- for undo and the time machine ----------
+
+  /** Save these files as they are now, to go back to. */
+  savePoint(label: string, paths: string[]): string {
+    const rp = this.makeRestorePoint(label, paths);
+    this.changed();
+    return rp.id;
+  }
+
+  /**
+   * Write these versions (null: remove the file), after a restore point. Unlike goBack, the watcher sees
+   * them as edits made here, so with file sharing on they go out to the crew.
+   */
+  replace(label: string, files: Array<{path: string; data: Buffer | null}>): string {
+    const id = this.savePoint(label, files.map(f => f.path));
+    for (const f of files) {
+      if (f.data) {
+        mkdirSync(dirname(this.abs(f.path)), {recursive: true});
+        writeFileSync(this.abs(f.path), f.data);
+      } else rmSync(this.abs(f.path), {force: true});
+    }
+    return id;
+  }
+
+  /** A file as a restore point has it: null if it wasn't there then, undefined if there is no such copy. */
+  savedIn(id: string, path: string): Buffer | null | undefined {
+    const f = this.restorePoints().find(r => r.id === id)?.files.find(x => x.path === path);
+    if (!f) return undefined;
+    if (!f.existed) return null;
+    try {
+      return readFileSync(join(this.dir('restore', id, 'files'), ...path.split('/')));
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Tell the crew that files made here are gone again, because their making was undone. */
+  withdraw(files: Array<{path: string; was: string}>) {
+    const ok = files.filter(f => !this.neverShared(f.path));
+    if (this.enabled && ok.length) this.send({kind: 'withdrawn', files: ok});
+  }
+
+  /** Someone took this version back: it no longer has to be brought in. */
+  forget(from: string, path: string, hash: string) {
+    const left = this.state.inbox.filter(e => !(e.from === from && e.path === path && e.hash === hash));
+    if (left.length === this.state.inbox.length) return;
+    this.state.inbox = left;
+    this.saveState();
+    this.cleanBlobs();
+    this.changed();
+  }
+
+  neverShared(path: string): boolean {
+    return !isSafeSharedPath(path) || !!this.skipReason(path);
   }
 
   view(): FilesView {

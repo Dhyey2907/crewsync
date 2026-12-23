@@ -16,6 +16,7 @@ import {CrewBrowser} from './browser';
 import {setUpAppShare} from './app-share-window';
 import {setUpPictures} from './pictures-window';
 import {registerGit} from './git-ipc';
+import {setupGuardrails, type GuardrailSettings} from './guardrails';
 import {homedir} from 'node:os';
 import {join, relative, resolve, sep} from 'node:path';
 import type {IPty} from 'node-pty';
@@ -323,31 +324,44 @@ const roomFile = () => join(projectDir, '.crewsync', 'room.json');
 // The installed app uses the online relay; development uses one on this laptop.
 const DEFAULT_RELAY = process.env.CREWSYNC_RELAY ?? (app.isPackaged ? 'https://crewsync-relay.sattvic.workers.dev' : 'http://127.0.0.1:8787');
 
-type RoomSettings = {relay: string; roomId: string; sharing: boolean; files?: boolean; aiBackup?: boolean; aiStatus?: boolean; autoWork?: boolean; autoWorkSince?: number; autoWorkLimit?: number};
+type RoomSettings = {relay: string; roomId: string; sharing: boolean; files?: boolean; aiBackup?: boolean; aiStatus?: boolean; autoWork?: boolean; autoWorkSince?: number; autoWorkLimit?: number} & GuardrailSettings;
 
 function writeRoom(room: RoomSettings) {
   mkdirSync(join(projectDir, '.crewsync'), {recursive: true});
   writeFileSync(roomFile(), JSON.stringify(room, null, 2));
   syncFiles();
+  guardrails.sync();
 }
 
 // ---- file sharing (milestone 7): on only when the room settings say files: true ----
 
 let fileSync: FileSync | null = null;
+const fileEngine = () =>
+  (fileSync ??= new FileSync(
+    projectDir,
+    (payload, to) => win?.webContents.send('crewsync:files-send', payload, to),
+    () => win?.webContents.send('crewsync:files-changed'),
+    text => win?.webContents.send('crewsync:files-activity', text),
+  ));
 function syncFiles() {
   const room = readJson<RoomSettings>(roomFile());
-  const want = !!room && room.sharing !== false && room.files === true;
-  if (want && !fileSync) {
-    fileSync = new FileSync(
-      projectDir,
-      (payload, to) => win?.webContents.send('crewsync:files-send', payload, to),
-      () => win?.webContents.send('crewsync:files-changed'),
-      text => win?.webContents.send('crewsync:files-activity', text),
-    );
-  }
-  if (want) fileSync!.start();
-  else fileSync?.stop();
+  // Looking back in time: old versions must not go to the crew.
+  const want = !!room && room.sharing !== false && room.files === true && !guardrails.away();
+  if (want) {
+    const wasOff = !fileEngine().enabled;
+    fileEngine().start();
+    if (wasOff) fileEngine().connected();
+  } else fileSync?.stop();
 }
+
+const guardrails = setupGuardrails<RoomSettings>({
+  projectDir: () => projectDir,
+  readRoom: () => readJson<RoomSettings>(roomFile()),
+  writeRoom,
+  files: fileEngine,
+  syncFiles,
+  tell: (channel, ...args) => win?.webContents.send(channel, ...args),
+});
 
 async function relayCall(relay: string, path: string, body: unknown) {
   const res = await fetch(relay.replace(/\/+$/, '') + path, {
@@ -400,7 +414,8 @@ ipcMain.handle('crewsync:room-invite', async () => {
 
 // Leaving: the window has already told the relay; removing the settings stops the AI side
 // (MCP server and hooks read this file) at once.
-ipcMain.handle('crewsync:room-leave', () => {
+ipcMain.handle('crewsync:room-leave', async () => {
+  await guardrails.leave();
   rmSync(roomFile(), {force: true});
   syncFiles();
   rmSync(join(projectDir, '.crewsync', 'claude-mcp.json'), {force: true});
@@ -634,6 +649,7 @@ app.whenReady().then(async () => {
   takeLink(process.argv);
   createWindow();
   syncFiles();
+  guardrails.sync();
   applyLinks(appSettings().links);
   updates.setAuto(appSettings().updates);
 });
