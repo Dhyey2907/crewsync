@@ -7,7 +7,7 @@ import {randomUUID} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {FileSync} from './files';
 import {detectAgents, removeGeminiSettings, writeGeminiSettings} from './agents';
-import {inviteLink, parseAppLink, type PeerPayload} from '@crewsync/shared';
+import {inviteLink, parseAppLink, parsePlan, planPrompt, type PeerPayload} from '@crewsync/shared';
 import {Updates} from './updates';
 import {homedir} from 'node:os';
 import {join, relative, resolve, sep} from 'node:path';
@@ -245,6 +245,14 @@ ipcMain.handle('crewsync:split-work', async (_e, goal: string) => {
   } catch {
     return {ok: false, error: 'Claude did not answer with a task list. Try again.'};
   }
+});
+
+// A first plan for a project. It only goes to the window: the person picks what the room gets.
+ipcMain.handle('crewsync:kickoff', async (_e, about: string) => {
+  const r = await askClaude(planPrompt(String(about).slice(0, 3000)));
+  if (!r.ok) return r;
+  const plan = parsePlan(r.text!);
+  return plan ? {ok: true, plan} : {ok: false, error: 'Your AI did not answer with a plan. Try again, or say a little more about the project.'};
 });
 
 let win: BrowserWindow | null = null;

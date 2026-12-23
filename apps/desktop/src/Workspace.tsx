@@ -46,6 +46,7 @@ import {Card} from '@astryxdesign/core/Card';
 import {Grid} from '@astryxdesign/core/Grid';
 import {clashes, redactSecrets, TERM_CHUNK_LIMIT, type ClientMessage, type RoomState} from '@crewsync/shared';
 import BoardPanel from './BoardPanel';
+import {KickoffButton, PendingTemplate} from './Kickoff';
 import {AppSettings, InviteLinkDialog, UpdateButton} from './AppExtras';
 import {Switch} from '@astryxdesign/core/Switch';
 import ClaimsPanel from './ClaimsPanel';
@@ -509,6 +510,9 @@ export default function Workspace() {
                                   />
                                 </HStack>
                               )}
+                              <HStack paddingInline={4} paddingBlockStart={4}>
+                                <KickoffButton state={state} myId={me.id} canSend={status === 'connected'} send={send} />
+                              </HStack>
                               <BoardPanel state={state} myId={me.id} canSend={status === 'connected'} send={send} />
                             </VStack>
                           ) : status === 'no-room' && config ? (
@@ -549,6 +553,11 @@ export default function Workspace() {
                                     collapsible={false}
                                     endContent={<Button label="Show terminal" size="sm" variant="primary" onClick={() => bottomPanel.expand()} />}
                                   />
+                                </VStack>
+                              )}
+                              {me && (
+                                <VStack gap={3} paddingInline={4} paddingBlockStart={0}>
+                                  <PendingTemplate state={state} myId={me.id} canSend={status === 'connected'} send={send} />
                                 </VStack>
                               )}
                               {me && <HandoffInbox state={state} myId={me.id} canSend={status === 'connected'} send={send} />}
