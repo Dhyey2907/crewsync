@@ -8,6 +8,7 @@ import {Dialog} from '@astryxdesign/core/Dialog';
 import {MoreMenu} from '@astryxdesign/core/MoreMenu';
 import {Switch} from '@astryxdesign/core/Switch';
 import {ROLES, type ClientMessage, type Member, type RoomState} from '@crewsync/shared';
+import {MyProfileButton} from './Profile';
 
 type Send = (m: ClientMessage) => boolean;
 
@@ -15,7 +16,7 @@ type Send = (m: ClientMessage) => boolean;
 export function PersonMenu(props: {member: Member; state: RoomState; myId: string; canSend: boolean; send: Send; onMessage: (id: string) => void}) {
   const {member: m, state, myId} = props;
   const [confirm, setConfirm] = useState(false);
-  if (m.id === myId) return null;
+  if (m.id === myId) return <MyProfileButton member={m} canSend={props.canSend} send={props.send} />;
   const iHost = state.host === myId;
   const items = [
     {label: 'Message privately', onClick: () => props.onMessage(m.id)},

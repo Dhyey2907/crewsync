@@ -1,7 +1,6 @@
 // One chat message: who, when, the text, its reactions and its replies, and what you can do with it.
 import {HStack, VStack} from '@astryxdesign/core/Layout';
 import {Text} from '@astryxdesign/core/Text';
-import {Avatar} from '@astryxdesign/core/Avatar';
 import {Button} from '@astryxdesign/core/Button';
 import {ToggleButton} from '@astryxdesign/core/ToggleButton';
 import {ListItem} from '@astryxdesign/core/List';
@@ -11,6 +10,7 @@ import {CheckCircleIcon, EyeIcon, FaceSmileIcon, HandThumbUpIcon, HeartIcon, Que
 import {REACTIONS, type ChatMessage, type ClientMessage, type Member, type Reaction} from '@crewsync/shared';
 import {usePref} from './chatPrefs';
 import {MentionText} from './Mentions';
+import {CrewAvatar} from './Profile';
 
 export const time = (t: number) => new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
 
@@ -33,6 +33,7 @@ export default function ChatMessageRow(props: {
   replies?: ChatMessage[];
   onOpenThread?: () => void;
   members: Member[];
+  status?: string; // the writer's status, on their newest message only
   isPinned: boolean;
   isMarked: boolean;
 }) {
@@ -66,7 +67,7 @@ export default function ChatMessageRow(props: {
       id={`chat-${c.id}`}
       align="start"
       isSelected={props.isMarked}
-      startContent={<Avatar name={name(c.by)} size="xsm" tooltip={false} />}
+      startContent={<CrewAvatar id={c.by} name={name(c.by)} size="xsm" tooltip={false} />}
       label={
         <HStack gap={1.5} vAlign="center">
           <Text weight="semibold">{c.ai ? (c.by === myId ? 'Your AI' : `${name(c.by)}'s AI`) : name(c.by)}</Text>
@@ -77,6 +78,11 @@ export default function ChatMessageRow(props: {
       }
       description={
         <VStack gap={1}>
+          {props.status && (
+            <Text type="supporting" color="secondary">
+              {props.status}
+            </Text>
+          )}
           {c.to && (
             <Text type="supporting" color="secondary">
               {c.to === myId ? 'Private to you' : `Private to ${name(c.to)}`}

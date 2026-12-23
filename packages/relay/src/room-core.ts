@@ -13,6 +13,7 @@ import {
 } from '@crewsync/shared';
 import {react, threadFor} from './chat';
 import {handlePoll, trimChat} from './polls';
+import {handleProfile, Photos} from './profile';
 
 /** What handle() returns: replies to send, who this connection now belongs to, and anyone to disconnect. */
 export type Handled = {replies: Reply[]; memberId: string | null; close?: string};
@@ -31,6 +32,7 @@ export class RoomCore {
   state: RoomState;
   /** Recent terminal output per person: memory only, never saved, gone when the relay restarts. */
   terms = new Map<string, string>();
+  photos = new Photos();
 
   constructor(roomId: string, saved?: RoomState) {
     this.state = saved ?? {roomId, members: [], claims: [], notes: [], handoffs: [], log: []};
@@ -80,6 +82,9 @@ export class RoomCore {
     delete this.state.backups![id];
     delete m.usage;
     delete m.ai;
+    this.photos.set(id, null);
+    delete m.photo;
+    delete m.status;
     this.state.allowed = this.state.allowed!.filter(x => x !== id);
     if (!this.state.left!.includes(id)) this.state.left!.push(id);
     if (this.state.host === id) {
@@ -292,6 +297,13 @@ export class RoomCore {
         if (r.note) return this.handle(memberId, {type: 'add_note', kind: 'decision', text: r.note}, now);
         if (r.log) this.log(memberId, r.log, now);
         return {replies: [this.snapshot()], memberId};
+      }
+      case 'set_status':
+      case 'set_photo':
+      case 'get_photo': {
+        const r = handleProfile(this.state, this.photos, me, msg, newId(now));
+        if ('error' in r) return {replies: [{to: 'sender', msg: {type: 'error', message: r.error}}], memberId};
+        return {replies: r.changed ? [this.snapshot()] : r.reply ? [{to: 'sender', msg: r.reply}] : [], memberId};
       }
       case 'ai_backup': {
         // Keep only the newest turns, within a size cap, with secret-looking turns dropped.

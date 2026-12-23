@@ -49,6 +49,8 @@ import BoardPanel from './BoardPanel';
 import ChatSettings from './ChatSettings';
 import {useMentionNotices} from './Mentions';
 import {useJump} from './jump';
+import {useCrewPhotos} from './photos';
+import {CrewAvatar, StatusLine} from './Profile';
 import {AppSettings, InviteLinkDialog, UpdateButton} from './AppExtras';
 import {Switch} from '@astryxdesign/core/Switch';
 import ClaimsPanel from './ClaimsPanel';
@@ -177,12 +179,13 @@ function CrewCards(props: {state: RoomState; members: Member[]; myId: string | u
           <Card key={m.id} variant={colorFor(m.id)} padding={4}>
             <VStack gap={3}>
               <HStack gap={3} vAlign="center">
-                <Avatar name={m.name} size="lg" tooltip={false} status={<StatusDot variant={m.online ? 'success' : 'neutral'} label={seen(m, now)} />} />
+                <CrewAvatar id={m.id} name={m.name} size="lg" tooltip={false} status={<StatusDot variant={m.online ? 'success' : 'neutral'} label={seen(m, now)} />} />
                 <VStack gap={0.5}>
                   <Text weight="semibold">{m.id === props.myId ? `${m.name} (you)` : m.name}</Text>
                   <Text type="supporting" color="secondary">
                     {[m.id === props.state.host ? 'Host' : null, m.role ?? null, agentName(m.agent), seen(m, now)].filter(Boolean).join(' · ')}
                   </Text>
+                  <StatusLine member={m} />
                 </VStack>
                 <StackItem size="fill" />
                 {props.menu(m)}
@@ -274,6 +277,7 @@ export default function Workspace() {
   }, [aiMessage]);
   useOnlineNotices(state, config?.identity?.id);
   useMentionNotices(state, config?.identity?.id);
+  useCrewPhotos(state, status === 'connected', send);
   const share = useTerminalSharing(shareTerminal && status === 'connected', send);
   const [view, setView] = useState<View>('chat');
   const [chatTo, setChatTo] = useState('');
@@ -417,7 +421,7 @@ export default function Workspace() {
             {members.length > 0 && (
               <AvatarGroup size="sm">
                 {members.map(m => (
-                  <Avatar key={m.id} name={m.name} status={<StatusDot variant={m.online ? 'success' : 'neutral'} label={m.online ? 'online' : 'offline'} />} />
+                  <CrewAvatar key={m.id} id={m.id} name={m.name} status={<StatusDot variant={m.online ? 'success' : 'neutral'} label={m.online ? 'online' : 'offline'} />} />
                 ))}
               </AvatarGroup>
             )}

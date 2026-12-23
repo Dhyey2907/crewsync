@@ -47,6 +47,6 @@ test('new mentions only: not old ones, not your own, not private ones between ot
   say('a', {type: 'chat', text: 'do not tell @Ben', to: 'c'});
   say('c', {type: 'chat', text: 'hey @Ben', to: 'b'});
   r = newMentions(stateFor(room.state, 'b'), 'b', r.mark);
-  assert.deepEqual(r.items.map(i => [i.kind, i.by, i.isPrivate]), [['note', 'a', false], ['chat', 'c', true]]);
+  assert.deepEqual(r.items.map(i => [i.kind, i.by, i.isPrivate]), [['chat', 'c', true], ['note', 'a', false]]);
   assert.equal(newMentions(stateFor(room.state, 'b'), 'b', r.mark).items.length, 0);
 });

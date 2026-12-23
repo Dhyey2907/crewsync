@@ -4,6 +4,7 @@
 
 import {parseReact, type Reactions, type ReactMessage} from './chat';
 import {parsePollMessage, type Pin, type Poll, type PollMessage} from './polls';
+import {parseProfileMessage, type PhotoMessage, type ProfileMessage} from './profile';
 
 export const PROTOCOL_VERSION = 1;
 
@@ -33,6 +34,8 @@ export type Member = {
   /** What this person's AI is doing right now, reported by its hooks. */
   ai?: AiState;
   usage?: {costUSD?: number; tokens: number; at: number};
+  status?: string; // a few words this person wrote, like "back at 6"
+  photo?: string; // the version of their photo; the picture is asked for with get_photo
 };
 
 /** A task or a bug on the room's board. */
@@ -208,6 +211,7 @@ export type ClientMessage =
   | {type: 'chat'; text: string; ai?: boolean; to?: string; thread?: string}
   | ReactMessage
   | PollMessage
+  | ProfileMessage
   | {type: 'ai_backup'; lines: Array<{role: 'person' | 'ai'; text: string}>} // replaces this person's backup
   | {type: 'ai_backup_clear'}
   | {type: 'usage'; costUSD?: number; tokens: number}
@@ -234,6 +238,7 @@ export type ServerMessage =
   | {type: 'term_stop'; from: string}
   | {type: 'peer'; from: string; payload: PeerPayload}
   | {type: 'error'; message: string}
+  | PhotoMessage
   | {type: 'removed'; by: string} // the host took you out of the room; your connection closes next
   | {type: 'pong'};
 
@@ -322,6 +327,10 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case 'poll_remove':
     case 'poll_to_note':
       return parsePollMessage(m);
+    case 'set_status':
+    case 'set_photo':
+    case 'get_photo':
+      return parseProfileMessage(m);
     case 'ai_backup': {
       const lines = m.lines as Array<{role?: unknown; text?: unknown}>;
       if (!Array.isArray(lines) || lines.length > 40) return null;

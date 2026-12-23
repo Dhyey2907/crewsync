@@ -32,15 +32,16 @@ export function ChatPanel(props: {
   const [limit, setLimit] = useState(PAGE);
   const threadsOn = usePref('reactions');
   const pollsOn = usePref('polls');
+  const profilesOn = usePref('profiles');
   const chat = props.state?.chat ?? [];
   const {main, replies} = threadsOn ? threadsOf(chat) : {main: chat, replies: new Map<string, typeof chat>()};
   const root = threadsOn && openThread ? main.find(c => c.id === openThread) : undefined;
   const polls = pollsOn ? (props.state?.polls ?? []) : [];
   // The main chat, with votes in between by when they were started.
-  const timeline: Array<{message: ChatMessage; poll?: undefined} | {poll: Poll; message?: undefined}> = [...main.map(message => ({message})), ...polls.map(poll => ({poll}))].sort(
-    (a, b) => (a.message ?? a.poll)!.at - (b.message ?? b.poll)!.at,
-  );
-  const shown = root ? [root, ...(replies.get(root.id) ?? [])].map(message => ({message, poll: undefined})) : timeline.slice(-limit);
+  type Row = {message: ChatMessage; poll?: undefined} | {poll: Poll; message?: undefined};
+  const rows: Row[] = [...main.map(message => ({message})), ...polls.map(poll => ({poll}))];
+  const timeline = rows.sort((a, b) => (a.message ?? a.poll).at - (b.message ?? b.poll).at);
+  const shown: Row[] = root ? [root, ...(replies.get(root.id) ?? [])].map(message => ({message})) : timeline.slice(-limit);
   const draftKey = root?.id ?? '';
   const draft = drafts[draftKey] ?? '';
   const setDraft = (text: string) => setDrafts(d => ({...d, [draftKey]: text}));
@@ -55,16 +56,23 @@ export function ChatPanel(props: {
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [newest, root?.id]);
+  // Someone reading the end stays there when a line grows (a status, a reaction, a vote).
+  const atEnd = useRef(true);
+  useEffect(() => {
+    const el = scroller.current;
+    if (el && atEnd.current) el.scrollTop = el.scrollHeight;
+  });
 
   // Asked to show one message or vote: open its thread or load far enough back, then scroll to it.
   const jump = useJump();
   useEffect(() => {
     if (jump?.kind !== 'chat' && jump?.kind !== 'poll') return;
+    atEnd.current = false;
     const thread = jump.kind === 'chat' && threadsOn ? chat.find(c => c.id === jump.id)?.thread : undefined;
     const inThread = thread && main.some(c => c.id === thread);
     setOpenThread(inThread ? thread : null);
     if (inThread) return;
-    const at = timeline.findIndex(t => (t.message ?? t.poll)!.id === jump.id);
+    const at = timeline.findIndex(t => (t.message ?? t.poll).id === jump.id);
     if (at >= 0) setLimit(l => Math.max(l, timeline.length - at));
   }, [jump]);
   const where = `${root?.id ?? ''} ${shown.length}`;
@@ -89,6 +97,7 @@ export function ChatPanel(props: {
   };
 
   if (!props.state) return <Text color="secondary">Join or create a room to chat with your crew.</Text>;
+  const newestBy = new Map(shown.flatMap(t => (t.message && !t.message.ai ? [[t.message.by, t.message.id] as const] : [])));
   const row = {myId: props.myId, name, canSend: props.canSend, send: props.send};
   const pinned = new Set((props.state.pins ?? []).map(p => p.id));
   return (
@@ -106,7 +115,15 @@ export function ChatPanel(props: {
         </VStack>
       )}
       {!root && pollsOn && <PinnedStrip state={props.state} {...row} />}
-      <StackItem size="fill" ref={scroller} style={{overflow: 'auto', minHeight: 0}}>
+      <StackItem
+        size="fill"
+        ref={scroller}
+        onScroll={e => {
+          const el = e.currentTarget;
+          atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 8;
+        }}
+        style={{overflow: 'auto', minHeight: 0}}
+      >
         {timeline.length === 0 ? (
           <Text color="secondary">No messages yet. Messages wait for people who are away, and starting one with @ai has your own AI answer it.</Text>
         ) : (
@@ -126,6 +143,7 @@ export function ChatPanel(props: {
                     message={c}
                     {...row}
                     members={props.state!.members}
+                    status={profilesOn && newestBy.get(c.by) === c.id ? props.state!.members.find(m => m.id === c.by)?.status : undefined}
                     isPinned={pinned.has(c.id)}
                     isMarked={markedChat === c.id}
                     {...(root ? {} : {replies: replies.get(c.id), onOpenThread: threadsOn ? () => setOpenThread(c.id) : undefined})}

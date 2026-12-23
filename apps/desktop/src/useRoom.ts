@@ -2,6 +2,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {PROTOCOL_VERSION, TERM_BUFFER_LIMIT, type ClientMessage, type RoomState, type ServerMessage} from '@crewsync/shared';
 import type {CrewsyncConfig} from '../electron/preload';
+import {receivePhoto} from './photos';
 
 /** Other people's terminal output as it arrives, with a short history for panes opened later. */
 export class TermStore {
@@ -108,6 +109,7 @@ export function useRoom(config: CrewsyncConfig | null, onRemoved?: (byName: stri
           }
         }
         if (msg.type === 'peer') window.crewsync.files.peer(msg.from, msg.payload);
+        if (msg.type === 'photo') receivePhoto(msg);
         if (msg.type === 'error') setLastError(msg.message);
         if (msg.type === 'term') {
           if (!terms.has(msg.from)) setSharers(x => (x.includes(msg.from) ? x : [...x, msg.from]));

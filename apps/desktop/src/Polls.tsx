@@ -2,7 +2,6 @@
 import {useState} from 'react';
 import {VStack, HStack, StackItem} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
-import {Avatar} from '@astryxdesign/core/Avatar';
 import {Button} from '@astryxdesign/core/Button';
 import {ToggleButton} from '@astryxdesign/core/ToggleButton';
 import {Dialog} from '@astryxdesign/core/Dialog';
@@ -11,6 +10,7 @@ import {List, ListItem} from '@astryxdesign/core/List';
 import {ProgressBar} from '@astryxdesign/core/ProgressBar';
 import {looksSecret, mayEndPoll, POLL_OPTIONS_MAX, pollResult, type ClientMessage, type Poll, type RoomState} from '@crewsync/shared';
 import {goTo} from './jump';
+import {CrewAvatar} from './Profile';
 
 type Send = (m: ClientMessage) => boolean;
 type Shared = {state: RoomState; myId: string | undefined; name: (id: string) => string; canSend: boolean; send: Send};
@@ -25,7 +25,7 @@ export function PollRow({poll: p, state, myId, name, canSend, send, isMarked}: S
       id={`poll-${p.id}`}
       align="start"
       isSelected={isMarked}
-      startContent={<Avatar name={name(p.by)} size="xsm" tooltip={false} />}
+      startContent={<CrewAvatar id={p.by} name={name(p.by)} size="xsm" tooltip={false} />}
       label={
         <HStack gap={1.5} vAlign="center">
           <Text weight="semibold">{name(p.by)}</Text>

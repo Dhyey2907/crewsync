@@ -80,13 +80,21 @@ export class Room implements DurableObject {
   private async load(roomId: string): Promise<RoomCore> {
     if (!this.core) {
       const saved = await this.ctx.storage.get<RoomState>('state');
+      const photos = await this.ctx.storage.list<string>({prefix: 'photo:'});
       this.core = new RoomCore(roomId, saved);
+      this.core.photos.load([...photos].map(([k, v]) => [k.slice('photo:'.length), v]));
     }
     return this.core;
   }
 
   private async save() {
-    if (this.core) await this.ctx.storage.put('state', this.core.state);
+    if (!this.core) return;
+    // Photos are saved one by one, only when they change: they are not part of the room state.
+    for (const [id, data] of this.core.photos.takeChanges()) {
+      if (data === null) await this.ctx.storage.delete(`photo:${id}`);
+      else await this.ctx.storage.put(`photo:${id}`, data);
+    }
+    await this.ctx.storage.put('state', this.core.state);
   }
 
   private send(ws: WebSocket, msg: ServerMessage) {
@@ -232,7 +240,7 @@ export class Room implements DurableObject {
       }
     }
     // Terminal output is passed along, not saved.
-    if (msg.type !== 'ping' && msg.type !== 'term' && msg.type !== 'term_stop' && msg.type !== 'peer') await this.save();
+    if (msg.type !== 'ping' && msg.type !== 'term' && msg.type !== 'term_stop' && msg.type !== 'peer' && msg.type !== 'get_photo') await this.save();
   }
 
   async webSocketClose(ws: WebSocket) {
