@@ -4,6 +4,7 @@ import type {ChangelogItem} from '@crewsync/shared';
 import type {ChangelogDraft, ChangelogPreview} from './changelog';
 import type {GitView, PushPlan} from './git';
 import type {GitSettings} from './git-ipc';
+import type {ClosePost, GitHubView, PullDraft, PullPost} from './github';
 
 type Done = {ok: boolean; error?: string};
 
@@ -20,5 +21,13 @@ export const gitApi = {
     draft: (tasks: Array<{title: string; kind: 'task' | 'bug'}>): Promise<ChangelogDraft> => ipcRenderer.invoke('crewsync:changelog-draft', tasks),
     preview: (heading: string, items: ChangelogItem[]): Promise<ChangelogPreview> => ipcRenderer.invoke('crewsync:changelog-preview', heading, items),
     write: (heading: string, items: ChangelogItem[], basedOn: string): Promise<Done> => ipcRenderer.invoke('crewsync:changelog-write', heading, items, basedOn),
+  },
+  github: {
+    view: (): Promise<GitHubView | null> => ipcRenderer.invoke('crewsync:github-view'),
+    stillOpen: (repo: string, numbers: number[]): Promise<number[]> => ipcRenderer.invoke('crewsync:github-still-open', repo, numbers),
+    draftPull: (repo: string): Promise<Done & {draft?: PullDraft}> => ipcRenderer.invoke('crewsync:github-draft-pull', repo),
+    closeIssue: (p: ClosePost): Promise<Done & {number?: number}> => ipcRenderer.invoke('crewsync:github-close-issue', p),
+    openPull: (p: PullPost): Promise<Done & {number?: number}> => ipcRenderer.invoke('crewsync:github-open-pull', p),
+    show: (repo: string, kind: 'issue' | 'pull', number: number): Promise<void> => ipcRenderer.invoke('crewsync:github-show', repo, kind, number),
   },
 };

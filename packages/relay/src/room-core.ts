@@ -5,6 +5,7 @@ import {
   looksSecret,
   MAX_CLAIM_MINUTES,
   normalizePath,
+  sameIssue,
   type ClaimConflict,
   type ClientMessage,
   type Member,
@@ -304,7 +305,8 @@ export class RoomCore {
       case 'board_add': {
         const secret = looksSecret(`${msg.title}\n${msg.detail ?? ''}`);
         if (secret) return {replies: [{to: 'sender', msg: {type: 'error', message: `Not added: it looks like it contains ${secret}.`}}], memberId};
-        this.state.board!.push({id: newId(now), title: msg.title, kind: msg.kind, status: 'todo', by: memberId, at: now, ...(msg.detail ? {detail: msg.detail} : {}), ...(msg.role ? {role: msg.role} : {})});
+        if (this.state.board!.some(t => t.status !== 'done' && sameIssue(t.issue, msg.issue))) return {replies: [{to: 'sender', msg: {type: 'error', message: 'That issue is already on the board'}}], memberId};
+        this.state.board!.push({id: newId(now), title: msg.title, kind: msg.kind, status: 'todo', by: memberId, at: now, ...(msg.detail ? {detail: msg.detail} : {}), ...(msg.role ? {role: msg.role} : {}), ...(msg.issue ? {issue: msg.issue} : {})});
         // Done items go first when the board is full; open ones are kept.
         while (this.state.board!.length > BOARD_LIMIT) {
           const i = this.state.board!.findIndex(t => t.status === 'done');
@@ -315,7 +317,8 @@ export class RoomCore {
       }
       case 'board_take': {
         const free = this.state.board!.filter(t => t.status === 'todo');
-        const fits = (t: (typeof free)[number]) => !t.role || !me.role || t.role === me.role;
+        // A task from a GitHub issue is a stranger's text: only taken when someone picks it, never as "the next one".
+        const fits = (t: (typeof free)[number]) => !t.issue && (!t.role || !me.role || t.role === me.role);
         const pick = msg.id
           ? free.find(t => t.id === msg.id)
           : [...free.filter(t => t.kind === 'bug' && fits(t)), ...free.filter(t => t.kind === 'task' && fits(t))][0];

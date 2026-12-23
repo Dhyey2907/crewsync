@@ -4,6 +4,7 @@ import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {askForMessage, plainMessage} from './commit-message';
 import {Changelog, cleanItems} from './changelog';
+import {registerGitHub} from './github-ipc';
 import {Git, type GitView, type PushPlan} from './git';
 
 export type GitSettings = {
@@ -11,8 +12,10 @@ export type GitSettings = {
   aiMessages: boolean; // your AI writes the message when you ask (uses your AI plan)
   shareStatus: boolean; // your branch and counts on your card
   changelog: boolean; // the changelog writer
+  github: boolean; // issues and pull requests, through your own gh login
+  repo: string; // which one, when the project has more than one on GitHub
 };
-const DEFAULTS: GitSettings = {commit: true, aiMessages: false, shareStatus: false, changelog: true};
+const DEFAULTS: GitSettings = {commit: true, aiMessages: false, shareStatus: false, changelog: true, github: false, repo: ''};
 
 export function registerGit(o: {projectDir: () => string; aiEnv: () => Record<string, string>}) {
   const file = () => join(o.projectDir(), '.crewsync', 'git.json');
@@ -77,4 +80,5 @@ export function registerGit(o: {projectDir: () => string; aiEnv: () => Record<st
     settings().changelog ? write(async () => log().write(String(heading), cleanItems(items), basedOn)) : off,
   );
   ipcMain.handle('crewsync:git-push', (_e, shown: PushPlan) => (settings().commit ? write(() => repo().push(shown)) : off));
+  registerGitHub({git: repo, isOn: () => settings().github, repo: () => settings().repo, write});
 }

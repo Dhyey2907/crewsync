@@ -10,7 +10,7 @@ import {Dialog} from '@astryxdesign/core/Dialog';
 import {Banner} from '@astryxdesign/core/Banner';
 import {List, ListItem} from '@astryxdesign/core/List';
 import {Selector} from '@astryxdesign/core/Selector';
-import {looksSecret, type ClientMessage, type Member, type RoomState} from '@crewsync/shared';
+import {isFromIssue, issuePrompt, looksSecret, type ClientMessage, type Member, type RoomState} from '@crewsync/shared';
 
 const time = (t: number) => new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
 
@@ -459,7 +459,7 @@ export function useAutoNext(
         `CrewSync: you took ${mine.kind === 'bug' ? 'the bug' : 'the task'} [${mine.id}] '${mine.title}' from the room board.` +
         (mine.detail ? ` Details: ${mine.detail}.` : '') +
         ` Call crewsync set_task with the files you will touch, do it, then call crewsync finish_task with id ${mine.id}.`;
-      void window.crewsync.feedAi('mine', prompt).then(r => {
+      void window.crewsync.feedAi('mine', isFromIssue(mine) ? issuePrompt(mine) : prompt).then(r => {
         feeding.current = false;
         say(r.ok ? `Your AI started on "${mine.title}" from the board.` : `Couldn't start your AI on "${mine.title}": ${r.error}`);
       });
@@ -469,7 +469,7 @@ export function useAutoNext(
     const ai = state.members.find(m => m.id === myId)?.ai;
     if (ai && ai.state !== 'idle') return; // still busy
     const me = state.members.find(m => m.id === myId);
-    const free = board.some(t => t.status === 'todo' && (!t.role || !me?.role || t.role === me.role));
+    const free = board.some(t => t.status === 'todo' && !isFromIssue(t) && (!t.role || !me?.role || t.role === me.role));
     if (!free || Date.now() - asked.current < 5000) return;
     const hourKey = `${nextKey(room.roomId)}.times`;
     const times = (JSON.parse(localStorage.getItem(hourKey) ?? '[]') as number[]).filter(t => t > Date.now() - 3600_000);

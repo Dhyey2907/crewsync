@@ -108,6 +108,7 @@ export default function CommitPanel(props: {view: GitView | null; refresh: () =>
     setBusy('commit');
     setNote(null);
     const r = await window.crewsync.git.commit(chosen.map(f => ({path: f.path, stamp: f.stamp})), message, sure);
+    await refresh(); // first, so Push never offers what was there before
     setBusy(null);
     if (r.ok) {
       setNote({tone: 'success', text: `Committed ${chosen.length === 1 ? '1 file' : `${chosen.length} files`} on this laptop (${r.commit}). Nothing was pushed.`});
@@ -116,7 +117,6 @@ export default function CommitPanel(props: {view: GitView | null; refresh: () =>
     } else {
       setNote({tone: 'error', text: r.error ?? "That didn't work."});
     }
-    await refresh();
   };
 
   return (
@@ -257,7 +257,7 @@ function PushSection(props: {view: GitView; refresh: () => Promise<void>}) {
             <>
               <Text type="supporting" color="secondary">{`Goes to ${view.push.remote} (${view.push.url}), branch ${view.push.branch}.`}</Text>
               <HStack>
-                <Button label="Push…" size="sm" onClick={() => setPlan(view.push)} />
+                <Button label="Push…" size="sm" onClick={() => void window.crewsync.git.view().then(v => setPlan(v.push))} />
               </HStack>
             </>
           )}

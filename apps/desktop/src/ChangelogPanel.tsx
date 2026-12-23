@@ -9,7 +9,7 @@ import {CheckboxList, CheckboxListItem} from '@astryxdesign/core/CheckboxList';
 import {CodeBlock} from '@astryxdesign/core/CodeBlock';
 import {Dialog} from '@astryxdesign/core/Dialog';
 import {TextInput} from '@astryxdesign/core/TextInput';
-import {DEFAULT_CHANGELOG_HEADING, type RoomState} from '@crewsync/shared';
+import {DEFAULT_CHANGELOG_HEADING, shortTitle, type RoomState} from '@crewsync/shared';
 import type {ChangelogDraft, ChangelogPreview} from '../electron/changelog';
 
 export default function ChangelogPanel(props: {state: RoomState | null}) {
@@ -21,7 +21,7 @@ export default function ChangelogPanel(props: {state: RoomState | null}) {
   const done = (props.state?.board ?? []).filter(t => t.status === 'done');
   const key = done.map(t => t.id).join(' ');
   const load = useCallback(async () => {
-    const d = await window.crewsync.git.changelog.draft(done.map(t => ({title: t.title, kind: t.kind})));
+    const d = await window.crewsync.git.changelog.draft(done.map(t => ({title: shortTitle(t.title), kind: t.kind})));
     setDraft(d);
     setTicked(d.items.map(i => i.text));
     // eslint-disable-next-line react-hooks/exhaustive-deps

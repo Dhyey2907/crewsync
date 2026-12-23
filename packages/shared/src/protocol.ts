@@ -2,6 +2,7 @@
 // (the MCP server, the Claude Code hooks and the desktop app).
 // Two people first, but nothing here assumes only two.
 
+import {parseIssueRef, type IssueRef} from './github';
 import {parseGitStatus, type GitStatus, type GitStatusMessage} from './git-status';
 
 export const PROTOCOL_VERSION = 1;
@@ -47,6 +48,7 @@ export type BoardTask = {
   by: string; // who put it on the board
   at: number;
   doneAt?: number;
+  issue?: IssueRef; // comes from a GitHub issue: its text is a stranger's
 };
 
 export const ROLES = ['Frontend', 'Backend', 'Tests', 'Design', 'Docs'] as const;
@@ -207,7 +209,7 @@ export type ClientMessage =
   | {type: 'usage'; costUSD?: number; tokens: number}
   | {type: 'leave'} // stop being in this room: claims released, handoffs closed, reconnects refused
   | {type: 'remove_member'; member: string} // host only: take someone out of the room
-  | {type: 'board_add'; title: string; detail?: string; kind: 'task' | 'bug'; role?: string}
+  | {type: 'board_add'; title: string; detail?: string; kind: 'task' | 'bug'; role?: string; issue?: IssueRef}
   | {type: 'board_take'; id?: string} // no id: the next free task, matching this person's role first, bugs first
   | {type: 'board_done'; id: string}
   | {type: 'board_drop'; id: string} // give a task back: it is free again
@@ -325,7 +327,8 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       if (!str(m.title, 200) || !(m.title as string).trim() || (m.detail !== undefined && !str(m.detail, 2000))) return null;
       if (m.kind !== 'task' && m.kind !== 'bug') return null;
       if (m.role !== undefined && !str(m.role, 40)) return null;
-      return {type: 'board_add', title: (m.title as string).trim(), kind: m.kind, ...(typeof m.detail === 'string' && m.detail.trim() ? {detail: m.detail.trim()} : {}), ...(typeof m.role === 'string' && m.role ? {role: m.role} : {})};
+      if (parseIssueRef(m.issue) === null) return null;
+      return {type: 'board_add', title: (m.title as string).trim(), kind: m.kind, ...(typeof m.detail === 'string' && m.detail.trim() ? {detail: m.detail.trim()} : {}), ...(typeof m.role === 'string' && m.role ? {role: m.role} : {}), ...(m.issue ? {issue: parseIssueRef(m.issue)!} : {})};
     case 'board_take':
       if (m.id !== undefined && !str(m.id, 64)) return null;
       return {type: 'board_take', ...(typeof m.id === 'string' ? {id: m.id} : {})};

@@ -365,6 +365,16 @@ export class Git {
     return (r ?? '').split(/\r?\n/).filter(Boolean);
   }
 
+  /** Commits on this branch that another one doesn't have, oldest first, for a pull request's text. */
+  async commitsNotIn(other: string): Promise<string[]> {
+    const w = await this.where();
+    if ('state' in w) return [];
+    const ref = `refs/remotes/${other}`;
+    if ((await this.line(['rev-parse', '--verify', '--quiet', ref], w.root)) === null) return [];
+    const r = await this.line(['log', '--no-merges', '--reverse', '--format=%s', '-n', '50', `${ref}..HEAD`], w.root);
+    return (r ?? '').split(/\r?\n/).filter(Boolean);
+  }
+
   /** The names and addresses of the remotes, for finding the project on GitHub. */
   async remotes(): Promise<Array<{name: string; url: string}>> {
     const w = await this.where();
