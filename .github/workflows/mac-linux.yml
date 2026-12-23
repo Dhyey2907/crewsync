@@ -25,7 +25,11 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: npm run typecheck
-      - run: npm test
+      # Some tests talk to a relay, so one runs on the build machine meanwhile.
+      - run: |
+          npm run relay > relay.log 2>&1 &
+          for i in $(seq 60); do curl -sf http://127.0.0.1:8787/health && break; sleep 1; done
+          npm test
       - run: npm run ${{ matrix.dist }} -w @crewsync/desktop ${{ matrix.extra }}
       - uses: actions/upload-artifact@v4
         with:

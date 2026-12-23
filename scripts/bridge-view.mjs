@@ -40,7 +40,7 @@ const btn = (w, name) => w.win.getByRole('button', {name, exact: true});
 const seen = (where, t, ms = 10000) => where.getByText(t).first().waitFor({timeout: ms}).then(() => true, () => false);
 const idOf = who => JSON.parse(readFileSync(`${ROOT}/test-folders/${who}/home/identity.json`, 'utf8')).id;
 const roomOf = () => JSON.parse(readFileSync(`${ROOT}/test-folders/ana/project/.crewsync/room.json`, 'utf8')).roomId;
-const send = (who, message) => fetch(`${RELAY}/rooms/${roomOf()}/send`, {method: 'POST', body: JSON.stringify({memberId: idOf(who), message})}).then(r => r.json());
+const send = (who, message) => fetch(`${RELAY}/rooms/${roomOf()}/send`, {method: 'POST', body: JSON.stringify({memberId: idOf(who), message})}).then(r => r.json()).then(r => (r.error && console.log('     relay refused', message.type, r.error), r));
 
 const ana = await open('ana');
 await ana.win.getByRole('textbox', {name: 'Your name'}).fill('Ana (test)');
@@ -68,16 +68,16 @@ check('A look-alike address is refused', await seen(ana.win, "That isn't a Disco
 await ana.win.getByLabel('Webhook address').fill(ADDRESS);
 await ana.win.screenshot({path: `${EV}/bridge-address.png`});
 await btn(ana, 'Save address').click();
-await btn(ana, 'Send a test message').click();
+await btn(ana, 'Send a test').click();
 check('The test message arrives', (await arrives(/CrewSync can send to this channel/)) && got[0].path.endsWith(TOKEN));
-await send('ben', {type: 'set_task', task: 'Before it was on'});
+await send('ben', {type: 'set_task', task: 'Before it was on', files: []});
 await wait(3000);
 check('Nothing else is sent while it is off', got.length === 1);
 await toggle.click();
 check("Ben's window says it is on before anything goes out", await seen(ben.win, /sends room events to the crew's Discord channel\. Private/));
 
 await send('ben', {type: 'chat', text: 'chat before chat was chosen'});
-await send('ben', {type: 'set_task', task: 'Trip filters @everyone'});
+await send('ben', {type: 'set_task', task: 'Trip filters @everyone', files: ['src/Trips.tsx']});
 await send('ben', {type: 'board_add', kind: 'bug', title: 'Map is blank'});
 check('A task and a bug arrive', (await arrives(/Ben \(test\) is working on: Trip filters/)) && (await arrives(/reported a bug: Map is blank/)));
 check('Chat stays out until it is chosen', !text().includes('chat before'));
@@ -93,7 +93,7 @@ await send('ben', {type: 'term', data: 'terminal words'});
 await send('ben', {type: 'activity', text: 'ran a command'});
 await send('ben', {type: 'chat', text: 'the last one'});
 check('Public chat arrives', await arrives(/the last one/));
-check('Private messages, terminals and commands do not', !/only for Ana|psst|terminal words|ran a command/.test(text()));
+check('Private messages, terminals, commands and file names do not', !/only for Ana|psst|terminal words|ran a command|Trips\.tsx/.test(text()));
 check('An invite code is held back', !text().includes(code) && /not shown here/.test(text()));
 check('Nobody can ping the channel or fake a line', !/@(everyone|here|123)/.test(text()) && got.every(g => JSON.stringify(g.allowed_mentions) === '{"parse":[]}') && !/^Ana \(test\): I quit/m.test(text()) && !/(^|[^\\])\[free/.test(text()));
 await ana.win.screenshot({path: `${EV}/bridge-settings.png`});
@@ -102,14 +102,14 @@ await ben.win.screenshot({path: `${EV}/bridge-note.png`});
 // The address stays on Ana's laptop, sealed.
 const files = d => existsSync(d) ? readdirSync(d).flatMap(f => { const p = `${d}/${f}`; try { return statSync(p).isDirectory() ? files(p) : [p]; } catch { return []; } }) : [];
 const holds = [...files(`${ROOT}/test-folders/ana`), ...files(`${ROOT}/test-folders/ben`)].filter(f => { try { return readFileSync(f).includes(TOKEN); } catch { return false; } });
-const roomState = await fetch(`${RELAY}/rooms/${roomOf()}/state?memberId=${idOf('ana')}`).then(r => r.text());
+const roomState = await fetch(`${RELAY}/rooms/${roomOf()}/state?member=${idOf('ana')}`).then(r => r.text());
 check('The address is in no file, not in the room, and not in the windows', holds.length === 0 && roomState.includes('discord') && !roomState.includes(TOKEN) && !(await ana.win.content()).includes(TOKEN), holds.join(', '));
 
 status = 404;
-await send('ben', {type: 'set_task', task: 'Dead address'});
+await send('ben', {type: 'set_task', task: 'Dead address', files: []});
 check('A dead address switches it off and says so', (await seen(ana.win, 'no longer accepts this address')) && !(await toggle.isChecked()));
 check("And Ben's window no longer says it is on", await ben.win.getByText("Messages to everyone also go to the crew's").waitFor({state: 'detached', timeout: 8000}).then(() => true, () => false));
-await btn(ana, 'Forget the address').click();
+await btn(ana, 'Forget address').click();
 check('Forgetting the address asks for a new one', await ana.win.getByLabel('Webhook address').waitFor({timeout: 5000}).then(() => true, () => false));
 check('No page errors', !ana.errors.length && !ben.errors.length, [...ana.errors, ...ben.errors].join('; '));
 

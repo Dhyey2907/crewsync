@@ -138,8 +138,8 @@ export function BridgeSettings({bridge, state}: {bridge: ReturnType<typeof useBr
                 : `This laptop can't store the ${serviceName(view.service)} address safely, so CrewSync forgets it when it closes.`}
             </Text>
             <HStack gap={2}>
-              <Button label="Send a test message" size="sm" isDisabled={busy} onClick={() => void press({do: 'test'}, 'Sent. Look in the channel.')} />
-              <Button label="Forget the address" size="sm" isDisabled={busy} onClick={() => void press({do: 'forget'})} />
+              <Button label="Send a test" size="sm" isDisabled={busy} onClick={() => void press({do: 'test'}, 'Sent. Look in the channel.')} />
+              <Button label="Forget address" size="sm" isDisabled={busy} onClick={() => void press({do: 'forget'})} />
             </HStack>
           </VStack>
         </>

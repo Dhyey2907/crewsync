@@ -7,10 +7,10 @@ export function setBridge(state: RoomState, by: string, msg: Extract<ClientMessa
   const before = state.bridge;
   if (!msg.service) {
     delete state.bridge;
-    return before ? {log: "stopped sending to the crew's channel"} : {};
+    return before ? {log: "turned off sending to the crew's channel"} : {};
   }
   if (before && before.by === by && before.service === msg.service && before.chat === msg.chat) return {};
   state.bridge = {service: msg.service, chat: msg.chat, by};
   const where = msg.service === 'discord' ? 'Discord' : 'Slack';
-  return {log: `sends room events${msg.chat ? ' and public chat' : ''} to the crew's ${where} channel`};
+  return {log: `turned on sending room events${msg.chat ? ' and public chat' : ''} to the crew's ${where} channel`};
 }
