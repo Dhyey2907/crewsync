@@ -81,7 +81,7 @@ export function guardrails(c: GuardrailContext, msg: GuardrailMessage, now: numb
       if ((state.access ?? []).some(r => r.by === c.me && r.status === 'open' && same(r))) return [result({allowed: false, why: 'asked'})];
       const what = looksSecret(msg.what) ? 'a command' : msg.what;
       state.access = [...(state.access ?? []), {id: c.newId(), by: c.me, paths: hit, folders, what, at: now, status: 'open' as const}].slice(-REQUEST_LIMIT);
-      c.log(`has an AI that wants to change ${list(hit)}, which is protected`);
+      c.log(`asked the host to let their AI change ${list(hit)}, which is protected`);
       return [result({allowed: false, why: 'asked'}), c.snapshot()];
     }
     case 'access_answer': {

@@ -54,6 +54,7 @@ export class TimeMachine {
   private watcher: FSWatcher | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private lastTaken = 0;
+  private waitingSince = 0;
   private lastEvent = Date.now();
   private busy: Promise<unknown> = Promise.resolve();
   private known = new Map<string, {size: number; mtime: number; hash: string | null}>();
@@ -65,7 +66,7 @@ export class TimeMachine {
     /** File sharing has to stop (away) or may go on (back). */
     private awayChanged: () => void,
     private changed: () => void,
-    private o = {maxBytes: 200_000_000, maxFiles: 5000, settle: 3000, every: 5000},
+    private o = {maxBytes: 200_000_000, maxFiles: 5000, settle: 1000, every: 3000},
   ) {}
 
   private dir(...p: string[]) {
@@ -110,9 +111,13 @@ export class TimeMachine {
 
   private soon() {
     if (this.timer) clearTimeout(this.timer);
-    const wait = Math.max(this.o.settle, this.lastTaken + this.o.every - Date.now());
+    // Shortly after the last change, but with something changing all the time still every now and then.
+    this.waitingSince ||= Date.now();
+    const settle = Math.min(this.o.settle, Math.max(0, this.waitingSince + 5 * this.o.settle - Date.now()));
+    const wait = Math.max(settle, this.lastTaken + this.o.every - Date.now());
     this.timer = setTimeout(() => {
       this.timer = null;
+      this.waitingSince = 0;
       void this.snapshotNow().catch(() => {});
     }, wait);
   }

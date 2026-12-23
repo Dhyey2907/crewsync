@@ -105,7 +105,7 @@ function Rules({state, myId, canSend, send, lastError, guard}: Props & {state: R
         value={guard.settings!.followRules}
         onChange={v => {
           guard.set({followRules: v});
-          send({type: 'activity', text: v ? 'has their AI follow the room rules again' : 'switched off the room rules for their AI'});
+          send({type: 'activity', text: v ? 'switched the room rules back on for their AI' : 'switched off the room rules for their AI'});
         }}
       />
     </VStack>
@@ -175,7 +175,7 @@ function Protected({state, myId, canSend, send, guard}: Props & {state: RoomStat
         value={guard.settings!.guardProtected}
         onChange={v => {
           guard.set({guardProtected: v});
-          send({type: 'activity', text: v ? 'has their AI ask before protected folders again' : 'switched off protected folders for their AI'});
+          send({type: 'activity', text: v ? 'switched protected folders back on for their AI' : 'switched off protected folders for their AI'});
         }}
       />
     </VStack>

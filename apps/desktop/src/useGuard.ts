@@ -45,8 +45,8 @@ export function useGuard(state: RoomState | null, roomId: string | undefined): G
   return {settings, time, ...undo, set, refresh};
 }
 
-export const clock = (t: number) => {
+export const clock = (t: number, withSeconds = false) => {
   const d = new Date(t);
-  const hm = d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+  const hm = d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', ...(withSeconds ? {second: '2-digit'} : {})});
   return d.toDateString() === new Date().toDateString() ? hm : `${d.toLocaleDateString([], {day: 'numeric', month: 'short'})}, ${hm}`;
 };

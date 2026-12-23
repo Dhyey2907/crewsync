@@ -86,7 +86,7 @@ export default function GuardrailNotices(props: {
       {away && (
         <Banner
           status="warning"
-          title={`You are looking at the project as it was at ${clock(away.to)}`}
+          title={`You are looking at the project as it was at ${clock(away.to, true)}`}
           description="File sharing is off meanwhile, so nothing old goes to your crew. Your present version is saved."
           collapsible={false}
           endContent={

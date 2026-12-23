@@ -257,6 +257,20 @@ test('a file the present snapshot could not keep is left alone', async () => {
   t.stop();
 });
 
+test('snapshots also happen while something keeps changing', async () => {
+  const f = folder({'log.txt': '0'});
+  const {t} = machine(f);
+  t.start();
+  await wait(400);
+  const before = t.view().snapshots;
+  for (let i = 1; i < 30; i++) {
+    f.put('log.txt', String(i));
+    await wait(50); // never quiet for the 150 ms it takes to settle
+  }
+  assert.ok(t.view().snapshots > before);
+  t.stop();
+});
+
 test('the size limit drops the oldest snapshots, and too many files is said plainly', async () => {
   const f = folder({'a.txt': 'x'});
   const {t} = machine(f, {maxBytes: 60_000, maxFiles: 5, settle: 50, every: 0});

@@ -154,7 +154,7 @@ function TimePanel({state, myId, guard}: Props & {state: RoomState}) {
     setBusy(true);
     void window.crewsync.guard.goTo(at).then(r => {
       setBusy(false);
-      setSaid(r.ok ? `${fileWord(r.changed ?? 0)} put back as they were.${r.left?.length ? ` Left as they are now: ${r.left.join(', ')}.` : ''}` : (r.error ?? null));
+      setSaid(r.ok ? `${r.changed === 1 ? '1 file is as it was then.' : `${r.changed} files are as they were then.`}${r.left?.length ? ` Left as they are now: ${r.left.join(', ')}.` : ''}` : (r.error ?? null));
       guard.refresh();
     });
   };
@@ -164,7 +164,7 @@ function TimePanel({state, myId, guard}: Props & {state: RoomState}) {
       <VStack gap={1}>
         <Text weight="semibold">Time machine</Text>
         <Text type="supporting" color="secondary">
-          See your copy of the project as it was at a moment in the room, then come back. The present is saved first. Your crew's copies don't change.
+          See your copy of the project as it was at a moment in the room, then come back. The present is saved first. Your crew's copies don't change. Changes a few seconds apart can count as one moment.
         </Text>
       </VStack>
       {said && <Text color="secondary">{said}</Text>}
@@ -186,7 +186,7 @@ function TimePanel({state, myId, guard}: Props & {state: RoomState}) {
             <ListItem
               key={l.id}
               label={<Text>{`${name(l.by)} ${l.by === myId ? l.text.replace(/\btheir\b/g, 'your') : l.text}`}</Text>}
-              description={clock(l.at)}
+              description={clock(l.at, true)}
               endContent={<Button label="Look" size="sm" variant="ghost" isDisabled={busy} onClick={() => go(l.at)} />}
             />
           ))}
