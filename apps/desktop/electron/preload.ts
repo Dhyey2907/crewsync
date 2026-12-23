@@ -57,6 +57,7 @@ const api = {
       return () => ipcRenderer.off('crewsync:files-activity', h);
     },
   },
+  focusWindow: () => ipcRenderer.send('crewsync:focus-window'),
   askAi: (question: string): Promise<{ok: boolean; text?: string; error?: string}> => ipcRenderer.invoke('crewsync:ask-ai', question),
   splitWork: (goal: string): Promise<{ok: boolean; tasks?: Array<{person: string; task: string; why: string}>; error?: string}> =>
     ipcRenderer.invoke('crewsync:split-work', goal),

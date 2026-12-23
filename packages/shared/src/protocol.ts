@@ -3,6 +3,9 @@
 // Two people first, but nothing here assumes only two.
 
 import type {BridgeNotice, BridgeService} from './bridge';
+import {parseReact, type Reactions, type ReactMessage} from './chat';
+import {parsePollMessage, type Pin, type Poll, type PollMessage} from './polls';
+import {parseProfileMessage, type PhotoMessage, type ProfileMessage} from './profile';
 
 export const PROTOCOL_VERSION = 1;
 
@@ -32,6 +35,8 @@ export type Member = {
   /** What this person's AI is doing right now, reported by its hooks. */
   ai?: AiState;
   usage?: {costUSD?: number; tokens: number; at: number};
+  status?: string; // a few words this person wrote, like "back at 6"
+  photo?: string; // the version of their photo; the picture is asked for with get_photo
 };
 
 /** A task or a bug on the room's board. */
@@ -82,6 +87,8 @@ export type ChatMessage = {
   at: number;
   ai?: boolean; // written by that person's AI (for example an @ai answer), not by them
   to?: string; // a private message: only the writer and this member see it
+  thread?: string; // a reply: the id of the message that started the thread
+  reactions?: Reactions;
 };
 
 /** The last few turns of someone's AI chat, kept by the room only if they switched backups on. */
@@ -142,6 +149,8 @@ export type RoomState = {
   board?: BoardTask[]; // the room's tasks and bugs, oldest first, capped
   hostOnlyInvites?: boolean; // only the host may make invite codes
   bridge?: BridgeNotice; // the host's app sends events to the crew's channel (never its address)
+  pins?: Pin[]; // pinned chat messages (never private ones), capped
+  polls?: Poll[]; // oldest first, capped
 };
 
 /**
@@ -201,7 +210,10 @@ export type ClientMessage =
   | {type: 'term'; data: string} // a chunk of this person's terminal output, already redacted
   | {type: 'term_stop'} // this person stopped sharing their terminal
   | {type: 'peer'; to?: string; payload: PeerPayload} // passed straight to others (or one person); never stored
-  | {type: 'chat'; text: string; ai?: boolean; to?: string}
+  | {type: 'chat'; text: string; ai?: boolean; to?: string; thread?: string}
+  | ReactMessage
+  | PollMessage
+  | ProfileMessage
   | {type: 'ai_backup'; lines: Array<{role: 'person' | 'ai'; text: string}>} // replaces this person's backup
   | {type: 'ai_backup_clear'}
   | {type: 'usage'; costUSD?: number; tokens: number}
@@ -229,6 +241,7 @@ export type ServerMessage =
   | {type: 'term_stop'; from: string}
   | {type: 'peer'; from: string; payload: PeerPayload}
   | {type: 'error'; message: string}
+  | PhotoMessage
   | {type: 'removed'; by: string} // the host took you out of the room; your connection closes next
   | {type: 'pong'};
 
@@ -306,7 +319,21 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case 'chat':
       if (!str(m.text, 4000) || !(m.text as string).trim()) return null;
       if (m.to !== undefined && !str(m.to, 64)) return null;
-      return {type: 'chat', text: m.text as string, ...(m.ai === true ? {ai: true} : {}), ...(typeof m.to === 'string' ? {to: m.to} : {})};
+      if (m.thread !== undefined && !str(m.thread, 64)) return null;
+      return {type: 'chat', text: m.text as string, ...(m.ai === true ? {ai: true} : {}), ...(typeof m.to === 'string' ? {to: m.to} : {}), ...(typeof m.thread === 'string' ? {thread: m.thread} : {})};
+    case 'react':
+      return parseReact(m);
+    case 'pin':
+    case 'poll_add':
+    case 'poll_vote':
+    case 'poll_close':
+    case 'poll_remove':
+    case 'poll_to_note':
+      return parsePollMessage(m);
+    case 'set_status':
+    case 'set_photo':
+    case 'get_photo':
+      return parseProfileMessage(m);
     case 'ai_backup': {
       const lines = m.lines as Array<{role?: unknown; text?: unknown}>;
       if (!Array.isArray(lines) || lines.length > 40) return null;

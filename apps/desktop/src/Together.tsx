@@ -1,125 +1,18 @@
-// Milestone 9: room chat (with @ai), online/offline notices, AI chat backups, splitting work, usage.
+// Milestone 9: online/offline notices, AI chat backups, splitting work, usage.
 import {useEffect, useRef, useState} from 'react';
-import {VStack, HStack, StackItem} from '@astryxdesign/core/Layout';
+import {VStack, HStack} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
 import {Button} from '@astryxdesign/core/Button';
 import {Avatar} from '@astryxdesign/core/Avatar';
-import {TextArea} from '@astryxdesign/core/TextArea';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {Dialog} from '@astryxdesign/core/Dialog';
 import {Banner} from '@astryxdesign/core/Banner';
 import {List, ListItem} from '@astryxdesign/core/List';
-import {Selector} from '@astryxdesign/core/Selector';
-import {BridgeNote} from './BridgeSettings';
-import {looksSecret, type ClientMessage, type Member, type RoomState} from '@crewsync/shared';
+import {type ClientMessage, type Member, type RoomState} from '@crewsync/shared';
 
 const time = (t: number) => new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
 
-// ---------- room chat ----------
-
-export function ChatPanel(props: {
-  state: RoomState | null;
-  myId: string | undefined;
-  canSend: boolean;
-  send: (m: ClientMessage) => boolean;
-  lastError: string | null;
-  to: string; // '' for everyone, or a member id for a private message
-  setTo: (id: string) => void;
-}) {
-  const [draft, setDraft] = useState('');
-  const [thinking, setThinking] = useState(false);
-  const [aiError, setAiError] = useState<string | null>(null);
-  const chat = props.state?.chat ?? [];
-  const name = (id: string) => (id === props.myId ? 'You' : (props.state?.members.find(m => m.id === id)?.name ?? id));
-  const secret = looksSecret(draft);
-  const scroller = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    const el = scroller.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [chat.length]);
-
-  const post = async () => {
-    const text = draft.trim();
-    const to = props.to || undefined;
-    if (!text || !props.send({type: 'chat', text, ...(to ? {to} : {})})) return;
-    setDraft('');
-    setAiError(null);
-    const q = text.match(/^@ai\b[\s,:]*(.*)$/is);
-    if (!q) return;
-    // "@ai ...": your own AI answers from what the room knows, and its answer goes in the chat.
-    setThinking(true);
-    const r = await window.crewsync.askAi(q[1] || text);
-    setThinking(false);
-    if (r.ok && r.text) props.send({type: 'chat', text: r.text, ai: true, ...(to ? {to} : {})});
-    else setAiError(r.error ?? 'Your AI could not answer');
-  };
-
-  if (!props.state) return <Text color="secondary">Join or create a room to chat with your crew.</Text>;
-  return (
-    <VStack gap={3} height="100%">
-      <StackItem size="fill" ref={scroller} style={{overflow: 'auto', minHeight: 0}}>
-      {chat.length === 0 ? (
-        <Text color="secondary">No messages yet. Messages wait for people who are away, and starting one with @ai has your own AI answer it.</Text>
-      ) : (
-        <List density="compact">
-          {chat.slice(-60).map(c => (
-            <ListItem
-              key={c.id}
-              startContent={<Avatar name={name(c.by)} size="xsm" tooltip={false} />}
-              label={
-                <HStack gap={1.5} vAlign="center">
-                  <Text weight="semibold">{c.ai ? (c.by === props.myId ? 'Your AI' : `${name(c.by)}'s AI`) : name(c.by)}</Text>
-                  <Text type="supporting" color="secondary">
-                    {time(c.at)}
-                  </Text>
-                </HStack>
-              }
-              description={
-                c.to ? (
-                  <VStack gap={0.5}>
-                    <Text type="supporting" color="secondary">
-                      {c.to === props.myId ? 'Private to you' : `Private to ${name(c.to)}`}
-                    </Text>
-                    <Text>{c.text}</Text>
-                  </VStack>
-                ) : (
-                  <Text>{c.text}</Text>
-                )
-              }
-            />
-          ))}
-        </List>
-      )}
-      </StackItem>
-      {thinking && <Text color="secondary">Your AI is answering…</Text>}
-      {(aiError || props.lastError) && <Text color="secondary">{aiError ?? props.lastError}</Text>}
-      {!props.to && <BridgeNote state={props.state} />}
-      <Selector
-        label="To"
-        value={props.to}
-        onChange={v => props.setTo(v ?? '')}
-        options={[
-          {value: '', label: 'Everyone in the room'},
-          ...(props.state?.members ?? [])
-            .filter(m => m.id !== props.myId && !m.hasLeft)
-            .map(m => ({value: m.id, label: `${m.name} (private)`, description: 'Only you and they see it'})),
-        ]}
-      />
-      <TextArea
-        label="Message the room"
-        isLabelHidden
-        value={draft}
-        onChange={setDraft}
-        rows={2}
-        placeholder="Message the room. Start with @ai to ask your AI."
-        status={secret ? {type: 'error', message: `This looks like ${secret}. Chat is shared, so leave it out.`} : undefined}
-      />
-      <HStack gap={2}>
-        <Button label="Send" variant="primary" size="sm" isDisabled={!props.canSend || !draft.trim() || !!secret || thinking} onClick={() => void post()} />
-      </HStack>
-    </VStack>
-  );
-}
+export {ChatPanel} from './ChatPanel';
 
 // ---------- online and offline notices ----------
 

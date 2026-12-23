@@ -254,7 +254,8 @@ export function SharingPanel(props: {
         <ListItem label={<Text>One line per edit or command your AI runs</Text>} />
         <ListItem label={<Text>Your terminal, if the switch above is on</Text>} />
         <ListItem label={<Text>Files you save, if file sharing is on (Files panel)</Text>} />
-        <ListItem label={<Text>Room chat messages you write</Text>} />
+        <ListItem label={<Text>Room chat messages you write, and your reactions, pins and votes</Text>} />
+        <ListItem label={<Text>Your photo and status, if you set them</Text>} />
         <ListItem label={<Text>How much your AI has used this session (cost and tokens)</Text>} />
         <ListItem label={<Text>The last few turns of your AI chat, if backups are on</Text>} />
       </List>

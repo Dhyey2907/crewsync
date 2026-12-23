@@ -12,6 +12,9 @@ import {
   type RoomState,
   type ServerMessage,
 } from '@crewsync/shared';
+import {react, threadFor} from './chat';
+import {handlePoll, trimChat} from './polls';
+import {handleProfile, Photos} from './profile';
 
 /** What handle() returns: replies to send, who this connection now belongs to, and anyone to disconnect. */
 export type Handled = {replies: Reply[]; memberId: string | null; close?: string};
@@ -30,6 +33,7 @@ export class RoomCore {
   state: RoomState;
   /** Recent terminal output per person: memory only, never saved, gone when the relay restarts. */
   terms = new Map<string, string>();
+  photos = new Photos();
 
   constructor(roomId: string, saved?: RoomState) {
     this.state = saved ?? {roomId, members: [], claims: [], notes: [], handoffs: [], log: []};
@@ -79,6 +83,9 @@ export class RoomCore {
     delete this.state.backups![id];
     delete m.usage;
     delete m.ai;
+    this.photos.set(id, null);
+    delete m.photo;
+    delete m.status;
     this.state.allowed = this.state.allowed!.filter(x => x !== id);
     if (!this.state.left!.includes(id)) this.state.left!.push(id);
     if (this.state.host === id) {
@@ -266,12 +273,38 @@ export class RoomCore {
       case 'chat': {
         const secret = looksSecret(msg.text);
         if (secret) return {replies: [{to: 'sender', msg: {type: 'error', message: `Message not sent: it looks like it contains ${secret}.`}}], memberId};
-        if (msg.to && (msg.to === memberId || !this.isMember(msg.to))) {
+        const place = threadFor(this.state, memberId, msg);
+        if ('error' in place) return {replies: [{to: 'sender', msg: {type: 'error', message: place.error}}], memberId};
+        const {to, thread} = place;
+        if (to && (to === memberId || !this.isMember(to))) {
           return {replies: [{to: 'sender', msg: {type: 'error', message: 'That person is not in the room'}}], memberId};
         }
-        this.state.chat!.push({id: newId(now), by: memberId, text: msg.text.trim(), at: now, ...(msg.ai ? {ai: true} : {}), ...(msg.to ? {to: msg.to} : {})});
-        if (this.state.chat!.length > CHAT_LIMIT) this.state.chat!.splice(0, this.state.chat!.length - CHAT_LIMIT);
+        this.state.chat!.push({id: newId(now), by: memberId, text: msg.text.trim(), at: now, ...(msg.ai ? {ai: true} : {}), ...(to ? {to} : {}), ...(thread ? {thread} : {})});
+        trimChat(this.state, CHAT_LIMIT);
         return {replies: [this.snapshot()], memberId};
+      }
+      case 'react': {
+        const error = react(this.state, memberId, msg);
+        return {replies: [error ? {to: 'sender', msg: {type: 'error', message: error}} : this.snapshot()], memberId};
+      }
+      case 'pin':
+      case 'poll_add':
+      case 'poll_vote':
+      case 'poll_close':
+      case 'poll_remove':
+      case 'poll_to_note': {
+        const r = handlePoll(this.state, memberId, msg, newId(now), now);
+        if ('error' in r) return {replies: [{to: 'sender', msg: {type: 'error', message: r.error}}], memberId};
+        if (r.note) return this.handle(memberId, {type: 'add_note', kind: 'decision', text: r.note}, now);
+        if (r.log) this.log(memberId, r.log, now);
+        return {replies: [this.snapshot()], memberId};
+      }
+      case 'set_status':
+      case 'set_photo':
+      case 'get_photo': {
+        const r = handleProfile(this.state, this.photos, me, msg, newId(now));
+        if ('error' in r) return {replies: [{to: 'sender', msg: {type: 'error', message: r.error}}], memberId};
+        return {replies: r.changed ? [this.snapshot()] : r.reply ? [{to: 'sender', msg: r.reply}] : [], memberId};
       }
       case 'ai_backup': {
         // Keep only the newest turns, within a size cap, with secret-looking turns dropped.

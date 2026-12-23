@@ -48,6 +48,12 @@ import {clashes, redactSecrets, TERM_CHUNK_LIMIT, type ClientMessage, type RoomS
 import BoardPanel from './BoardPanel';
 import {PhoneSettings} from './PhoneSettings';
 import {BridgeSettings, useBridge} from './BridgeSettings';
+import ChatSettings from './ChatSettings';
+import {useMentionNotices} from './Mentions';
+import {useJump, useShown} from './jump';
+import RoomSearch from './RoomSearch';
+import {useCrewPhotos} from './photos';
+import {CrewAvatar, StatusLine} from './Profile';
 import {AppSettings, InviteLinkDialog, UpdateButton} from './AppExtras';
 import {Switch} from '@astryxdesign/core/Switch';
 import ClaimsPanel from './ClaimsPanel';
@@ -92,7 +98,8 @@ function useTerminalSharing(isOn: boolean, send: (m: ClientMessage) => boolean) 
 
 function LiveFeed({state, myId}: {state: RoomState; myId: string | undefined}) {
   const name = (id: string) => (id === myId ? 'You' : (state.members.find(m => m.id === id)?.name ?? id));
-  const recent = state.log.slice(-10).reverse();
+  const {count, marked, showMore} = useShown('log', state.log.map(l => l.id), 10);
+  const recent = state.log.slice(-count).reverse();
   return (
     <VStack gap={2} paddingInline={4} paddingBlock={4}>
       <Heading level={3} accessibilityLevel={2}>
@@ -102,6 +109,8 @@ function LiveFeed({state, myId}: {state: RoomState; myId: string | undefined}) {
         {recent.map(l => (
           <ListItem
             key={l.id}
+            id={`log-${l.id}`}
+            isSelected={marked === l.id}
             startContent={<Avatar name={name(l.by)} size="xsm" tooltip={false} />}
             label={`${name(l.by)} ${l.by === myId ? l.text.replace(/\btheir\b/g, 'your') : l.text}`}
             endContent={
@@ -112,6 +121,11 @@ function LiveFeed({state, myId}: {state: RoomState; myId: string | undefined}) {
           />
         ))}
       </List>
+      {state.log.length > count && (
+        <HStack>
+          <Button label="Show earlier" size="sm" variant="ghost" onClick={showMore} />
+        </HStack>
+      )}
     </VStack>
   );
 }
@@ -176,12 +190,13 @@ function CrewCards(props: {state: RoomState; members: Member[]; myId: string | u
           <Card key={m.id} variant={colorFor(m.id)} padding={4}>
             <VStack gap={3}>
               <HStack gap={3} vAlign="center">
-                <Avatar name={m.name} size="lg" tooltip={false} status={<StatusDot variant={m.online ? 'success' : 'neutral'} label={seen(m, now)} />} />
+                <CrewAvatar id={m.id} name={m.name} size="lg" tooltip={false} status={<StatusDot variant={m.online ? 'success' : 'neutral'} label={seen(m, now)} />} />
                 <VStack gap={0.5}>
                   <Text weight="semibold">{m.id === props.myId ? `${m.name} (you)` : m.name}</Text>
                   <Text type="supporting" color="secondary">
                     {[m.id === props.state.host ? 'Host' : null, m.role ?? null, agentName(m.agent), seen(m, now)].filter(Boolean).join(' · ')}
                   </Text>
+                  <StatusLine member={m} />
                 </VStack>
                 <StackItem size="fill" />
                 {props.menu(m)}
@@ -273,6 +288,8 @@ export default function Workspace() {
   }, [aiMessage]);
   useOnlineNotices(state, config?.identity?.id);
   const bridge = useBridge(state, config?.identity?.id, config?.room?.roomId, status === 'connected', send);
+  useMentionNotices(state, config?.identity?.id);
+  useCrewPhotos(state, status === 'connected', send);
   const share = useTerminalSharing(shareTerminal && status === 'connected', send);
   const [view, setView] = useState<View>('chat');
   const [chatTo, setChatTo] = useState('');
@@ -309,6 +326,15 @@ export default function Workspace() {
 
   const startPanel = useResizable({defaultSize: 340, minSize: 260, maxSize: 420, collapsible: true, collapsedSize: 0});
   const bottomPanel = useResizable({defaultSize: 300, minSize: 120, maxSize: Infinity, direction: 'vertical', collapsible: true, collapsedSize: 40, defaultIsCollapsed: true});
+  // Something asked to show one item (a pin, a notice, a search result): open the panel that has it.
+  const jump = useJump();
+  useEffect(() => {
+    if (!jump) return;
+    if (jump.kind === 'chat' || jump.kind === 'poll' || jump.kind === 'note') {
+      setView(jump.kind === 'note' ? 'notes' : 'chat');
+      if (startPanel.isCollapsed) startPanel.expand();
+    } else setCenterTab(jump.kind === 'task' ? 'board' : 'room');
+  }, [jump]);
   // A task a teammate's AI hands over is typed into your terminal, so open it to show your AI starting.
   const autoSay = useCallback((text: string) => {
     setAiMessage(text);
@@ -360,6 +386,7 @@ export default function Workspace() {
             />
             {config.room && <PhoneSettings key={config.room.roomId} roomId={config.room.roomId} />}
             {config.room && <BridgeSettings bridge={bridge} state={state} />}
+            <ChatSettings />
             <AppSettings />
             <VStack gap={2}>
               <Text type="label" color="secondary">
@@ -408,7 +435,7 @@ export default function Workspace() {
             {members.length > 0 && (
               <AvatarGroup size="sm">
                 {members.map(m => (
-                  <Avatar key={m.id} name={m.name} status={<StatusDot variant={m.online ? 'success' : 'neutral'} label={m.online ? 'online' : 'offline'} />} />
+                  <CrewAvatar key={m.id} id={m.id} name={m.name} status={<StatusDot variant={m.online ? 'success' : 'neutral'} label={m.online ? 'online' : 'offline'} />} />
                 ))}
               </AvatarGroup>
             )}
@@ -416,6 +443,7 @@ export default function Workspace() {
             <UpdateButton />
             {state && me && members.length > 0 && (
               <HStack gap={2} vAlign="center">
+                <RoomSearch state={state} myId={me.id} />
                 <SplitWorkButton state={state} myId={me.id} canSend={status === 'connected'} send={send} />
                 <HandoffButton state={state} myId={me.id} canSend={status === 'connected'} send={send} />
                 <InviteButton isDisabled={status !== 'connected' || (!!state.hostOnlyInvites && state.host !== me.id)} />

@@ -230,6 +230,13 @@ ipcMain.handle('crewsync:ask-ai', async (_e, question: string) => {
   );
 });
 
+// Someone clicked a notice: bring the window to the front.
+ipcMain.on('crewsync:focus-window', () => {
+  if (win?.isMinimized()) win.restore();
+  win?.show();
+  win?.focus();
+});
+
 export type SplitTask = {person: string; task: string; why: string};
 ipcMain.handle('crewsync:split-work', async (_e, goal: string) => {
   const r = await askClaude(
