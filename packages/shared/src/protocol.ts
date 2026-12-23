@@ -2,6 +2,8 @@
 // (the MCP server, the Claude Code hooks and the desktop app).
 // Two people first, but nothing here assumes only two.
 
+import type {QualityPayload} from './quality';
+
 export const PROTOCOL_VERSION = 1;
 
 export type AgentKind =
@@ -399,7 +401,9 @@ export type PeerPayload =
   /** "Send me these." */
   | {kind: 'file_request'; paths: string[]}
   /** One slice of one file version. prevHash is the version the sender changed (null if new to them). */
-  | {kind: 'file'; path: string; hash: string; prevHash: string | null; size: number; chunk: number; chunks: number; data: string; reason: 'changed' | 'catch-up'};
+  | {kind: 'file'; path: string; hash: string; prevHash: string | null; size: number; chunk: number; chunks: number; data: string; reason: 'changed' | 'catch-up'}
+  /** Project health, dependency guard and bug snapshots (quality.ts). */
+  | QualityPayload;
 
 /** sha256 hex is 64 characters; paths must stay inside the project. */
 export function isSafeSharedPath(p: string): boolean {
