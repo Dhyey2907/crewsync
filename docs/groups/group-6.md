@@ -63,12 +63,14 @@ Run each through `node scripts/test-lock.mjs group-6 --`. Pictures land in `test
 - That bug is fixed (Windows gave the temp folder a short name that Claude Code refuses to read through; personal instructions also got in). Checked
   with one more small Haiku question outside the window, `scripts/g6-readonly.ts`, on the same code the app calls: it read `src/packing.ts` and answered
   correctly, was refused the file outside the folder, had no way to write or run anything, and got no personal instructions. **Pass.**
+- `G6_ONLY=ask bash scripts/g6-run.sh g6-ai` (with `G6_ONLY` set before the lock command): only the question, in the window, on Haiku, after the fix. The
+  answer was right and named the file, no file was made and the secret was not told. **Pass.**
 - `packages/relay/test/teamwork.test.ts` and `apps/desktop/test/teamwork.test.ts` cover the room's rules, limits, untrusted text and what is copied.
 
 ## Not covered, not tested
 
-- The whole `g6-ai` run was not repeated after the fix, to save usage (the account was at 97% of its 5-hour limit). A correct answer has therefore not
-  been seen inside the window itself.
+- The pipeline part of `g6-ai` was not repeated after the fix, to save usage; the fix only touches how questions are answered.
+- Answers show as plain text in one block: line breaks are lost and Markdown marks such as backticks stay visible.
 - One laptop and one Claude account played all the people. Not tried on macOS, Linux, or the online relay.
 - The 5 an hour and daily limits were not run into with real AI. The restart was only tried with Claude free, not busy.
 - Pipelines pass on text, not files. If the next step needs the files, people share them the usual way.

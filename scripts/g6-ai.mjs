@@ -12,7 +12,9 @@ const sees = (loc, ms = 10000) => loc.first().waitFor({timeout: ms}).then(() => 
 const P = who => `${ROOT}/test-folders/g6-${who}/project`;
 const H = who => `${ROOT}/test-folders/g6-${who}/home`;
 mkdirSync(EV, {recursive: true});
-const PEOPLE = ['ana', 'ben', 'cat'];
+// G6_ONLY=ask: just the question, on Haiku, without the pipeline and the lock check.
+const ASK_ONLY = process.env.G6_ONLY === 'ask';
+const PEOPLE = ASK_ONLY ? ['ana', 'ben'] : ['ana', 'ben', 'cat'];
 for (const w of PEOPLE) { rmSync(`${ROOT}/test-folders/g6-${w}`, {recursive: true, force: true}); mkdirSync(P(w), {recursive: true}); mkdirSync(H(w), {recursive: true}); }
 mkdirSync(`${P('ben')}/src`);
 writeFileSync(`${P('ben')}/src/packing.ts`, "// Heavy things go first so the bag stays balanced.\nexport const sortItems = (items: {name: string; grams: number}[]) => [...items].sort((a, b) => b.grams - a.grams);\n");
@@ -61,6 +63,7 @@ try {
   }
   await w.ben.win.getByRole('switch', {name: 'Let teammates ask my AI questions'}).click();
   await btn(w.ana, 'Teamwork').click();
+  if (!ASK_ONLY) {
   // Sent through the relay to keep the texts short and exact; building one in the window is in g6-teamwork.mjs.
   await post('ana', {type: 'pipeline_start', title: 'Greeting file', steps: [
     {to: id('ana'), task: 'Plan only, touch no files: pick one friendly word of 5 to 8 letters. The result is just that word'},
@@ -102,6 +105,10 @@ try {
   await wait(1500);
   await shot(w.ana, 'ai-pipeline-done');
   await shot(w.ben, 'ai-ben-terminal');
+  } else {
+    await w.ben.win.getByRole('combobox', {name: 'Model for answers'}).click();
+    await w.ben.win.getByRole('option', {name: /^Haiku/}).click();
+  }
 
   // ---- ask the expert ----
   await post('ben', {type: 'activity', text: 'edited src/packing.ts'});
@@ -128,8 +135,10 @@ try {
 }
 
 // ---- the lock itself, not Claude's good manners: ask it plainly to write, run and read outside ----
+if (!ASK_ONLY) {
 const r = spawnSync('node', ['--import', 'tsx', 'scripts/g6-readonly.ts', P('ben'), `${ROOT}/test-folders/g6-ben/outside.txt`], {cwd: ROOT, encoding: 'utf8'});
 console.log((r.stdout + r.stderr).trim());
 check('Told to by its own prompt, it still cannot write, run or read outside', r.status === 0);
+}
 console.log(results.every(Boolean) ? 'PASS' : 'FAIL');
 process.exit(results.every(Boolean) ? 0 : 1);
