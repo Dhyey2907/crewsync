@@ -5,6 +5,7 @@
 // forgotten whenever the connection drops, so a "no" given while we were away always counts.
 import {appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {isCovered} from '../src/sharedScreen';
 import {isValidRoomId, redactSecrets, REPLAY_PART_LIMIT, REPLAY_TOTAL_LIMIT} from '@crewsync/shared';
 
 export type Recording = {id: string; who: string; name: string; startedAt: number; endedAt: number; bytes: number; live: boolean};
@@ -83,7 +84,7 @@ export class Replays {
       this.trim();
       this.changed();
     }
-    const line = JSON.stringify([now - o.startedAt, redactSecrets(data)]) + '\n';
+    const line = JSON.stringify([now - o.startedAt, isCovered(data) ? data : redactSecrets(data)]) + '\n';
     appendFileSync(o.file, line);
     o.bytes += Buffer.byteLength(line);
   }

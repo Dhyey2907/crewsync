@@ -16,6 +16,7 @@ import type {TermStore} from './useRoom';
 import {useLaptopSettings} from './Look';
 import {xtermOptions} from './Terminal';
 import {followLook} from './termLook';
+import {followSize} from './theirSize';
 
 export function usePair(): PairView {
   const [v, setV] = useState<PairView>({request: null, guest: null, mine: null, last: null});
@@ -166,6 +167,7 @@ export function PairTerminal({from, store}: {from: string; store: TermStore}) {
     term.open(host.current);
     fit.fit();
     const offLook = followLook(term);
+    const offSize = followSize(term, fit, host.current);
     // What the terminal answers by itself while old output is drawn isn't something I typed.
     let mine = false;
     term.write(store.history(from), () => (mine = true));
@@ -173,18 +175,16 @@ export function PairTerminal({from, store}: {from: string; store: TermStore}) {
     const off = store.subscribe((f, data) => {
       if (f === from && data !== null) term.write(data);
     });
-    const ro = new ResizeObserver(() => fit.fit());
-    ro.observe(host.current);
     term.focus();
     return () => {
       typed.dispose();
       off();
       offLook();
-      ro.disconnect();
+      offSize();
       term.dispose();
     };
   }, [from, store]);
-  return <StackItem size="fill" ref={host} style={{minHeight: 0, minWidth: 0, paddingInline: 'var(--spacing-2)'}} />;
+  return <StackItem size="fill" ref={host} style={{minHeight: 0, minWidth: 0, overflow: 'auto', paddingInline: 'var(--spacing-2)'}} />;
 }
 
 export function PairSettings() {

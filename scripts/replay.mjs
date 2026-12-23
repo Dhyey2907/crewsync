@@ -23,11 +23,19 @@ await btn(ben, 'Allow').click();
 check('Ben sees that Ana keeps it', await seen(ben, 'Ana (test) keeps a replay'));
 check('Ana sees his yes', await seen(ana, 'Ben (test) said yes'));
 await shell(ben, '1..80 | % { "line $_ of the build" }');
-await shell(ben, 'echo password=hunter2hunter2');
-await wait(1200);
+// Slowly, like a person: each key goes out on its own. This is how it used to get through.
+await ben.win.locator('.xterm').first().click();
+await ben.win.keyboard.type('echo password=hunter2hunter2', {delay: 170});
+await ben.win.keyboard.press('Enter'); await wait(1500);
+const live = () => ana.win.locator('.xterm-rows').allInnerTexts().then(t => t.join('\n'));
+const liveNow = await live();
+check('Live, Ana sees the line with the password covered', /password=\*{14}/.test(liveNow) && !/password=[^*\s]|hunt|ter2/.test(liveNow), JSON.stringify(liveNow.split('\n').filter(l => /passw/.test(l))));
+await ana.win.screenshot({path: `${EV}/replay-live-covered.png`});
 await shell(ben, 'echo the-last-thing');
 check('It is kept on Ana’s laptop', kept().includes('line 40 of the build'));
-check('Without the password, and without what came before the yes', !/hunter2|before-any-yes|still-no-answer/.test(kept()));
+const received = () => files().flatMap(f => readFileSync(`${dir}/${f}`, 'utf8').trim().split('\n').slice(1)).map(l => JSON.parse(l)[1]).join('\n').replace(/\x1b\[[?\d;]*[A-Za-z]/g, '');
+check('Not one letter of the password reached her laptop', /password=\*/.test(received()) && !/password=[^*\s]|hunt|ter2/.test(received()));
+check('Nor what came before the yes', !/before-any-yes|still-no-answer/.test(received()));
 await ben.win.screenshot({path: `${EV}/replay-kept.png`});
 
 await btn(ana, 'Look back').first().click();
@@ -37,7 +45,7 @@ check('Look back shows the end first', await until(async () => (await rows()).in
 await ana.win.screenshot({path: `${EV}/replay-look-back.png`});
 await dlg.locator('.xterm').hover();
 await ana.win.mouse.wheel(0, -6000); await wait(500);
-check('Scrolling up shows earlier output', /line \d of the build/.test(await rows()));
+check('Scrolling up shows earlier output', /line \d of the build/.test(await rows()), JSON.stringify((await rows()).slice(0, 300)));
 await dlg.getByRole('slider').focus();
 await ana.win.keyboard.press('Home'); await wait(700);
 check('The slider goes back to the start', !(await rows()).includes('the-last-thing'));

@@ -15,8 +15,8 @@ export const xtermOptions = () => ({
   allowProposedApi: false,
 });
 
-/** Your own terminal. `onOutput` gets everything the shell prints (used to share it with the room). */
-export default function Terminal({id, onOutput, isHidden}: {id: string; onOutput?: (data: string) => void; isHidden?: boolean}) {
+/** Your own terminal. `onOutput` is called each time something new is on its screen (used to share it with the room). */
+export default function Terminal({id, onOutput, isHidden}: {id: string; onOutput?: (term: XTerm) => void; isHidden?: boolean}) {
   const output = useRef(onOutput);
   output.current = onOutput;
   const host = useRef<HTMLElement | null>(null);
@@ -33,8 +33,7 @@ export default function Terminal({id, onOutput, isHidden}: {id: string; onOutput
 
     const offData = window.crewsync.pty.onData((tid, data) => {
       if (tid !== id) return;
-      term.write(data);
-      output.current?.(data);
+      term.write(data, () => output.current?.(term));
     });
     const offExit = window.crewsync.pty.onExit((tid, code) => tid === id && term.write(`\r\n[shell ended with code ${code}]\r\n`));
     void window.crewsync.pty.spawn(id, term.cols, term.rows).then(r => {

@@ -43,11 +43,13 @@ import {TermStore} from './useRoom';
 import {Badge} from '@astryxdesign/core/Badge';
 import {Card} from '@astryxdesign/core/Card';
 import {Grid} from '@astryxdesign/core/Grid';
-import {clashes, redactSecrets, TERM_CHUNK_LIMIT, type ClientMessage, type RoomState} from '@crewsync/shared';
+import {clashes, TERM_CHUNK_LIMIT, type ClientMessage, type RoomState} from '@crewsync/shared';
 import BoardPanel from './BoardPanel';
 import {AppSettings, InviteLinkDialog, UpdateButton} from './AppExtras';
 import {Switch} from '@astryxdesign/core/Switch';
 import {LookSettings, useLaptopSettings} from './Look';
+import type {Terminal as XTerm} from '@xterm/xterm';
+import {SharedScreen} from './sharedScreen';
 import {CloseDialog, TraySettings, useSummary} from './Mini';
 import {ProjectMenu, ProjectSettings, useProjects} from './Projects';
 import EditorPane, {EditorSettings, useOpenFiles} from './EditorPane';
@@ -68,25 +70,27 @@ const styles: Record<string, CSSProperties> = {
 
 type View = 'project' | 'files' | 'notes' | 'claims' | 'chat' | 'sharing';
 
-/** Batches your terminal output, hides secrets, and sends it to the room while sharing is on. */
+/** While sharing is on, sends what changed on your terminal's screen to the room, with secrets covered. */
 function useTerminalSharing(isOn: boolean, send: (m: ClientMessage) => boolean) {
-  const pending = useRef('');
+  const term = useRef<XTerm | null>(null);
+  const screen = useRef<SharedScreen | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const on = useRef(isOn);
   on.current = isOn;
+  // What was on the screen before sharing began stays private.
+  useEffect(() => {
+    screen.current = isOn && term.current ? new SharedScreen(term.current, TERM_CHUNK_LIMIT, true) : null;
+  }, [isOn]);
   return useCallback(
-    (data: string) => {
+    (from: XTerm) => {
+      term.current = from;
       if (!on.current) return;
-      pending.current += data;
+      if (screen.current?.term !== from) screen.current = new SharedScreen(from, TERM_CHUNK_LIMIT, false);
       if (timer.current) return;
       timer.current = setTimeout(() => {
         timer.current = null;
-        let out = redactSecrets(pending.current);
-        pending.current = '';
-        while (out.length && on.current) {
-          send({type: 'term', data: out.slice(0, TERM_CHUNK_LIMIT)});
-          out = out.slice(TERM_CHUNK_LIMIT);
-        }
+        if (!on.current || !screen.current) return;
+        for (const data of screen.current.update()) send({type: 'term', data});
       }, 120);
     },
     [send],

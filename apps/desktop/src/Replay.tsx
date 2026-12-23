@@ -20,6 +20,7 @@ import type {RoomStatus, TermStore} from './useRoom';
 import {useLaptopSettings} from './Look';
 import {xtermOptions} from './Terminal';
 import {followLook} from './termLook';
+import {followSize} from './theirSize';
 
 /** Tells the main process who is in the room now, and passes it what teammates' terminals print. */
 export function useCrewNow(state: RoomState | null, myId: string | undefined, status: RoomStatus, terms: TermStore) {
@@ -104,11 +105,10 @@ function ReplayDialog({id, onClose}: {id: string; onClose: () => void}) {
     fit.fit();
     term.current = t;
     const offLook = followLook(t);
-    const ro = new ResizeObserver(() => fit.fit());
-    ro.observe(host.current);
+    const offSize = followSize(t, fit, host.current);
     return () => {
       offLook();
-      ro.disconnect();
+      offSize();
       t.dispose();
       term.current = null;
     };
@@ -132,7 +132,7 @@ function ReplayDialog({id, onClose}: {id: string; onClose: () => void}) {
           <StackItem size="fill" />
           <Button label="Close" onClick={onClose} />
         </HStack>
-        <StackItem ref={host} style={{height: '58vh', minWidth: 0}} />
+        <StackItem ref={host} style={{height: '58vh', minWidth: 0, overflow: 'auto'}} />
         <Slider
           label="Moment"
           min={0}
