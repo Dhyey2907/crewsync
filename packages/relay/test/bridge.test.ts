@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {activeBridge, batchLines, BRIDGE_EVENTS, bridgeLines, hasOutsideSecret, parseClientMessage, webhookBody, webhookService, type RoomState} from '@crewsync/shared';
+import {activeBridge, batchLines, BRIDGE_EVENTS, bridgeLines, hasOutsideSecret, parseClientMessage, phoneView, webhookBody, webhookService, type RoomState} from '@crewsync/shared';
 import {RoomCore} from '../src/room-core';
 
 const hello = (id: string, name: string) => ({type: 'hello', version: 1, member: {id, name, agent: 'claude-code'}}) as const;
@@ -115,4 +115,16 @@ test('everyone can see that a bridge is on; only the host sets it, and it ends w
   assert.equal(core.state.log.length, n, 'saying the same again is not logged');
   core.handle('a', {type: 'make_host', member: 'b'}, 8);
   assert.equal(activeBridge(core.state), null);
+});
+
+test('a phone is told that public chat goes to the channel, only while it does', () => {
+  const core = room();
+  const says = () => phoneView(core.state, 'b').chatGoesTo;
+  assert.equal(says(), undefined);
+  core.handle('a', {type: 'bridge', service: 'discord', chat: false}, 5);
+  assert.equal(says(), undefined, 'events only');
+  core.handle('a', {type: 'bridge', service: 'discord', chat: true}, 6);
+  assert.equal(says(), 'Discord');
+  core.handle('a', {type: 'bridge', service: null, chat: false}, 7);
+  assert.equal(says(), undefined);
 });

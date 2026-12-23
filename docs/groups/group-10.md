@@ -61,7 +61,7 @@ next release.
 | Phone and QR | `scripts/phone-view.mjs`: two windows and a phone-sized browser; QR codes read back from screenshots by a separate decoder | 20/20 |
 | Channel | `scripts/bridge-view.mjs`: two windows and a pretend webhook server | 17/17 |
 | Safe typing | `scripts/typing-view.mjs`: a window, a real PowerShell, a pretend `claude` | 3/3 |
-| Rules | `phones`, `bridge`, `qr` and `platform` tests; quoting run through a real PowerShell and Git's bash | Whole repo: type-check clean, 75 tests pass (relay 39, desktop 26, Claude plugin 10). The plugin tests need a running relay: `npm run relay`, or set `CREWSYNC_RELAY` |
+| Rules | `phones`, `bridge`, `qr` and `platform` tests; quoting run through a real PowerShell and Git's bash | Whole repo: type-check clean, 76 tests pass (relay 40, desktop 26, Claude plugin 10). The plugin tests need a running relay: `npm run relay`, or set `CREWSYNC_RELAY` |
 
 Pictures are in `test-folders/evidence/` (`phone-*`, `bridge-*`), not in git.
 
