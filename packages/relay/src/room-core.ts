@@ -11,6 +11,7 @@ import {
   type RoomState,
   type ServerMessage,
 } from '@crewsync/shared';
+import {countActivity, countFinished, countHandoff, countUsage, forgetUsage, handleTracking, rememberTask, worked} from './tracking';
 
 /** What handle() returns: replies to send, who this connection now belongs to, and anyone to disconnect. */
 export type Handled = {replies: Reply[]; memberId: string | null; close?: string};
@@ -77,6 +78,7 @@ export class RoomCore {
     this.terms.delete(id);
     delete this.state.backups![id];
     delete m.usage;
+    forgetUsage(this.state, id);
     delete m.ai;
     this.state.allowed = this.state.allowed!.filter(x => x !== id);
     if (!this.state.left!.includes(id)) this.state.left!.push(id);
@@ -169,6 +171,8 @@ export class RoomCore {
 
     switch (msg.type) {
       case 'set_task': {
+        if (msg.task) worked(this.state, now);
+        else rememberTask(this.state, memberId, me.task);
         me.task = msg.task;
         me.files = msg.files.map(normalizePath);
         this.log(memberId, msg.task ? `started: ${msg.task}` : 'finished their task', now);
@@ -231,6 +235,7 @@ export class RoomCore {
         });
         if (this.state.handoffs.length > HANDOFF_LIMIT) this.state.handoffs.shift();
         this.log(memberId, `handed "${msg.task}" to ${to.name}`, now);
+        countHandoff(this.state, msg.task, now);
         return {replies: [this.snapshot()], memberId};
       }
       case 'handoff_answer': {
@@ -290,6 +295,7 @@ export class RoomCore {
         return {replies: [this.snapshot()], memberId};
       }
       case 'usage': {
+        countUsage(this.state, me, msg, now);
         me.usage = {tokens: msg.tokens, at: now, ...(msg.costUSD !== undefined ? {costUSD: msg.costUSD} : {})};
         return {replies: [this.snapshot()], memberId};
       }
@@ -342,6 +348,7 @@ export class RoomCore {
           owner.files = [];
         }
         if (msg.type === 'board_done') {
+          countFinished(this.state, t, now);
           t.status = 'done';
           t.doneAt = now;
           this.log(memberId, `finished: ${t.title}`, now);
@@ -391,6 +398,14 @@ export class RoomCore {
           close: msg.member,
         };
       }
+      case 'goal_set':
+      case 'goal_clear':
+      case 'goal_reached':
+      case 'track':
+      case 'usage_share': {
+        const refused = handleTracking(this.state, me, msg, now, text => this.log(memberId, text, now));
+        return {replies: [refused ? {to: 'sender', msg: {type: 'error', message: refused}} : this.snapshot()], memberId};
+      }
       case 'peer': {
         // File sharing between laptops: passed along as is, never stored or logged.
         if (msg.to) {
@@ -419,6 +434,7 @@ export class RoomCore {
       case 'activity': {
         if (msg.ai) me.ai = {state: 'working', detail: msg.text, at: now};
         this.log(memberId, msg.text, now);
+        countActivity(this.state, msg.text, now);
         return {replies: [this.snapshot()], memberId};
       }
     }

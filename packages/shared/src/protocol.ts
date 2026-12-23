@@ -2,6 +2,8 @@
 // (the MCP server, the Claude Code hooks and the desktop app).
 // Two people first, but nothing here assumes only two.
 
+import {parseTrackingMessage, parseUsageSession, type Milestone, type RoomGoal, type Track, type TrackingMessage, type UsageSession} from './tracking';
+
 export const PROTOCOL_VERSION = 1;
 
 export type AgentKind =
@@ -139,6 +141,9 @@ export type RoomState = {
   host?: string; // member id of the host: the room's creator unless they handed it on
   board?: BoardTask[]; // the room's tasks and bugs, oldest first, capped
   hostOnlyInvites?: boolean; // only the host may make invite codes
+  goal?: RoomGoal;
+  milestones?: Milestone[]; // newest last, capped
+  track?: Track; // small daily totals, only while the host keeps them on
 };
 
 /**
@@ -201,7 +206,8 @@ export type ClientMessage =
   | {type: 'chat'; text: string; ai?: boolean; to?: string}
   | {type: 'ai_backup'; lines: Array<{role: 'person' | 'ai'; text: string}>} // replaces this person's backup
   | {type: 'ai_backup_clear'}
-  | {type: 'usage'; costUSD?: number; tokens: number}
+  | ({type: 'usage'; costUSD?: number; tokens: number} & UsageSession)
+  | TrackingMessage
   | {type: 'leave'} // stop being in this room: claims released, handoffs closed, reconnects refused
   | {type: 'remove_member'; member: string} // host only: take someone out of the room
   | {type: 'board_add'; title: string; detail?: string; kind: 'task' | 'bug'; role?: string}
@@ -314,7 +320,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case 'usage':
       if (typeof m.tokens !== 'number' || m.tokens < 0) return null;
       if (m.costUSD !== undefined && (typeof m.costUSD !== 'number' || m.costUSD < 0)) return null;
-      return {type: 'usage', tokens: m.tokens, ...(m.costUSD !== undefined ? {costUSD: m.costUSD} : {})};
+      return {type: 'usage', tokens: m.tokens, ...(m.costUSD !== undefined ? {costUSD: m.costUSD} : {}), ...parseUsageSession(m)};
     case 'leave':
       return {type: 'leave'};
     case 'board_add':
@@ -341,7 +347,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case 'ping':
       return {type: 'ping'};
     default:
-      return null;
+      return parseTrackingMessage(m);
   }
 }
 

@@ -47,6 +47,7 @@ import {Grid} from '@astryxdesign/core/Grid';
 import {clashes, redactSecrets, TERM_CHUNK_LIMIT, type ClientMessage, type RoomState} from '@crewsync/shared';
 import BoardPanel from './BoardPanel';
 import {KickoffButton, PendingTemplate} from './Kickoff';
+import {GoalCard, MilestoneBanner} from './Goal';
 import {AppSettings, InviteLinkDialog, UpdateButton} from './AppExtras';
 import {Switch} from '@astryxdesign/core/Switch';
 import ClaimsPanel from './ClaimsPanel';
@@ -556,7 +557,9 @@ export default function Workspace() {
                                 </VStack>
                               )}
                               {me && (
-                                <VStack gap={3} paddingInline={4} paddingBlockStart={0}>
+                                <VStack gap={3} paddingInline={4} paddingBlockStart={state.goal || state.milestones?.length ? 4 : 0}>
+                                  <MilestoneBanner key={state.roomId} state={state} />
+                                  <GoalCard state={state} myId={me.id} canSend={status === 'connected'} send={send} isQuiet />
                                   <PendingTemplate state={state} myId={me.id} canSend={status === 'connected'} send={send} />
                                 </VStack>
                               )}

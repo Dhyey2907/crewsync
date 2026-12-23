@@ -39,7 +39,10 @@ for (const e of entries) {
 }
 const cost = entries.filter(e => e.type === 'cost-state').pop();
 if (tokens || cost) {
-  jobs.push(send(room, me, {type: 'usage', tokens, ...(cost ? {costUSD: Number(cost.totalCostUSD) || 0} : {})}));
+  // Which session this is and when it began, so the room can tell sessions side by side apart.
+  const since = Date.parse(entries.find(e => e.timestamp)?.timestamp ?? '');
+  const session = {...(input.session_id ? {session: String(input.session_id).slice(0, 36)} : {}), ...(since ? {since} : {})};
+  jobs.push(send(room, me, {type: 'usage', tokens, ...session, ...(cost ? {costUSD: Number(cost.totalCostUSD) || 0} : {})}));
 }
 
 if (room.aiBackup) {

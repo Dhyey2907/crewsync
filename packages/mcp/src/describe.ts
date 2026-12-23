@@ -34,6 +34,8 @@ export function describeRoom(state: RoomState, myId: string, now: number): strin
   const sent = (state.handoffs ?? []).filter(h => h.from === myId && h.status === 'open');
   for (const h of sent) lines.push(`- You handed "${h.task}" to ${name(h.to)}; not taken over yet.`);
 
+  if (state.goal && !state.goal.reachedAt) lines.push('', `Goal: ${state.goal.text}${state.goal.date ? ` (by ${state.goal.date})` : ''}`);
+
   const board = state.board ?? [];
   const open = board.filter(t => t.status !== 'done');
   if (open.length) {
