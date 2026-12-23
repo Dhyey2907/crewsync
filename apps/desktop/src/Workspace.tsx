@@ -47,6 +47,7 @@ import {Grid} from '@astryxdesign/core/Grid';
 import {clashes, redactSecrets, TERM_CHUNK_LIMIT, type ClientMessage, type RoomState} from '@crewsync/shared';
 import BoardPanel from './BoardPanel';
 import {PhoneSettings} from './PhoneSettings';
+import {BridgeSettings, useBridge} from './BridgeSettings';
 import {AppSettings, InviteLinkDialog, UpdateButton} from './AppExtras';
 import {Switch} from '@astryxdesign/core/Switch';
 import ClaimsPanel from './ClaimsPanel';
@@ -271,6 +272,7 @@ export default function Workspace() {
     return () => clearTimeout(t);
   }, [aiMessage]);
   useOnlineNotices(state, config?.identity?.id);
+  const bridge = useBridge(state, config?.identity?.id, config?.room?.roomId, status === 'connected', send);
   const share = useTerminalSharing(shareTerminal && status === 'connected', send);
   const [view, setView] = useState<View>('chat');
   const [chatTo, setChatTo] = useState('');
@@ -357,6 +359,7 @@ export default function Workspace() {
               onChanged={reload}
             />
             {config.room && <PhoneSettings key={config.room.roomId} roomId={config.room.roomId} />}
+            {config.room && <BridgeSettings bridge={bridge} state={state} />}
             <AppSettings />
             <VStack gap={2}>
               <Text type="label" color="secondary">

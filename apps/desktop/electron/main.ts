@@ -1,6 +1,6 @@
 // CrewSync desktop: Electron main process. Owns real terminals (node-pty)
 // and reads the project's room settings; the window only draws.
-import {app, BrowserWindow, dialog, ipcMain, nativeTheme, screen, shell} from 'electron';
+import {app, BrowserWindow, dialog, ipcMain, nativeTheme, safeStorage, screen, shell} from 'electron';
 import {existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import ignore from 'ignore';
 import {randomUUID} from 'node:crypto';
@@ -10,6 +10,7 @@ import {detectAgents, removeGeminiSettings, writeGeminiSettings} from './agents'
 import {inviteLink, parseAppLink, type PeerPayload} from '@crewsync/shared';
 import {Updates} from './updates';
 import {registerPhones} from './phones';
+import {registerBridge, systemVault} from './bridge';
 import {homedir} from 'node:os';
 import {join, relative, resolve, sep} from 'node:path';
 import type {IPty} from 'node-pty';
@@ -337,6 +338,7 @@ async function relayCall(relay: string, path: string, body: unknown) {
 }
 
 registerPhones({ipc: ipcMain, home: crewsyncHome, room: () => readJson<RoomSettings>(roomFile()), me: () => readJson<{id: string}>(identityFile()), relayCall});
+registerBridge({ipc: ipcMain, home: crewsyncHome, room: () => readJson<RoomSettings>(roomFile()), vault: () => systemVault(safeStorage), allowLocal: !app.isPackaged});
 
 ipcMain.handle('crewsync:identity-set', (_e, name: string) => {
   const clean = String(name).trim().slice(0, 60);

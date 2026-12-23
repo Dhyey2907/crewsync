@@ -1,5 +1,6 @@
 // What a connected phone may see and do. A phone acts as one person in one room, with fewer rights than
 // their laptop: it reads this trimmed view, writes chat and answers handoffs. Nothing else is accepted.
+import {activeBridge} from './bridge';
 import {looksSecret, stateFor, type RoomState} from './protocol';
 
 export const PHONE_CODE_MINUTES = 10;
@@ -13,6 +14,7 @@ export type PhoneInfo = {id: string; name: string; connectedAt: number; lastSeen
 
 export type PhoneView = {
   me: string;
+  chatGoesTo?: 'Discord' | 'Slack'; // public chat is passed on to the crew's channel
   people: Array<{id: string; name: string; online: boolean; lastSeen: number; host: boolean; role?: string; task: string | null; ai?: {state: string; detail?: string; at: number}}>;
   chat: Array<{id: string; by: string; name: string; text: string; at: number; ai?: true; to?: string; toName?: string}>;
   /** Handoffs given to this person: open ones, and the last few they answered. */
@@ -38,6 +40,7 @@ export function phoneView(full: RoomState, memberId: string): PhoneView {
         task: m.task,
         ...(m.ai ? {ai: {state: m.ai.state, at: m.ai.at, ...(m.ai.detail ? {detail: m.ai.detail} : {})}} : {}),
       })),
+    ...(activeBridge(state)?.chat ? {chatGoesTo: activeBridge(state)?.service === 'discord' ? ('Discord' as const) : ('Slack' as const)} : {}),
     chat: (state.chat ?? []).slice(-100).map(c => ({
       id: c.id,
       by: c.by,

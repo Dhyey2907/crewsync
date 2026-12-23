@@ -131,7 +131,7 @@ const JS = String.raw`
     if (atEnd || last !== lastChat) box.scrollTop = box.scrollHeight;
     lastChat = last;
     var to = $('to'), chosen = to.value;
-    var opts = [new Option('Everyone in the room', '')];
+    var opts = [new Option(view.chatGoesTo ? 'Everyone, and the ' + view.chatGoesTo + ' channel' : 'Everyone in the room', '')];
     view.people.forEach(function (p) { if (p.id !== view.me) opts.push(new Option(p.name + ' (private)', p.id)); });
     put(to, opts);
     to.value = chosen;

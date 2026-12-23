@@ -10,6 +10,7 @@ import {Dialog} from '@astryxdesign/core/Dialog';
 import {Banner} from '@astryxdesign/core/Banner';
 import {List, ListItem} from '@astryxdesign/core/List';
 import {Selector} from '@astryxdesign/core/Selector';
+import {BridgeNote} from './BridgeSettings';
 import {looksSecret, type ClientMessage, type Member, type RoomState} from '@crewsync/shared';
 
 const time = (t: number) => new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
@@ -92,6 +93,7 @@ export function ChatPanel(props: {
       </StackItem>
       {thinking && <Text color="secondary">Your AI is answering…</Text>}
       {(aiError || props.lastError) && <Text color="secondary">{aiError ?? props.lastError}</Text>}
+      {!props.to && <BridgeNote state={props.state} />}
       <Selector
         label="To"
         value={props.to}
