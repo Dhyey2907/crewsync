@@ -56,7 +56,7 @@ try {
 
   // Ana and Ben let teammates' AIs give their AI work and allow Haiku. Cat allows nothing.
   for (const who of ['ana', 'ben']) {
-    await btn(w[who], 'Sharing').click();
+    await btn(w[who], 'Room settings').click();
     await w[who].win.getByRole('switch', {name: "Let teammates' AIs give my AI work"}).click();
     await w[who].win.getByRole('checkbox', {name: /^Haiku/}).click();
     await wait(500);

@@ -34,8 +34,8 @@ const api = {
   /** Proves to the relay that this laptop speaks for its person. */
   memberKey: (): Promise<string | null> => ipcRenderer.invoke('crewsync:member-key'),
   setName: (name: string): Promise<Result> => ipcRenderer.invoke('crewsync:identity-set', name),
-  createRoom: (relay: string): Promise<Result> => ipcRenderer.invoke('crewsync:room-create', relay),
-  joinRoom: (relay: string, code: string): Promise<Result> => ipcRenderer.invoke('crewsync:room-join', relay, code),
+  createRoom: (relay: string, withFiles?: boolean): Promise<Result> => ipcRenderer.invoke('crewsync:room-create', relay, withFiles),
+  joinRoom: (relay: string, code: string, withFiles?: boolean): Promise<Result> => ipcRenderer.invoke('crewsync:room-join', relay, code, withFiles),
   makeInvite: (): Promise<Result<{code: string; expiresAt: number; link?: string}>> => ipcRenderer.invoke('crewsync:room-invite'),
   leaveRoom: (): Promise<Result> => ipcRenderer.invoke('crewsync:room-leave'),
   projectFiles: (): Promise<string[]> => ipcRenderer.invoke('crewsync:project-files'),

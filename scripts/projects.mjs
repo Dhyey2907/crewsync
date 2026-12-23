@@ -24,10 +24,11 @@ await say({type: 'chat', text: 'Have a listen'});
 const menu = () => trip.win.getByRole('button', {name: 'trip-planner', exact: true});
 check('The top bar counts what is new in the other project', await until(async () => /trip-planner\s*2/.test((await trip.win.locator('[aria-label="Room"]').first().innerText()).replace(/\n/g, ' '))));
 await menu().click();
-check('The list names the project and its count', await seen(trip, 'band-site · 2 new in chat'));
+const card = name => trip.win.getByRole('dialog').getByRole('button', {name: `Open ${name}`});
+check('Projects shows the other project and its count', await until(async () => /band-site[\s\S]*2/.test(await trip.win.getByRole('dialog').innerText()) && (await card('band-site').count()) === 1));
 await trip.win.screenshot({path: `${EV}/projects-menu.png`});
 await band.app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].minimize()); await wait(400);
-await trip.win.getByText('band-site · 2 new in chat').click();
+await trip.win.getByRole('dialog').getByText('band-site', {exact: true}).click();
 check('Choosing it brings its window to the front', await until(() => band.app.evaluate(({BrowserWindow}) => { const w = BrowserWindow.getAllWindows().find(w => !w.webContents.getURL().endsWith('#mini')); return w.isVisible() && !w.isMinimized() && w.isFocused(); })));
 check('Looking at it clears the count', await until(() => reg().find(e => e.dir.endsWith('band-site')).summary.unread === 0));
 
@@ -50,14 +51,14 @@ check('And it goes from the list', await until(() => trip.win.evaluate(() => win
 await trip.win.evaluate(() => localStorage.setItem('crewsync.test-choice', 'off'));
 await trip.app.evaluate(({dialog}, dir) => { dialog.showOpenDialog = async () => ({canceled: false, filePaths: [dir]}); }, SHOP);
 await menu().click();
-await trip.win.getByText('Open another project folder…').click();
+await trip.win.getByRole('button', {name: 'Open a folder…', exact: true}).click();
 const shop = await until(() => reg().find(e => e.dir.endsWith('shop')), 20000);
 check('Opening another folder starts it next to this one', !!shop && shop.pid !== trip.app.process().pid, shop?.dir);
 check('Its window came up', await until(() => reg().find(e => e.dir.endsWith('shop'))?.summary.project === 'shop' && existsSync(`${home('ana')}/profile`), 10000));
 check('It took over the small choices', await until(() => !readdirSync(`${home('ana')}/first-choices`).length));
 await trip.app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].moveTop()); // a covered window isn't drawn
 await menu().click(); await wait(500);
-check('A project used before is offered again', await seen(trip, 'Open band-site'));
+check('A project used before is offered again', await until(async () => (await card('band-site').count()) === 1));
 await trip.win.screenshot({path: `${EV}/projects-recent.png`});
 await trip.win.keyboard.press('Escape');
 

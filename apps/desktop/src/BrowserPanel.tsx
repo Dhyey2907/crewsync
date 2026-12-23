@@ -262,7 +262,7 @@ export default function BrowserPanel(props: {
   );
 }
 
-/** The switches for this file's features, in Sharing and settings. */
+/** The switches for this file's features, in App settings. */
 export function BrowserSettings({onChanged}: {onChanged: () => void}) {
   const [isOn, setIsOn] = useState(browserOn);
   return (

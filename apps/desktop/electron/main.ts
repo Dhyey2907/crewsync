@@ -1,5 +1,7 @@
 // CrewSync desktop: Electron main process. Owns real terminals (node-pty)
 // and reads the project's room settings; the window only draws.
+import {suggestedFolder} from './project-folders';
+import {setUpProjects, writeRoomInto} from './project-ipc';
 import {app, BrowserWindow, dialog, ipcMain, safeStorage, screen, shell} from 'electron';
 import {existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import ignore from 'ignore';
@@ -26,7 +28,7 @@ import {windowColor} from './look';
 import {Crew} from './crew';
 import {startHere, takeHandedOver} from './start';
 import {homedir} from 'node:os';
-import {join, relative, resolve, sep} from 'node:path';
+import {basename, dirname, join, relative, resolve, sep} from 'node:path';
 import type {IPty} from 'node-pty';
 
 // Node-pty is loaded lazily so a missing native add-on shows an error in the
@@ -51,6 +53,7 @@ function rememberProject(dir: string) {
   writeFileSync(lastProjectFile(), JSON.stringify({dir}));
 }
 
+const FIRST_PROJECT = 'My first project';
 const handed = takeHandedOver();
 function pickStartProject() {
   if (handed.dir) {
@@ -63,7 +66,8 @@ function pickStartProject() {
     projectDir = last;
     return;
   }
-  projectDir = join(homedir(), 'CrewSync');
+  // Nothing opened before: start in a first project, in the place CrewSync suggests (the welcome page asks).
+  projectDir = join(laptop.get().projectsFolder ?? suggestedFolder(app.getPath('documents'), homedir()), FIRST_PROJECT);
   mkdirSync(projectDir, {recursive: true});
   rememberProject(projectDir);
 }
@@ -171,7 +175,7 @@ const mcpServer: {command: string; args: string[]; env: Record<string, string>} 
   ? {command: process.execPath, args: [join(process.resourcesPath, 'mcp.mjs')], env: {ELECTRON_RUN_AS_NODE: '1'}}
   : {command: 'node', args: [join(repoRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs'), join(repoRoot, 'packages', 'mcp', 'src', 'cli.ts')], env: {}};
 
-const CREWSYNC_TOOLS = ['room_status', 'set_task', 'add_note', 'read_notes', 'claim_files', 'release_files', 'hand_off', 'accept_handoff', 'ask_log', 'chat_read', 'chat_post', 'board', 'take_task', 'finish_task', 'add_to_board']
+const CREWSYNC_TOOLS = ['room_status', 'set_task', 'add_note', 'read_notes', 'claim_files', 'release_files', 'hand_off', 'accept_handoff', 'ask_log', 'chat_read', 'chat_post', 'message_ai', 'copy_prompt', 'board', 'take_task', 'finish_task', 'add_to_board']
   .map(t => `mcp__crewsync__${t}`)
   .join(',');
 
@@ -206,13 +210,13 @@ function claudeCommand(prompt?: string, o: StartOptions = {}): string {
  * Used for "@ai" in room chat and for splitting work. Runs on their own plan, like everything else.
  */
 const READ_ONLY_TOOLS = ['room_status', 'read_notes', 'ask_log', 'chat_read'].map(t => `mcp__crewsync__${t}`).join(',');
-function askClaude(prompt: string, timeoutMs = 180_000): Promise<{ok: boolean; text?: string; error?: string}> {
+function askClaude(prompt: string, timeoutMs = 180_000, tools = READ_ONLY_TOOLS): Promise<{ok: boolean; text?: string; error?: string}> {
   return new Promise(resolve => {
     const mcpFile = writeClaudeMcp();
     // The background helper has its own permissions: drop any --permission-mode and its value.
     const parts = (process.env.CREWSYNC_AI_ARGS ?? '').split(' ').filter(Boolean);
     const extra = parts.filter((a, i) => a !== '--permission-mode' && parts[i - 1] !== '--permission-mode');
-    const args = ['-p', prompt, '--mcp-config', mcpFile, '--strict-mcp-config', '--allowedTools', READ_ONLY_TOOLS, '--output-format', 'json', ...extra];
+    const args = ['-p', prompt, '--mcp-config', mcpFile, '--strict-mcp-config', '--allowedTools', tools, '--output-format', 'json', ...extra];
     const child = spawn('claude', args, {cwd: projectDir, env: terminalEnv(), windowsHide: true});
     let out = '';
     let err = '';
@@ -239,8 +243,11 @@ ipcMain.handle('crewsync:ask-ai', async (_e, question: string) => {
   return askClaude(
     `You are answering in the CrewSync room chat on behalf of ${me?.name ?? 'this person'}. ` +
       'Use the crewsync tools (room_status, read_notes, ask_log, chat_read) to answer only from what the room knows. ' +
+      "Only if the question itself asks you to tell or ask a teammate's AI something, use message_ai. If it asks for a prompt, write it and use copy_prompt. " +
       'Reply in at most three short sentences of plain text, no headings or lists.\n\nQuestion: ' +
       question,
+    180_000,
+    `${READ_ONLY_TOOLS},mcp__crewsync__message_ai,mcp__crewsync__copy_prompt`,
   );
 });
 
@@ -401,19 +408,30 @@ ipcMain.handle('crewsync:identity-set', (_e, name: string) => {
   return {ok: true};
 });
 
-ipcMain.handle('crewsync:room-create', async (_e, relay: string) => {
+/** File sharing for a new room, as the switch next to the button said: on, and changes come in by themselves. */
+function shareFilesFromStart() {
+  const room = readJson<RoomSettings>(roomFile());
+  if (!room) return;
+  fileEngine().setAuto(true);
+  writeRoom({...room, files: true});
+  fileSync?.connected();
+}
+
+ipcMain.handle('crewsync:room-create', async (_e, relay: string, withFiles?: boolean) => {
   const r = await relayCall(relay || DEFAULT_RELAY, '/rooms', {});
   if (!r.ok) return r;
   writeRoom({relay: relay || DEFAULT_RELAY, roomId: String(r.data!.roomId), sharing: true});
+  if (withFiles === true) shareFilesFromStart();
   return {ok: true};
 });
 
-ipcMain.handle('crewsync:room-join', async (_e, relay: string, code: string) => {
+ipcMain.handle('crewsync:room-join', async (_e, relay: string, code: string, withFiles?: boolean) => {
   const me = readJson<{id: string}>(identityFile());
   if (!me) return {ok: false, error: 'Set your name first'};
   const r = await relayCall(relay || DEFAULT_RELAY, `/invites/${encodeURIComponent(code.trim())}/redeem`, {memberId: me.id});
   if (!r.ok) return r;
   writeRoom({relay: relay || DEFAULT_RELAY, roomId: String(r.data!.roomId), sharing: true});
+  if (withFiles === true) shareFilesFromStart();
   return {ok: true};
 });
 
@@ -691,6 +709,32 @@ app.whenReady().then(async () => {
     if (crew?.projects.othersOpen().length) updates.setAuto(false);
   });
   createWindow();
+  setUpProjects({
+    home: crewsyncHome,
+    projectDir: () => projectDir,
+    win: () => win,
+    settings: laptop,
+    projects: () => crew?.projects,
+    open: dir => crew!.open(dir),
+    join: async (relay, code, dir) => {
+      const me = readJson<{id: string}>(identityFile());
+      if (!me) return {ok: false, error: 'Set your name first'};
+      const r = await relayCall(relay || DEFAULT_RELAY, `/invites/${encodeURIComponent(code.trim())}/redeem`, {memberId: me.id});
+      if (!r.ok) return {ok: false, error: r.error};
+      writeRoomInto(dir, {relay: relay || DEFAULT_RELAY, roomId: String(r.data!.roomId)}, true);
+      return {ok: true};
+    },
+    moved: folder => {
+      // Chosen on the welcome page: the empty first project moves along.
+      if (process.env.CREWSYNC_PROJECT || basename(projectDir) !== FIRST_PROJECT || dirname(projectDir) === folder || existsSync(roomFile())) return;
+      if (readdirSync(projectDir).some(f => f !== '.crewsync')) return;
+      const dir = join(folder, FIRST_PROJECT);
+      mkdirSync(dir, {recursive: true});
+      restartIn(dir);
+    },
+    replace: (label, path, data) => void fileEngine().replace(label, [{path, data}]),
+  });
+  ipcMain.handle('crewsync:pty-idle', (_e, id: string) => !terminals.has(id) || shellIsIdle(id));
   startQuality({
     project: () => projectDir,
     home: crewsyncHome,

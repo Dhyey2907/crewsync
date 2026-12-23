@@ -21,3 +21,4 @@ export * from './room-insight';
 export * from './replay';
 export * from './cursor';
 export * from './pair';
+export * from './aiMessages';

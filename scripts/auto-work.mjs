@@ -49,7 +49,7 @@ await ana.win.getByText('2 online').waitFor({timeout: 20000});
 
 // Both say teammates' AIs may give their AI work. Ben's Claude is NOT running.
 for (const w of [ana, ben]) {
-  await btn(w, 'Sharing').click();
+  await btn(w, 'Room settings').click();
   await w.win.getByText("Let teammates' AIs give my AI work").click();
   await wait(600);
   await w.win.getByRole('button', {name: /^Room$/}).click();

@@ -32,7 +32,7 @@ globalThis.fetch = (url, init = {}) => {
   return plain(url, key ? {...init, headers: {...init.headers, 'x-crewsync-key': key}} : init);
 };
 
-// "Sharing and settings" folds its sections; proofs find every switch without unfolding them first.
+// The settings pages fold its sections; proofs find every switch without unfolding them first.
 const {_electron} = createRequire('C:/dev/shared-room/video/x.js')('playwright');
 const launch = _electron.launch.bind(_electron);
 _electron.launch = async o => {
@@ -40,7 +40,7 @@ _electron.launch = async o => {
   const unfold = async w => {
     await w.waitForURL(u => u.protocol !== 'about:').catch(() => {});
     await w.waitForLoadState().catch(() => {});
-    await w.evaluate(() => localStorage.getItem('crewsync.open-settings') ?? localStorage.setItem('crewsync.open-settings', '["outside","chat","work","tools","laptop","about"]')).catch(e => console.log(`could not unfold the settings: ${e.message.split('\n')[0]}`));
+    await w.evaluate(() => localStorage.getItem('crewsync.open-settings') ?? localStorage.setItem('crewsync.open-settings', '["outside","chat","work","tools","laptop","about","saving","updates","ais"]')).catch(e => console.log(`could not unfold the settings: ${e.message.split('\n')[0]}`));
   };
   if (process.env.KEEP_FOLDED) return app;
   app.on('window', unfold);

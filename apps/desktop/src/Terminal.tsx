@@ -79,5 +79,5 @@ export default function Terminal({id, onOutput, isHidden}: {id: string; onOutput
     );
   }
   // Hidden terminals stay mounted (their shell keeps running); they refit when shown again.
-  return <StackItem size="fill" ref={host} style={{minHeight: 0, minWidth: 0, paddingInlineStart: 'var(--spacing-3)', display: isHidden ? 'none' : undefined}} />;
+  return <StackItem size="fill" ref={host} style={{flex: '1 1 0', minHeight: 0, minWidth: 0, overflow: 'hidden', paddingInlineStart: 'var(--spacing-3)', display: isHidden ? 'none' : undefined}} />;
 }

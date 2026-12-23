@@ -78,7 +78,7 @@ await wait(1000);
 await ana.win.screenshot({path: `${EV}/m6-ana-before-leave.png`});
 
 // 4. Ben leaves while his Claude is still running.
-await btn(ben, 'Sharing').click();
+await btn(ben, 'Room settings').click();
 await ben.win.screenshot({path: `${EV}/m6-ben-sharing.png`});
 await btn(ben, 'Leave room').click();
 const t0 = Date.now();

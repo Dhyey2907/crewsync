@@ -47,3 +47,12 @@ export function loadIdentity(home = crewsyncHome()): Identity {
   writeFileSync(file, JSON.stringify(identity, null, 2));
   return identity;
 }
+
+/** The switches from App settings; empty when CrewSync never saved any. */
+export function loadLaptopSettings(home = crewsyncHome()): Record<string, unknown> {
+  try {
+    return (JSON.parse(readFileSync(join(home, 'laptop-settings.json'), 'utf8')) as Record<string, unknown> | null) ?? {};
+  } catch {
+    return {};
+  }
+}

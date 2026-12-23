@@ -1,4 +1,4 @@
-// A part of "Sharing and settings" that folds away, so the list stays short. What you open stays open.
+// A part of the settings that folds away, so the list stays short. What you open stays open.
 import {useState, type ReactNode} from 'react';
 import {Collapsible} from '@astryxdesign/core/Collapsible';
 import {VStack} from '@astryxdesign/core/Layout';

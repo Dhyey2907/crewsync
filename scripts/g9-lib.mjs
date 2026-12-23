@@ -39,6 +39,7 @@ export async function host(who, name, env) {
   const w = await open(who, env);
   await w.win.getByRole('textbox', {name: 'Your name'}).fill(name);
   await btn(w, 'Continue').click();
+  await w.win.getByRole('switch', {name: /^Share files with the room/}).click(); // these checks turn sharing on themselves
   await btn(w, 'Create a room').click();
   await w.win.getByText('Connected', {exact: true}).waitFor({timeout: 20000});
   return w;
@@ -51,6 +52,7 @@ export async function join(from, who, name) {
   await w.win.getByRole('textbox', {name: 'Your name'}).fill(name);
   await btn(w, 'Continue').click();
   await w.win.getByRole('textbox', {name: 'Invite code'}).fill(code);
+  await w.win.getByRole('switch', {name: /^Share files with the room/}).click(); // these checks turn sharing on themselves
   await btn(w, 'Join').click();
   await w.win.getByText('Connected', {exact: true}).waitFor({timeout: 20000});
   return w;

@@ -13,7 +13,7 @@ export function registerGitHub(o: {
   write: (f: () => Promise<Done>) => Promise<Done>;
 }) {
   const hub = () => new GitHub(o.git());
-  const off = {ok: false, error: 'GitHub is switched off in Sharing and settings.'};
+  const off = {ok: false, error: 'GitHub is switched off in App settings.'};
   let looking: {repo: string; view: Promise<GitHubView>} | null = null;
   ipcMain.handle('crewsync:github-view', () => {
     if (!o.isOn()) return null;

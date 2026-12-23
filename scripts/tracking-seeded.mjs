@@ -148,7 +148,7 @@ try {
 
   // ---- switches ----
   check('Only the host can change the goal or the totals', !(await btn(cat, 'We reached it').isVisible()));
-  await btn(ana, 'Sharing').click();
+  await btn(ana, 'Room settings').click();
   await ana.win.getByRole('switch', {name: 'Goal nudges'}).click();
   await btn(ana, 'Room').click();
   await wait(400);
@@ -178,7 +178,7 @@ try {
   await cat.win.screenshot({path: `${EV}/g7-goal-reached.png`});
 
   // ---- totals off erases them ----
-  await btn(ana, 'Sharing').click();
+  await btn(ana, 'Room settings').click();
   await ana.win.getByRole('switch', {name: 'Keep daily totals for this room'}).click();
   await btn(ana, 'Turn off and erase').click();
   await wait(500);

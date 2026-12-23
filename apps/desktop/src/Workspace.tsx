@@ -1,6 +1,10 @@
 // CrewSync main window: an IDE-style workspace.
 // Activity bar | side panel (crew, notes, claims) | room tabs + terminals | details,
 // with a status bar along the bottom. Built from the Astryx "ide" template.
+import {AiMessageAsk, AiMessageSettings, useAiMessages} from './AiMessages';
+import {SavingSettings} from './History';
+import ProjectsPage from './ProjectsPage';
+import {TerminalSettings, useTerminals} from './Terminals';
 import {useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode} from 'react';
 import {Layout, LayoutContent, LayoutPanel, LayoutFooter, LayoutHeader, Stack, StackItem, HStack, VStack} from '@astryxdesign/core/Layout';
 import {AvatarGroup} from '@astryxdesign/core/AvatarGroup';
@@ -28,6 +32,7 @@ import {
   ShieldCheckIcon,
   ClockIcon,
   ChatBubbleLeftRightIcon,
+  AdjustmentsHorizontalIcon, PlusIcon,
   Cog6ToothIcon,
   CommandLineIcon,
 } from '@heroicons/react/24/outline';
@@ -99,7 +104,7 @@ const styles: Record<string, CSSProperties> = {
   sideScroll: {overflow: 'auto', minHeight: 0, display: 'flex', flexDirection: 'column'},
 };
 
-type View = 'git' | 'project' | 'files' | 'notes' | 'claims' | 'chat' | 'sharing' | 'rules' | 'back';
+type View = 'git' | 'project' | 'files' | 'notes' | 'claims' | 'chat' | 'sharing' | 'app' | 'rules' | 'back';
 
 /** While sharing is on, sends what changed on your terminal's screen to the room, with secrets covered. */
 function useTerminalSharing(isOn: boolean, send: (m: ClientMessage) => boolean) {
@@ -335,6 +340,9 @@ export default function Workspace() {
   const [chatTo, setChatTo] = useState('');
   const [centerTab, setCenterTab] = useState('room');
   const [termTab, setTermTab] = useState('mine');
+  const dock = useTerminals(setTermTab);
+  const [projectsOpen, setProjectsOpen] = useState(false);
+  useEffect(() => window.crewsync.onPromptCopied(title => setAiMessage(`Copied to your clipboard: ${title}`)), []);
 
   const reload = useCallback(() => void window.crewsync.config().then(setConfig), []);
   const files = useFiles();
@@ -399,6 +407,16 @@ export default function Workspace() {
   const [awaySince, closeCatchUp] = useAway(config?.room?.roomId, status === 'connected' && !!state);
   useExpertAnswers(state, config?.identity?.id, config?.room, status === 'connected', send, setAiMessage, spentToday, addSideSpend);
   useAutoWork(state, config?.identity?.id, config?.room, status === 'connected', send, autoSay, spentToday, ranOn);
+  const aiAsk = useAiMessages({
+    state,
+    myId: config?.identity?.id,
+    isSharing: config?.room?.sharing !== false,
+    canSend: status === 'connected',
+    send,
+    say: autoSay,
+    spentToday,
+    dailyLimit: config?.room?.autoWorkLimit,
+  });
   const aiWaiting = useAiWaiting(state, config?.identity?.id, autoSay);
   useGitShare(state, config?.identity?.id, status === 'connected', send);
   const [autoNext, setAutoNext] = useState(false);
@@ -431,7 +449,7 @@ export default function Workspace() {
     {id: 'back', label: 'Undo and look back', icon: ClockIcon},
   ];
 
-  const viewTitle = view === 'sharing' ? 'Sharing and settings' : activity.find(a => a.id === view)?.label;
+  const viewTitle = view === 'sharing' ? 'Room settings' : view === 'app' ? 'App settings' : activity.find(a => a.id === view)?.label;
   const side = (
     <VStack gap={4} style={styles.sidePanel}>
       <Heading level={4} accessibilityLevel={2}>
@@ -459,8 +477,36 @@ export default function Workspace() {
         {view === 'chat' && <ChatPanel state={state} myId={me?.id} canSend={status === 'connected'} send={send} lastError={lastError} to={chatTo} setTo={setChatTo} />}
         {view === 'rules' && <RulesPanel state={state} myId={me?.id} canSend={status === 'connected'} send={send} lastError={lastError} guard={guard} />}
         {view === 'back' && <LookBackPanel state={state} myId={me?.id} canSend={status === 'connected'} send={send} guard={guard} />}
+        {view === 'app' && config && (
+          <VStack gap={6}>
+            <Text color="secondary">For CrewSync on this laptop, in every project.</Text>
+            <SettingsSection id="laptop" title="Look and window" about="Colours, small window, tray">
+              <LookSettings />
+              <TraySettings />
+            </SettingsSection>
+            <SettingsSection id="saving" title="Projects and saving" about="Where projects go, autosave, older versions">
+              <SavingSettings />
+              <ProjectSettings />
+            </SettingsSection>
+            <SettingsSection id="tools" title="Editor, browser and terminal" about="Several terminals, clipboard, pair mode, recordings">
+              <TerminalSettings />
+              <EditorSettings />
+              <PairSettings />
+              <ReplaySettings />
+              <BrowserSettings onChanged={reload} />
+            </SettingsSection>
+            <SettingsSection id="chat" title="Chat and pictures" about="Reactions, votes, mentions, photos">
+              <ChatSettings />
+              <PictureSettings onChanged={reload} />
+            </SettingsSection>
+            <SettingsSection id="updates" title="Updates and invite links" about="Version, new versions, opening links">
+              <AppSettings />
+            </SettingsSection>
+          </VStack>
+        )}
         {view === 'sharing' && config && (
           <VStack gap={6}>
+            <Text color="secondary">{config.room ? `For ${projectName} and the room it is in.` : `For ${projectName}.`}</Text>
             <SharingPanel
               config={config}
               shareTerminal={shareTerminal}
@@ -472,31 +518,20 @@ export default function Workspace() {
               onChanged={reload}
             />
             {config.room && (
+              <SettingsSection id="ais" title="AIs writing to each other" about="Who may write to your AI">
+                <AiMessageSettings state={state} />
+              </SettingsSection>
+            )}
+            {config.room && (
               <SettingsSection id="outside" title="Phone, Discord and Slack" about="Use the room away from this laptop">
                 <PhoneSettings key={config.room.roomId} roomId={config.room.roomId} />
                 <BridgeSettings bridge={bridge} state={state} />
               </SettingsSection>
             )}
-            <SettingsSection id="chat" title="Chat and pictures" about="Reactions, votes, mentions, photos">
-              <ChatSettings />
-              <PictureSettings onChanged={reload} />
-            </SettingsSection>
             <SettingsSection id="work" title="Planning, Git and teamwork" about="Progress, usage, pipelines, questions to AIs">
               {state && me && <TrackingSettings state={state} myId={me.id} canSend={status === 'connected'} send={send} />}
               <GitSwitches inRoom={!!config.room} />
               <TeamworkSettings config={config} onChanged={reload} />
-            </SettingsSection>
-            <SettingsSection id="tools" title="Editor, browser and terminal" about="Pair mode, recordings, sharing your running app">
-              <EditorSettings />
-              <PairSettings />
-              <ReplaySettings />
-              <BrowserSettings onChanged={reload} />
-            </SettingsSection>
-            <SettingsSection id="laptop" title="This laptop" about="Colours, small window, several projects, updates">
-              <LookSettings />
-              <TraySettings />
-              <ProjectSettings />
-              <AppSettings />
             </SettingsSection>
             <SettingsSection id="about" title="About this room" about="Room, relay, project folder, version">
               <MetadataList>
@@ -524,7 +559,8 @@ export default function Workspace() {
             <Divider orientation="vertical" />
             <HStack gap={1.5} vAlign="center">
               <StatusDot variant={statusVariant[status]} label={statusText[status]} />
-              <ProjectMenu name={projectName} projects={projects} />
+              <ProjectMenu name={projectName} projects={projects} onOpen={() => setProjectsOpen(true)} />
+              {config && <ProjectsPage isOpen={projectsOpen} onClose={() => setProjectsOpen(false)} relay={config.room?.relay ?? config.defaultRelay} />}
               {!config?.room && (
                 <Text type="supporting" color="secondary">
                   Not in a room
@@ -611,11 +647,19 @@ export default function Workspace() {
                   ))}
                   <StackItem size="fill" />
                   <Button
-                    label="Sharing"
-                    tooltip="Sharing"
+                    label="App settings"
+                    tooltip="App settings"
+                    isIconOnly
+                    variant={view === 'app' && !startPanel.isCollapsed ? 'secondary' : 'ghost'}
+                    icon={<Icon icon={Cog6ToothIcon} size="md" />}
+                    onClick={() => setView('app')}
+                  />
+                  <Button
+                    label="Room settings"
+                    tooltip="Room settings"
                     isIconOnly
                     variant={view === 'sharing' && !startPanel.isCollapsed ? 'secondary' : 'ghost'}
-                    icon={<Icon icon={Cog6ToothIcon} size="md" />}
+                    icon={<Icon icon={AdjustmentsHorizontalIcon} size="md" />}
                     onClick={() => setView('sharing')}
                   />
                 </VStack>
@@ -738,6 +782,7 @@ export default function Workspace() {
                             </VStack>
                           ) : state && members.length ? (
                             <VStack gap={0}>
+                              <AiMessageAsk ask={aiAsk} state={state} />
                               <IncomingNotice view={files.view} state={state} onOpen={() => setView('files')} />
                               <QualityNotices q={quality} state={state} onOpen={() => setCenterTab('health')} />
                               {me && awaySince && isOn(tw, 'catchUp') && <CatchUpCard state={state} myId={me.id} since={awaySince} onClose={closeCatchUp} />}
@@ -826,14 +871,32 @@ export default function Workspace() {
                               <StackItem size="fill">
                                 <TabList value={termTab} onChange={setTermTab} size="sm" hasDivider={false} style={styles.tabListPadding}>
                                   <Tab label={`${me?.name ?? 'You'} · terminal`} value="mine" />
+                                  {dock.extra.map(t => (
+                                    <Tab key={t.id} label={t.name} value={t.id} />
+                                  ))}
                                   {previewOn && <Tab label={previewUrl ? `Preview · ${previewUrl}` : 'Preview'} value="preview" />}
                                 </TabList>
                               </StackItem>
+                              {dock.canAdd && (
+                                <Button
+                                  label="New terminal"
+                                  tooltip="New terminal"
+                                  isIconOnly
+                                  size="sm"
+                                  variant="ghost"
+                                  icon={<Icon icon={PlusIcon} size="sm" />}
+                                  onClick={() => {
+                                    bottomPanel.expand();
+                                    dock.add();
+                                  }}
+                                />
+                              )}
+                              {dock.dialogs}
                               {aiMessage && <Text type="supporting" color="secondary">{aiMessage}</Text>}
                               <HStack gap={1.5} vAlign="center">
-                                <StatusDot variant={shareTerminal && status === 'connected' ? 'success' : 'neutral'} label="" />
+                                <StatusDot variant={shareTerminal && status === 'connected' && (termTab === 'mine' || termTab === 'preview') ? 'success' : 'neutral'} label="" />
                                 <Text type="supporting" color="secondary">
-                                  {shareTerminal && status === 'connected' ? 'Your crew can watch' : 'Only you can see this'}
+                                  {shareTerminal && status === 'connected' && (termTab === 'mine' || termTab === 'preview') ? 'Your crew can watch' : 'Only you can see this'}
                                 </Text>
                                 <ReplayKeepers view={replay} />
                               </HStack>
@@ -841,10 +904,17 @@ export default function Workspace() {
                                 const installed = (config?.agents ?? []).filter(a => a.installed);
                                 const start = (a: {id: string; name: string}) => {
                                   bottomPanel.expand();
-                                  void window.crewsync.startAi('mine', a.id).then(r => setAiMessage(r.ok ? `${a.name} started in your terminal` : (r.error ?? 'Could not start')));
+                                  void window.crewsync.startAi(termTab === 'preview' ? 'mine' : termTab, a.id).then(r => setAiMessage(r.ok ? `${a.name} started in your terminal` : (r.error ?? 'Could not start')));
                                 };
                                 const more = [
                                   ...installed.slice(1).map(a => ({label: `Start ${a.name}`, isDisabled: !config?.room, onClick: () => start(a)})),
+                                  ...(dock.extra.length ? [{label: dock.isSplit ? 'Show one at a time' : 'Show side by side', onClick: dock.toggleSplit}] : []),
+                                  ...(termTab.startsWith('extra-')
+                                    ? [
+                                        {label: 'Rename this terminal', onClick: () => dock.rename(termTab)},
+                                        {label: 'Close this terminal', onClick: () => void dock.close(termTab)},
+                                      ]
+                                    : []),
                                   {
                                     label: 'Preview the app',
                                     isDisabled: previewOn,
@@ -868,8 +938,15 @@ export default function Workspace() {
                                 );
                               })()}
                             </HStack>
-                            {config && <Terminal id="mine" onOutput={share} isHidden={bottomPanel.isCollapsed || termTab !== 'mine'} />}
-                            {config && previewOn && <Terminal id="preview" isHidden={bottomPanel.isCollapsed || termTab !== 'preview'} />}
+                            {config && (
+                              <Stack direction="horizontal" gap={2} style={{flex: 1, minHeight: 0, minWidth: 0, display: bottomPanel.isCollapsed ? 'none' : undefined}}>
+                                <Terminal id="mine" onOutput={share} isHidden={bottomPanel.isCollapsed || (termTab !== 'mine' && !dock.isSplit)} />
+                                {dock.extra.map((t, i) => (
+                                  <Terminal key={t.id} id={t.id} isHidden={bottomPanel.isCollapsed || (termTab !== t.id && !(dock.isSplit && !termTab.startsWith('extra-') && i === dock.extra.length - 1))} />
+                                ))}
+                                {previewOn && <Terminal id="preview" isHidden={bottomPanel.isCollapsed || termTab !== 'preview'} />}
+                              </Stack>
+                            )}
                         </Stack>
                       </Stack>
                     </LayoutContent>

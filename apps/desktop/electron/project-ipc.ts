@@ -1,0 +1,270 @@
+// The Projects page, older versions of files, and saving copies: what the window may ask for.
+import {app, dialog, ipcMain, Notification, clipboard, type BrowserWindow} from 'electron';
+import {cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, unwatchFile, watchFile, writeFileSync, type Dirent} from 'node:fs';
+import {homedir} from 'node:os';
+import {basename, dirname, extname, join, relative, sep} from 'node:path';
+import {createTwoFilesPatch} from 'diff';
+import ignore, {type Ignore} from 'ignore';
+import {isSafeSharedPath} from '@crewsync/shared';
+import {SECRET_FILE} from './files';
+import {FileHistory, type HistoryFile, type Version} from './history';
+import type {LaptopSettingsFile} from './laptop-settings';
+import {placeFor, projectsIn, suggestedFolder, useFolder} from './project-folders';
+import {projectKey, type OpenProjects} from './projects';
+import {isTestRun} from './start';
+import {writeZip} from './zip';
+
+export type ProjectCard = {dir: string; name: string; inRoom: boolean; at: number; isOpen: boolean; isHere: boolean; online: number; unread: number; needsYou: boolean};
+export type ProjectsPage = {folder: string | null; suggested: string; current: string; projects: ProjectCard[]};
+export type Answer = {ok: boolean; error?: string};
+export type OldVersion = {text: string | null; patch: string};
+export type HistoryView = {isOn: boolean; files: HistoryFile[]};
+
+type Options = {
+  home: string;
+  projectDir: () => string;
+  win: () => BrowserWindow | null;
+  settings: LaptopSettingsFile;
+  projects: () => OpenProjects | undefined;
+  open: (dir: string) => Promise<{ok: boolean}>;
+  /** Trade an invite code for the room it is for, and have that room written into a folder. */
+  join: (relay: string, code: string, dir: string) => Promise<Answer>;
+  /** The place for projects was chosen. */
+  moved: (folder: string) => void;
+  /** Put a file back, after a restore point. With file sharing on it goes to the crew like any edit. */
+  replace: (label: string, path: string, data: Buffer) => void;
+};
+
+/** What may be kept or packed: no secrets, nothing from .gitignore, none of CrewSync's or Git's own folders. */
+class Rules {
+  private seen = -1;
+  private ig: Ignore = ignore();
+  constructor(private root: string) {}
+  private load() {
+    const f = join(this.root, '.gitignore');
+    const at = existsSync(f) ? statSync(f).mtimeMs : 0;
+    if (at === this.seen) return;
+    this.seen = at;
+    this.ig = ignore();
+    if (at) this.ig.add(readFileSync(f, 'utf8'));
+  }
+  allows(path: string, isFolder = false) {
+    if (path.split('/').some(p => ['.git', 'node_modules', '.crewsync', '.gemini'].includes(p)) || SECRET_FILE.test(path)) return false;
+    try {
+      this.load();
+      return !this.ig.ignores(isFolder ? `${path}/` : path);
+    } catch {
+      return false;
+    }
+  }
+  files(most: number): string[] {
+    const out: string[] = [];
+    const walk = (dir: string) => {
+      let ents: Dirent[];
+      try {
+        ents = readdirSync(dir, {withFileTypes: true});
+      } catch {
+        return;
+      }
+      for (const e of ents) {
+        if (out.length >= most) return;
+        const path = relative(this.root, join(dir, e.name)).split(sep).join('/');
+        if (e.isDirectory() ? !this.allows(path, true) : !this.allows(path)) continue;
+        if (e.isDirectory()) walk(join(dir, e.name));
+        else if (e.isFile()) out.push(path);
+      }
+    };
+    walk(this.root);
+    return out;
+  }
+}
+
+export function setUpProjects(o: Options) {
+  const tell = (channel: string, ...args: unknown[]) => {
+    const w = o.win();
+    if (w && !w.isDestroyed()) w.webContents.send(channel, ...args);
+  };
+
+  // ---- the Projects page ----
+
+  const changedAt = (dir: string) => {
+    try {
+      return statSync(join(dir, '.crewsync')).mtimeMs;
+    } catch {
+      try {
+        return statSync(dir).mtimeMs;
+      } catch {
+        return 0;
+      }
+    }
+  };
+  ipcMain.handle('crewsync:projects-page', (): ProjectsPage => {
+    const folder = o.settings.get().projectsFolder;
+    const p = o.projects();
+    const open = p?.view() ?? [];
+    const cards = new Map<string, ProjectCard>();
+    const add = (dir: string) => {
+      const key = projectKey(dir);
+      if (cards.has(key)) return;
+      const now = open.find(x => x.key === key);
+      cards.set(key, {
+        dir,
+        name: basename(dir),
+        inRoom: existsSync(join(dir, '.crewsync', 'room.json')),
+        at: changedAt(dir),
+        isOpen: !!now,
+        isHere: !!now?.here,
+        online: now?.summary.crew.filter(c => c.online && !c.you).length ?? 0,
+        unread: now?.here ? 0 : (now?.summary.unread ?? 0),
+        needsYou: !now?.here && !!now?.summary.needsYou.length,
+      });
+    };
+    for (const x of open) add(x.dir);
+    for (const r of p?.recent() ?? []) add(r.dir);
+    for (const d of projectsIn(folder)) add(d);
+    return {folder, suggested: isTestRun() ? join(o.home, 'projects') : suggestedFolder(app.getPath('documents'), homedir()), current: o.projectDir(), projects: [...cards.values()]};
+  });
+
+  ipcMain.handle('crewsync:projects-folder-pick', async (): Promise<string | null> => {
+    const r = await dialog.showOpenDialog(o.win()!, {
+      title: 'Where should CrewSync keep your projects?',
+      buttonLabel: 'Use this folder',
+      defaultPath: o.settings.get().projectsFolder ?? homedir(),
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    return r.canceled ? null : (r.filePaths[0] ?? null);
+  });
+  ipcMain.handle('crewsync:projects-folder-set', (_e, raw: unknown): Answer => {
+    const r = useFolder(String(raw));
+    if (!r.ok) return r;
+    o.settings.set({projectsFolder: r.dir});
+    setTimeout(() => o.moved(r.dir), 200);
+    return {ok: true};
+  });
+
+  ipcMain.handle('crewsync:project-new', async (_e, name: unknown, invite?: {relay: string; code: string}): Promise<Answer> => {
+    const folder = o.settings.get().projectsFolder;
+    if (!folder) return {ok: false, error: 'First choose where CrewSync keeps your projects'};
+    const place = placeFor(folder, String(name));
+    if (!place.ok) return place;
+    try {
+      mkdirSync(place.dir, {recursive: true});
+      if (invite) {
+        const r = await o.join(String(invite.relay), String(invite.code), place.dir);
+        if (!r.ok) {
+          rmSync(place.dir, {recursive: true, force: true}); // made a moment ago, still empty
+          return r;
+        }
+      }
+    } catch (e) {
+      return {ok: false, error: `The folder could not be made: ${(e as Error).message}`};
+    }
+    const r = await o.open(place.dir);
+    return r.ok ? r : {ok: false, error: 'The project was made, but could not be opened. Pick it from the list'};
+  });
+
+  // ---- older versions ----
+
+  const root = o.projectDir();
+  const rules = new Rules(root);
+  const history = new FileHistory(root, join(o.home, 'history', projectKey(root)), p => rules.allows(p), () => tell('crewsync:history-changed'));
+  const follow = () => {
+    if (!o.settings.get().history) history.stop();
+    else if (!history.isOn) history.start(rules.files(3000));
+  };
+  setTimeout(follow, 1500); // after the window is up
+  o.settings.onChange(follow);
+  app.on('before-quit', () => history.stop());
+
+  const textOf = (b: Buffer | null) => (b && !b.includes(0) ? b.toString('utf8') : null);
+  ipcMain.handle('crewsync:history', (): HistoryView => ({isOn: o.settings.get().history, files: history.files()}));
+  ipcMain.handle('crewsync:history-versions', (_e, path: unknown): Version[] => history.versions(String(path)));
+  ipcMain.handle('crewsync:history-read', (_e, path: unknown, hash: unknown): OldVersion | null => {
+    const old = history.read(String(path), String(hash));
+    if (!old) return null;
+    const file = join(root, String(path));
+    const now = existsSync(file) ? readFileSync(file) : Buffer.from('');
+    const [a, b] = [textOf(now), textOf(old)];
+    return {text: b, patch: a === null || b === null || a === b ? '' : createTwoFilesPatch('now', 'this version', a, b, '', '', {context: 3}).split('\n').filter((l, i) => i > 2 && !l.startsWith('\\ No newline')).join('\n')};
+  });
+  ipcMain.handle('crewsync:history-restore', (_e, path: unknown, hash: unknown): Answer => {
+    const p = String(path);
+    const old = history.read(p, String(hash));
+    if (!old || !isSafeSharedPath(p)) return {ok: false, error: 'That version is no longer kept'};
+    try {
+      history.keep(p); // what is there now can be brought back too
+      o.replace(`Before going back to an older ${p}`, p, old);
+      return {ok: true};
+    } catch (e) {
+      return {ok: false, error: `Could not put it back: ${(e as Error).message}`};
+    }
+  });
+  ipcMain.handle('crewsync:history-clear', () => history.clear());
+
+  // ---- copies ----
+
+  const exportsIn = () => o.settings.get().projectsFolder ?? app.getPath('documents');
+  ipcMain.handle('crewsync:save-copy', async (_e, raw: unknown): Promise<Answer & {file?: string}> => {
+    const path = String(raw);
+    if (!isSafeSharedPath(path) || !existsSync(join(root, path))) return {ok: false, error: 'That file is not in this project'};
+    const ext = extname(path);
+    const r = await dialog.showSaveDialog(o.win()!, {
+      title: 'Save a copy',
+      defaultPath: join(root, dirname(path), `${basename(path, ext)} copy${ext}`),
+    });
+    if (r.canceled || !r.filePath) return {ok: false};
+    try {
+      cpSync(join(root, path), r.filePath);
+      return {ok: true, file: r.filePath};
+    } catch (e) {
+      return {ok: false, error: `Could not save the copy: ${(e as Error).message}`};
+    }
+  });
+  ipcMain.handle('crewsync:save-zip', async (): Promise<Answer & {file?: string; count?: number}> => {
+    const day = new Date().toLocaleDateString('sv');
+    const r = await dialog.showSaveDialog(o.win()!, {
+      title: 'Save the project as a zip',
+      defaultPath: join(exportsIn(), `${basename(root)} ${day}.zip`),
+      filters: [{name: 'Zip file', extensions: ['zip']}],
+    });
+    if (r.canceled || !r.filePath) return {ok: false};
+    const inside = relative(root, r.filePath).split(sep).join('/');
+    try {
+      const count = await writeZip(r.filePath, root, basename(root), rules.files(65_000).filter(f => f !== inside));
+      return {ok: true, file: r.filePath, count};
+    } catch (e) {
+      rmSync(r.filePath, {force: true});
+      return {ok: false, error: `Could not make the zip: ${(e as Error).message}`};
+    }
+  });
+
+  // ---- prompts the person's own AI wrote for them ----
+
+  const note = join(root, '.crewsync', 'copy-prompt.json');
+  const started = Date.now();
+  const take = () => {
+    try {
+      const m = JSON.parse(readFileSync(note, 'utf8')) as {title?: unknown; prompt?: unknown; at?: unknown};
+      rmSync(note, {force: true});
+      if (!o.settings.get().copyPrompts || typeof m.prompt !== 'string' || typeof m.at !== 'number' || m.at < started) return;
+      // eslint-disable-next-line no-control-regex
+      const prompt = m.prompt.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '').slice(0, 20_000);
+      const title = String(m.title ?? 'Prompt').slice(0, 80);
+      void Promise.resolve(clipboard.writeText(prompt)).then(() => {
+        tell('crewsync:prompt-copied', title);
+        if (!o.win()?.isFocused()) new Notification({title: 'Prompt copied', body: `${title}. Paste it anywhere.`}).show();
+      });
+    } catch {
+      // no note, or half-written: the next look has it
+    }
+  };
+  watchFile(note, {interval: 500}, take);
+  app.on('before-quit', () => unwatchFile(note, take));
+}
+
+/** A folder that is in a room from the start, sharing files the way the person just agreed to. */
+export function writeRoomInto(dir: string, room: object, withFiles: boolean) {
+  mkdirSync(join(dir, '.crewsync'), {recursive: true});
+  writeFileSync(join(dir, '.crewsync', 'room.json'), JSON.stringify({...room, sharing: true, ...(withFiles ? {files: true} : {})}, null, 2));
+  if (withFiles && !existsSync(join(dir, '.crewsync', 'sync.json'))) writeFileSync(join(dir, '.crewsync', 'sync.json'), JSON.stringify({auto: true}));
+}

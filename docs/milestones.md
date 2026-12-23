@@ -505,3 +505,32 @@ type check and all tests after every merge. What each group does, its switches a
 - Protected folders stop an AI's edits and plain commands, not a script it writes and runs.
 - Rules from a kick-off template arrive as notes, not yet as room rules.
 - The online relay must be redeployed first. Older apps should keep working with it (checked without their windows).
+
+## Eight more for 0.4.0 (2026-12-24)
+
+- **Projects.** The project's name opens one window with every project, what is new in each, New project, Join with
+  a code and Open a folder. The first start asks once where projects go; each new or joined project gets a folder
+  there. The app still opens your last project by itself.
+- **Saving.** The editor saves 1.2 seconds after you stop typing. Older versions of each file are kept in CrewSync's
+  own folder on this laptop (50 per file, 60 days, 200 MB per project), never sent, and never for secrets or
+  ignored files. Save a copy of a file, or the project as a zip without secrets and ignored files.
+- **Files in a new room.** Create and Join show a "Share files with the room" switch, on by default. Files arrive
+  by themselves unless both people changed the same one. Rooms you are already in keep their setting.
+- **`@Ben's AI`.** Goes to the AI on Ben's laptop. Ben is asked first: always, only this time, or no. Limits: Ben's
+  daily limit, 12 an hour, and two AIs stop after 6 messages in a row without a person. The sender sees what became
+  of each message. The relay only lets the person it was for say so. AIs use the tool `message_ai`.
+  Under "To" in the chat you can also pick your own AI or a teammate's, instead of typing the @.
+- **Clipboard.** `copy_prompt` puts a prompt your AI wrote in your clipboard, with a small notice. Copy buttons on
+  tasks, handoffs and saved prompts.
+- **Terminals.** Up to 6, side by side, renamed, closed. Extra ones are never shared and close with the app.
+- **App settings and Room settings** are two pages. Each new feature has an off switch.
+- **Found and fixed:** work sent to an AI was typed even while it asked its person for permission, so the Enter could
+  have answered yes. It now waits until the question is answered, for up to 10 minutes.
+
+**Proof:** `scripts/eight.mjs` (two windows, stand-in for Claude that records what is typed) and
+`scripts/ai-to-ai.mjs` (two real Claude Codes).
+
+**Not covered**
+
+- The online relay must be redeployed first; a 0.3.0 app shows a message for an AI as a plain chat message.
+- Messages and tasks go to the AI in the first terminal, not to one started in an extra terminal.

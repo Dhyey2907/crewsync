@@ -8,7 +8,7 @@ import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:f
 import {join, resolve} from 'node:path';
 import {projectKey, readOpen, sendTo} from './projects';
 
-const isTestRun = () => !app.isPackaged || !!process.env.CREWSYNC_PROJECT;
+export const isTestRun = () => !app.isPackaged || !!process.env.CREWSYNC_PROJECT;
 
 /** Folder and invite link handed over by the CrewSync that started this one. Read once: terminals must not inherit them. */
 export function takeHandedOver(): {dir: string | null; link: string | null} {

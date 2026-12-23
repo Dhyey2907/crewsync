@@ -1,4 +1,4 @@
-// The Git side view, its switches in "Sharing and settings", and the Git line on a person's card.
+// The Git side view, its switches in "Room settings", and the Git line on a person's card.
 import {useState} from 'react';
 import {VStack} from '@astryxdesign/core/Layout';
 import {Text} from '@astryxdesign/core/Text';
@@ -23,7 +23,7 @@ export default function GitPanel(props: {state: RoomState | null; canSend: boole
     ['changelog', 'Changelog', settings.changelog],
     ['github', 'GitHub', settings.github],
   ] as Array<[Part, string, boolean]>).filter(p => p[2]);
-  if (!parts.length) return <Text color="secondary">Everything here is switched off. You can switch it on in Sharing and settings.</Text>;
+  if (!parts.length) return <Text color="secondary">Everything here is switched off. You can switch it on in Room settings.</Text>;
   const at = parts.some(p => p[0] === part) ? part : parts[0][0];
   return (
     <VStack gap={3}>
@@ -41,7 +41,7 @@ export default function GitPanel(props: {state: RoomState | null; canSend: boole
   );
 }
 
-/** The Git switches, in "Sharing and settings". */
+/** The Git switches, in "Room settings". */
 export function GitSwitches(props: {inRoom: boolean}) {
   const [s, change] = useGitSettings();
   if (!s) return null;

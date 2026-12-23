@@ -54,7 +54,7 @@ check("@ai: Ana's own Claude answered in the chat from what the room knows", aiA
 await ana.win.screenshot({path: `${EV}/m9-chat.png`});
 
 // 2. Ben switches AI chat backup on; his real Claude finishes a turn -> usage and backup.
-await btn(ben, 'Sharing').click();
+await btn(ben, 'Room settings').click();
 await ben.win.getByText('Back up my AI chat to the room').click();
 await wait(800);
 await btn(ben, 'Start Claude Code').click();

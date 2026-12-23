@@ -57,8 +57,8 @@ await ben.win.getByRole('textbox', {name: 'Invite code'}).fill(code);
 await btn(ben, 'Join').click();
 await ana.win.getByText('2 of 2 online').waitFor({timeout: 20000});
 
-await btn(ana, 'Sharing').click();
-await btn(ben, 'Sharing').click();
+await btn(ana, 'Room settings').click();
+await btn(ben, 'Room settings').click();
 const toggle = ana.win.getByRole('switch', {name: 'Send room events to Discord or Slack'});
 await toggle.scrollIntoViewIfNeeded();
 check('Off at first, and only the host has the setting', !(await toggle.isChecked()) && (await toggle.isDisabled()) && !(await ben.win.getByRole('switch', {name: 'Send room events to Discord or Slack'}).count()));

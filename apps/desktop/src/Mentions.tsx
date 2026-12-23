@@ -24,7 +24,7 @@ export function MentionText({text, members, myId}: {text: string; members: Membe
 }
 
 /** While you type "@be", the people it could be. Choosing one finishes the name. */
-export function MentionPicker({draft, setDraft, members, myId}: {draft: string; setDraft: (t: string) => void; members: Member[]; myId?: string}) {
+export function MentionPicker({draft, setDraft, members, myId, withAi}: {draft: string; setDraft: (t: string) => void; members: Member[]; myId?: string; withAi?: boolean}) {
   const typed = draft.match(/(?:^|[^\p{L}\p{N}_.])[@＠]([^\s@＠]*)$/u);
   if (!typed) return null;
   const start = typed[1].toLowerCase();
@@ -35,6 +35,9 @@ export function MentionPicker({draft, setDraft, members, myId}: {draft: string; 
       <Text type="supporting" color="secondary">
         Mention
       </Text>
+      {/^\s*[@＠][^\s@＠]*$/u.test(draft) &&
+        withAi &&
+        fits.slice(0, 3).map(m => <Button key={`${m.id}-ai`} label={`@${m.name}'s AI`} size="sm" onClick={() => setDraft(`@${m.name}'s AI `)} />)}
       {fits.map(m => (
         <Button key={m.id} label={`@${m.name}`} size="sm" onClick={() => setDraft(`${draft.slice(0, draft.length - typed[1].length)}${m.name} `)} />
       ))}

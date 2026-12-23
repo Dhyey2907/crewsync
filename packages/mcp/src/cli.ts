@@ -7,13 +7,14 @@
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {z} from 'zod';
 import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js';
-import {loadIdentity, loadRoomConfig, projectDir} from './config';
+import {loadIdentity, loadLaptopSettings, loadRoomConfig, projectDir} from './config';
+import {hints} from './hints';
 import {RelayClient} from './relay-client';
 import {clashWarning, describeRoom} from './describe';
 import {isFromIssue, looksSecret, MODELS, normalizePath, type NoteKind, type ServerMessage} from '@crewsync/shared';
 import {describeGuardrails} from './guardrails';
 import {isAbsolute, join, relative} from 'node:path';
-import {unwatchFile, watchFile} from 'node:fs';
+import {mkdirSync, renameSync, unwatchFile, watchFile, writeFileSync} from 'node:fs';
 
 const me = loadIdentity();
 let room = loadRoomConfig();
@@ -36,7 +37,7 @@ watchFile(roomFile, {interval: 1000}, () => {
   }
 });
 
-const server = new McpServer({name: 'crewsync', version: '0.0.0'});
+const server = new McpServer({name: 'crewsync', version: '0.0.0'}, {instructions: hints(loadLaptopSettings())});
 
 const text = (t: string, isError = false) => ({content: [{type: 'text' as const, text: t}], ...(isError ? {isError: true} : {})});
 
@@ -357,7 +358,7 @@ server.registerTool(
     const rows = (st.chat ?? []).slice(-count);
     if (!rows.length) return text('Nobody has written in the room chat yet.');
     const when = (t: number) => new Date(t).toISOString().slice(11, 16) + ' UTC';
-    return text(rows.map(c => `- ${when(c.at)} ${name(c.by)}${c.ai ? "'s AI" : ''}${c.to ? ` (private to ${name(c.to)})` : ''}: ${c.text}`).join('\n'));
+    return text(rows.map(c => `- [${c.id}] ${when(c.at)} ${name(c.by)}${c.ai ? "'s AI" : ''}${c.forAi ? ` to ${name(c.forAi)}'s AI` : ''}${c.to ? ` (private to ${name(c.to)})` : ''}: ${c.text}`).join('\n'));
   },
 );
 
@@ -367,9 +368,13 @@ server.registerTool(
     title: 'Write in the room chat',
     description:
       "Posts a short message in the room chat, marked as written by this person's AI. Use it only when the person asks you to tell the room something. Give `to` (a person's name) to send it privately: only they and this person see it.",
-    inputSchema: {text: z.string().min(1).max(2000), to: z.string().optional()},
+    inputSchema: {
+      text: z.string().min(1).max(2000),
+      to: z.string().optional(),
+      reply_to: z.string().max(64).optional().describe('Id of a chat message: your text becomes a reply in its thread'),
+    },
   },
-  async ({text: msg, to}) => {
+  async ({text: msg, to, reply_to}) => {
     const why = unavailable();
     if (why) return why;
     const target = to ? findMember(relay!.state!, to) : null;
@@ -378,11 +383,71 @@ server.registerTool(
     if (secret) return text(`Not posted: it looks like it contains ${secret}.`, true);
     const before = relay!.state!.chat?.length ?? 0;
     try {
-      await relay!.request({type: 'chat', text: msg, ai: true, ...(target ? {to: target.id} : {})}, isStateWhere(st => (st.chat?.length ?? 0) > before || !!st.chat?.some(c => c.by === me.id && c.text === msg.trim())));
+      await relay!.request({type: 'chat', text: msg, ai: true, ...(target ? {to: target.id} : {}), ...(reply_to ? {thread: reply_to} : {})}, isStateWhere(st => (st.chat?.length ?? 0) > before || !!st.chat?.some(c => c.by === me.id && c.text === msg.trim())));
     } catch (err) {
       return text(relay!.lastError ?? String(err), true);
     }
     return text(target ? `Sent privately to ${target.name}.` : 'Posted in the room chat.');
+  },
+);
+
+server.registerTool(
+  'message_ai',
+  {
+    title: "Write to a teammate's AI",
+    description:
+      "Sends a message straight to a teammate's AI (write to the AI, not to the person), for a question or a small piece of work ('which port does your server use?'). The room can read it. " +
+      "Their CrewSync asks that person first unless they already said yes, then types it into their AI, which answers in the same thread; the answer is typed to you. " +
+      'Do not wait or poll for it. To give a whole task with its context use hand_off instead. When you only got an answer and nothing is left to do, do not write back.',
+    inputSchema: {
+      person: z.string().describe("Whose AI, by the person's name"),
+      message: z.string().min(1).max(2000).describe('Clear on its own: the other AI does not see your conversation'),
+      reply_to: z.string().max(64).optional().describe('Id of the message you are answering'),
+    },
+  },
+  async ({person, message, reply_to}) => {
+    const why = unavailable();
+    if (why) return why;
+    const st = relay!.state!;
+    const target = findMember(st, person);
+    if (!target) return text(`Nobody called "${person}" is in the room. People: ${st.members.map(x => x.name).join(', ')}`, true);
+    if (target.id === me.id) return text('That is the person you work for.', true);
+    const secret = looksSecret(message);
+    if (secret) return text(`Not sent: it looks like it contains ${secret}.`, true);
+    const known = new Set((st.chat ?? []).map(c => c.id));
+    try {
+      await relay!.request(
+        {type: 'chat', text: message, ai: true, forAi: target.id, ...(reply_to ? {thread: reply_to} : {})},
+        isStateWhere(s => !!s.chat?.some(c => !known.has(c.id) && c.by === me.id && c.forAi === target.id)),
+      );
+    } catch (err) {
+      return text(relay!.lastError ?? String(err), true);
+    }
+    return text(`Sent to ${target.name}'s AI.${target.online ? '' : ` ${target.name} is away, so it waits for them.`} Carry on with your own work; an answer is typed to you.`);
+  },
+);
+
+server.registerTool(
+  'copy_prompt',
+  {
+    title: "Put a prompt in the person's clipboard",
+    description:
+      'Copies a prompt you wrote to the clipboard of the person you work for, ready to paste anywhere. Use it every time they ask you to write a prompt ' +
+      '(for another AI, a teammate or a tool). Give only the prompt itself, no introduction. Still show the prompt in your answer.',
+    inputSchema: {title: z.string().min(1).max(80).describe('A few words on what it is for'), prompt: z.string().min(1).max(20_000)},
+  },
+  async ({title, prompt}) => {
+    // The app looks for this file, copies the text and removes the file. Nothing goes to the room.
+    const dir = join(projectDir(), '.crewsync');
+    const file = join(dir, 'copy-prompt.json');
+    try {
+      mkdirSync(dir, {recursive: true});
+      writeFileSync(`${file}.${process.pid}.tmp`, JSON.stringify({title, prompt, at: Date.now()}));
+      renameSync(`${file}.${process.pid}.tmp`, file);
+    } catch (err) {
+      return text(`Could not hand it to CrewSync: ${(err as Error).message}`, true);
+    }
+    return text('Handed to CrewSync, which copies it unless they switched that off.');
   },
 );
 

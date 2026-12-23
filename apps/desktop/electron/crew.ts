@@ -1,4 +1,5 @@
 // Sets up the tray, the small crew window and what they show, so main.ts only needs a few lines.
+import {projectsIn} from './project-folders';
 import {app, dialog, ipcMain, powerMonitor, type BrowserWindow} from 'electron';
 import {parseCursorMessage, type CursorMessage} from '@crewsync/shared';
 import {existsSync, readFileSync} from 'node:fs';
@@ -6,7 +7,7 @@ import {join, resolve} from 'node:path';
 import type {LaptopSettingsFile} from './laptop-settings';
 import {setUpSettings} from './look';
 import {cleanSummary} from './summary';
-import {OpenProjects, type ProjectsView} from './projects';
+import {OpenProjects, projectKey, type ProjectsView} from './projects';
 import {startBeside, takeFirstChoices} from './start';
 import {CrewTray} from './tray';
 import {Editor, type Draft} from './editor';
@@ -70,6 +71,7 @@ export class Crew {
     });
     ipcMain.on('crewsync:first-choices', e => (e.returnValue = takeFirstChoices(o.home, o.projectDir())));
     ipcMain.handle('crewsync:projects', () => this.view());
+    this.open = dir => this.openProject(o, dir);
     ipcMain.handle('crewsync:switch-project', (_e, dir: unknown) => this.openProject(o, typeof dir === 'string' ? dir : null));
     this.projects.start();
     app.on('will-quit', () => this.projects.stop());
@@ -122,7 +124,7 @@ export class Crew {
 
   private setUpEditor(o: Options) {
     const editor = new Editor(o.projectDir, o.home, o.shareable);
-    const off = {ok: false as const, error: 'The code editor is turned off in Sharing and settings.'};
+    const off = {ok: false as const, error: 'The code editor is turned off in App settings.'};
     const on = () => o.settings.get().editor;
     ipcMain.handle('crewsync:editor-open', (_e, path: unknown) => (on() ? editor.open(path) : off));
     ipcMain.handle('crewsync:editor-changed', (_e, path: unknown, hash: unknown) => editor.changedSince(path, hash));
@@ -178,10 +180,17 @@ export class Crew {
     return !this.projects.othersOpen().length;
   }
 
+  open: (dir: string) => Promise<{ok: boolean}> = async () => ({ok: false});
+
+  private known(o: Options, dir: string) {
+    const key = projectKey(dir);
+    return this.projects.recent().some(r => r.dir === dir) || projectsIn(o.settings.get().projectsFolder).some(d => projectKey(d) === key && !this.projects.isOpen(d));
+  }
+
   /** A folder from the list, or one the person picks now. */
   private async openProject(o: Options, wanted: string | null) {
     // The window may only name a folder that was opened here before.
-    let dir = wanted && this.projects.recent().some(r => r.dir === wanted) ? wanted : null;
+    let dir = wanted && this.known(o, wanted) ? wanted : null;
     if (wanted && !dir) {
       const open = this.projects.view().find(p => p.dir === wanted);
       return {ok: !!open && (await this.projects.send(open.key, {cmd: 'show'}))};

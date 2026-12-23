@@ -17,7 +17,7 @@ next release.
 ## What each part does
 
 ### Phone view
-- **Switch:** Sharing and settings, "Use my phone with this room". Off by default. Turning it off
+- **Switch:** Room settings, "Use my phone with this room". Off by default. Turning it off
   disconnects every phone of yours at once.
 - "Connect a phone" shows a QR code and a code that works once, for 10 minutes. The phone then sees who is
   online, tasks, what each AI is doing, chat, and handoffs, and can write chat and answer handoffs as you.
@@ -33,7 +33,7 @@ next release.
   The invite QR has no switch of its own: it follows "Invite links".
 
 ### The crew's channel (Discord or Slack)
-- **Switch:** Sharing and settings, "Send room events to Discord or Slack", host only, off by default.
+- **Switch:** Room settings, "Send room events to Discord or Slack", host only, off by default.
   The host picks what goes out; chat and notes start unticked.
 - Sent by the host's app, so only while it is open. A burst becomes one message; no catching up after a
   restart.

@@ -2,7 +2,7 @@
 import {useEffect, useState} from 'react';
 import {HStack} from '@astryxdesign/core/Layout';
 import {Badge} from '@astryxdesign/core/Badge';
-import {DropdownMenu} from '@astryxdesign/core/DropdownMenu';
+import {Button} from '@astryxdesign/core/Button';
 import {StatusDot} from '@astryxdesign/core/StatusDot';
 import {Switch} from '@astryxdesign/core/Switch';
 import type {ProjectsView} from '../electron/projects';
@@ -17,22 +17,13 @@ export function useProjects(): ProjectsView {
   return v;
 }
 
-export function ProjectMenu({name, projects}: {name: string; projects: ProjectsView}) {
+export function ProjectMenu({name, projects, onOpen}: {name: string; projects: ProjectsView; onOpen: () => void}) {
   const others = projects.open.filter(p => !p.here);
   const unread = others.reduce((n, p) => n + p.summary.unread, 0);
   const needs = others.filter(p => p.summary.needsYou.length);
-  const news = (p: (typeof others)[number]) =>
-    [p.summary.needsYou.length ? 'needs you' : null, p.summary.unread ? `${p.summary.unread} new in chat` : null].filter(Boolean).join(', ') || 'open';
   return (
     <HStack gap={1.5} vAlign="center">
-      <DropdownMenu
-        button={{label: name, size: 'sm', variant: 'ghost'}}
-        items={[
-          ...others.map(p => ({label: `${p.summary.project} · ${news(p)}`, onClick: () => void window.crewsync.projects.open(p.dir)})),
-          ...projects.recent.map(r => ({label: `Open ${r.name}`, onClick: () => void window.crewsync.projects.open(r.dir)})),
-          {label: 'Open another project folder…', onClick: () => void window.crewsync.projects.open()},
-        ]}
-      />
+      <Button label={name} size="sm" variant="ghost" tooltip="All your projects" onClick={onOpen} />
       {needs.length > 0 && <StatusDot variant="warning" label={`${needs.map(p => p.summary.project).join(', ')} needs you`} />}
       {unread > 0 && <Badge label={String(unread)} />}
     </HStack>

@@ -36,7 +36,7 @@ async function open(who) {
   return {app, win};
 }
 const btn = (w, name) => w.win.getByRole('button', {name, exact: true});
-const tab = (w, name) => w.win.getByRole('button', {name: new RegExp('^' + name)}).first();
+const tab = (w, name) => w.win.getByRole('button', {name: new RegExp(`^${name}(?! settings)`)}).first();
 const flip = (w, label) => w.win.getByText(label, {exact: true}).click();
 const shot = async (w, name) => { await wait(600); await w.win.screenshot({path: `${EV}/${name}.png`}); }; // dialogs fade in
 
@@ -45,6 +45,7 @@ try {
   ana = await open('ana');
   await ana.win.getByRole('textbox', {name: 'Your name'}).fill('Ana (test)');
   await btn(ana, 'Continue').click();
+  await ana.win.getByRole('switch', {name: /^Share files with the room/}).click(); // these checks turn sharing on themselves
   await btn(ana, 'Create a room').click();
   await ana.win.getByText('Connected', {exact: true}).waitFor({timeout: 20000});
   await btn(ana, 'Invite').click();
@@ -54,6 +55,7 @@ try {
   await ben.win.getByRole('textbox', {name: 'Your name'}).fill('Ben (test)');
   await btn(ben, 'Continue').click();
   await ben.win.getByRole('textbox', {name: 'Invite code'}).fill(code);
+  await ben.win.getByRole('switch', {name: /^Share files with the room/}).click(); // these checks turn sharing on themselves
   await btn(ben, 'Join').click();
   await ana.win.getByText('2 of 2 online').waitFor({timeout: 20000});
 

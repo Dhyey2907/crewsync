@@ -9,7 +9,7 @@ import {TextArea} from '@astryxdesign/core/TextArea';
 import {List} from '@astryxdesign/core/List';
 import {Divider} from '@astryxdesign/core/Divider';
 import {Selector} from '@astryxdesign/core/Selector';
-import {looksSecret, threadsOf, type ChatMessage, type ClientMessage, type Poll, type RoomState} from '@crewsync/shared';
+import {forTeammatesAi, looksSecret, threadsOf, type ChatMessage, type ClientMessage, type Poll, type RoomState} from '@crewsync/shared';
 import ChatMessageRow from './ChatMessageRow';
 import {PinnedStrip, PollRow, StartVoteButton} from './Polls';
 import {MentionPicker} from './Mentions';
@@ -24,7 +24,7 @@ export function ChatPanel(props: {
   canSend: boolean;
   send: (m: ClientMessage) => boolean;
   lastError: string | null;
-  to: string; // '' for everyone, or a member id for a private message
+  to: string; // '' for everyone, a member id for a private message, or 'ai:' and a member id for that person's AI
   setTo: (id: string) => void;
 }) {
   const [drafts, setDrafts] = useState<Record<string, string>>({}); // one for the main chat ('') and one per thread
@@ -81,11 +81,23 @@ export function ChatPanel(props: {
   const markedChat = useMarked('chat', where);
   const markedPoll = useMarked('poll', where);
 
+  // An AI picked under "To" works like writing "@Ben's AI" or "@ai" yourself; the room can read it.
+  const others = (props.state?.members ?? []).filter(m => m.id !== props.myId && !m.hasLeft);
+  const aiOf = !root && props.to.startsWith('ai:') ? props.to.slice(3) : null;
+  const toPerson = aiOf ? '' : props.to;
+
   const post = async () => {
-    const text = draft.trim();
+    const typed = draft.trim();
+    const text = typed && aiOf === props.myId && !/^@ai\b/i.test(typed) && !forTeammatesAi(typed, props.state?.members ?? [], props.myId) ? `@ai ${typed}` : typed;
     // In a thread the relay decides who sees the reply: the same people who see its first message.
-    const place = root ? {thread: root.id} : props.to ? {to: props.to} : {};
-    if (!text || !props.send({type: 'chat', text, ...place})) return;
+    const place = root ? {thread: root.id} : toPerson ? {to: toPerson} : {};
+    if (!text) return;
+    // "@Ben's AI ..." goes to Ben's AI, if Ben lets it.
+    const picked = aiOf && aiOf !== props.myId && !/^@ai\b/i.test(text) ? {id: aiOf, name: name(aiOf), text} : null;
+    const theirs = forTeammatesAi(text, props.state?.members ?? [], props.myId) ?? picked;
+    if (theirs && !theirs.text) return setAiError(`Write what ${theirs.name}'s AI should do or answer.`);
+    if (theirs && privateTo && privateTo !== theirs.id) return setAiError(`${theirs.name} can't read this private conversation, so their AI can't either.`);
+    if (!props.send(theirs ? {type: 'chat', text: theirs.text, forAi: theirs.id, ...place} : {type: 'chat', text, ...place})) return;
     setDraft('');
     setAiError(null);
     const q = text.match(/^@ai\b[\s,:]*(.*)$/is);
@@ -158,7 +170,7 @@ export function ChatPanel(props: {
       </StackItem>
       {thinking && <Text color="secondary">Your AI is answering…</Text>}
       {(aiError || props.lastError) && <Text color="secondary">{aiError ?? props.lastError}</Text>}
-      {!(root ? privateTo : props.to) && <BridgeNote state={props.state} />}
+      {!(root ? privateTo : toPerson) && <BridgeNote state={props.state} />}
       {root ? (
         <Text type="supporting" color="secondary">
           {privateTo ? `Only you and ${name(privateTo)} see this thread.` : 'Everyone in the room can read this thread.'}
@@ -170,26 +182,32 @@ export function ChatPanel(props: {
           onChange={v => props.setTo(v ?? '')}
           options={[
             {value: '', label: 'Everyone in the room'},
-            ...props.state.members
-              .filter(m => m.id !== props.myId && !m.hasLeft)
-              .map(m => ({value: m.id, label: `${m.name} (private)`, description: 'Only you and they see it'})),
+            ...others.map(m => ({value: m.id, label: `${m.name} (private)`, description: 'Only you and they see it'})),
+            {
+              type: 'section' as const,
+              title: 'AIs, the room can read it',
+              options: [
+                ...(props.myId ? [{value: `ai:${props.myId}`, label: 'Your AI', description: 'Answers here in the chat'}] : []),
+                ...others.map(m => ({value: `ai:${m.id}`, label: `${m.name}'s AI`, description: `Runs on their laptop, if ${m.name} allows it`})),
+              ],
+            },
           ]}
         />
       )}
-      <MentionPicker draft={draft} setDraft={setDraft} members={props.state.members} myId={props.myId} />
+      <MentionPicker draft={draft} setDraft={setDraft} members={props.state.members} myId={props.myId} withAi />
       <TextArea
         label={root ? 'Reply in this thread' : 'Message the room'}
         isLabelHidden
         value={draft}
         onChange={setDraft}
         rows={2}
-        placeholder={root ? 'Reply in this thread' : 'Message the room. @ai asks your AI, @name tells someone.'}
+        placeholder={root ? 'Reply in this thread' : aiOf ? `Ask ${aiOf === props.myId ? 'your' : `${name(aiOf)}'s`} AI` : "Message the room. @ai asks your AI, @name's AI asks theirs."}
         status={secret ? {type: 'error', message: `This looks like ${secret}. Chat is shared, so leave it out.`} : undefined}
       />
       <HStack gap={2}>
         <Button label={root ? 'Reply' : 'Send'} variant="primary" size="sm" isDisabled={!props.canSend || !draft.trim() || !!secret || thinking} onClick={() => void post()} />
         {/* From a private thread, a picture goes to the same person as the thread, never to the room. */}
-        <PictureButton state={props.state} myId={props.myId} canSend={props.canSend} send={props.send} to={root ? (privateTo ?? '') : props.to} thread={root?.id} />
+        <PictureButton state={props.state} myId={props.myId} canSend={props.canSend} send={props.send} to={root ? (privateTo ?? '') : toPerson} thread={root?.id} />
         {!root && pollsOn && <StartVoteButton canSend={props.canSend} send={props.send} />}
       </HStack>
     </VStack>

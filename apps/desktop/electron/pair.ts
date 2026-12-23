@@ -267,7 +267,7 @@ export class Pair {
     if (tell) this.o.send({kind: 'pair_end', ask: g.ask, why: 'left'}, g.id);
     const words: Record<PairEnd, string> = {
       no: `${g.name} didn't say yes this time.`,
-      off: `${g.name} doesn't take requests to type. They can turn that on in Sharing and settings.`,
+      off: `${g.name} doesn't take requests to type. They can turn that on in Room settings.`,
       busy: `${g.name} can't answer right now.`,
       stopped: `${g.name} stopped it.`,
       left: 'You stopped it.',

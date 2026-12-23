@@ -4,6 +4,8 @@ import type {CursorMessage} from '@crewsync/shared';
 import type {Draft, Opened, Saved} from './editor';
 import type {LaptopSettings} from './laptop-settings';
 import type {PairView} from './pair';
+import type {Version} from './history';
+import type {Answer, HistoryView, OldVersion, ProjectsPage} from './project-ipc';
 import type {ProjectsView} from './projects';
 import type {Recording, Replay} from './replay';
 import type {ReplayView, RoomNow} from './replay-talk';
@@ -28,7 +30,25 @@ export const crewApi = {
     onChanged: listen<[ProjectsView]>('crewsync:projects-changed'),
     /** Bring an open project forward, or open one next to this one. No folder: the person picks one. */
     open: (dir?: string): Promise<{ok: boolean}> => ipcRenderer.invoke('crewsync:switch-project', dir ?? null),
+    page: (): Promise<ProjectsPage> => ipcRenderer.invoke('crewsync:projects-page'),
+    pickFolder: (): Promise<string | null> => ipcRenderer.invoke('crewsync:projects-folder-pick'),
+    setFolder: (dir: string): Promise<Answer> => ipcRenderer.invoke('crewsync:projects-folder-set', dir),
+    /** A new folder with this name, opened. With an invite it is in that room from the start. */
+    make: (name: string, invite?: {relay: string; code: string}): Promise<Answer> => ipcRenderer.invoke('crewsync:project-new', name, invite),
   },
+  /** Older versions of files, and copies outside the project. */
+  saved: {
+    history: (): Promise<HistoryView> => ipcRenderer.invoke('crewsync:history'),
+    onChanged: listen<[]>('crewsync:history-changed'),
+    versions: (path: string): Promise<Version[]> => ipcRenderer.invoke('crewsync:history-versions', path),
+    read: (path: string, hash: string): Promise<OldVersion | null> => ipcRenderer.invoke('crewsync:history-read', path, hash),
+    restore: (path: string, hash: string): Promise<Answer> => ipcRenderer.invoke('crewsync:history-restore', path, hash),
+    clear: (): Promise<void> => ipcRenderer.invoke('crewsync:history-clear'),
+    copy: (path: string): Promise<Answer & {file?: string}> => ipcRenderer.invoke('crewsync:save-copy', path),
+    zip: (): Promise<Answer & {file?: string; count?: number}> => ipcRenderer.invoke('crewsync:save-zip'),
+  },
+  onPromptCopied: listen<[string]>('crewsync:prompt-copied'),
+  terminalIsIdle: (id: string): Promise<boolean> => ipcRenderer.invoke('crewsync:pty-idle', id),
   laptop: {
     get: (): Promise<LaptopSettings> => ipcRenderer.invoke('crewsync:laptop-settings-get'),
     set: (change: Partial<LaptopSettings>): Promise<LaptopSettings> => ipcRenderer.invoke('crewsync:laptop-settings-set', change),

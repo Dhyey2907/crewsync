@@ -53,7 +53,7 @@ check('Minimising shows it too', await until(async () => (await vis()).mini?.sho
 await mini.getByRole('button', {name: 'Put this away'}).click();
 check('It can be put away', await until(async () => !(await vis()).mini?.shown));
 await big('restore');
-await btn(ana, 'Sharing').click();
+await btn(ana, 'App settings').click();
 await ana.win.getByRole('switch', {name: 'Small crew window when minimised'}).click();
 await big('minimize'); await wait(1200);
 check('With the switch off it never shows', !(await vis()).mini?.shown);

@@ -38,7 +38,7 @@ const ended = async (name, file, words) => {
 await askType();
 check('Off to start with: Ana is told he takes no requests', await seen(ana, "Ben (test) doesn't take requests"));
 check('And Ben is not bothered', !(await ben.win.getByText('wants to type').count()));
-await btn(ben, 'Sharing').click();
+await btn(ben, 'App settings').click();
 await ben.win.getByRole('switch', {name: 'Teammates can ask to type in my terminal'}).click(); await wait(400);
 
 await askType();
@@ -67,7 +67,7 @@ await ana.win.keyboard.press('Control+c');
 await ana.win.screenshot({path: `${EV}/pair-guest.png`});
 const sign = 'Ana (test) can type in your terminal';
 let everywhere = true;
-for (const tab of [/^Board/, /^Terminals/, /^Room/]) { await ben.win.getByRole('button', {name: tab}).first().click(); await wait(200); everywhere &&= await ben.win.getByText(sign).first().isVisible(); }
+for (const tab of [/^Board/, /^Terminals/, /^Room$/]) { await ben.win.getByRole('button', {name: tab}).first().click(); await wait(200); everywhere &&= await ben.win.getByText(sign).first().isVisible(); }
 check('Ben sees the sign on every tab', everywhere);
 await ben.win.screenshot({path: `${EV}/pair-owner.png`});
 
@@ -90,6 +90,7 @@ await start();
 await ben.win.getByRole('switch', {name: 'Teammates can ask to type in my terminal'}).click();
 await ended('It ends when he turns the switch off', 'after-switch.txt');
 await ben.win.getByRole('switch', {name: 'Teammates can ask to type in my terminal'}).click(); await wait(400);
+await btn(ben, 'Room settings').click();
 await start();
 await ben.win.getByRole('switch', {name: 'Let the room watch my terminal'}).click();
 await ended('It ends when he stops sharing his terminal', 'after-share.txt');

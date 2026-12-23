@@ -86,7 +86,7 @@ try {
   } else await btn('Cancel').click();
 
   // ---- the switch ----
-  await btn('Sharing').click();
+  await btn('Room settings').click();
   await win.getByRole('switch', {name: 'Kick-off and room templates'}).click();
   await wait(300);
   check('Switched off, the kick-off button is gone', !(await btn('Kick off a project').isVisible()));

@@ -41,7 +41,7 @@ try {
   settings({updates: false});
   let app = await electron.launch({executablePath: EXE, env, colorScheme: 'dark'});
   let w = await app.firstWindow();
-  await w.getByRole('button', {name: 'Sharing', exact: true}).click();
+  await w.getByRole('button', {name: 'App settings', exact: true}).click();
   await w.getByText('Version 0.4.0.').waitFor({timeout: 15000});
   await wait(5000);
   check('With "Update automatically" off, nothing is asked for', !asked.some(u => /latest\.yml|\.exe/.test(u)));
@@ -119,7 +119,7 @@ try {
   const reg = ps(`(Get-ItemProperty 'HKCU:\\Software\\Classes\\crewsync\\shell\\open\\command' -EA SilentlyContinue).'(default)'`);
   check('Windows is told CrewSync opens these links', reg.includes('CrewSync Update Test.exe'), reg);
   await w.getByRole('button', {name: 'Not now'}).click();
-  await w.getByRole('button', {name: 'Sharing', exact: true}).click();
+  await w.getByRole('button', {name: 'App settings', exact: true}).click();
   await w.getByText('Invite links', {exact: true}).click();
   await wait(1000);
   check('Switched off: Windows no longer opens them with CrewSync', ps(`Test-Path 'HKCU:\\Software\\Classes\\crewsync\\shell\\open\\command'`) === 'False');

@@ -1,5 +1,6 @@
 // The code editor: open project files, type, save, and see teammates' cursors and what their AIs change.
 // Saving writes to disk; file sharing takes it from there, by its own rules.
+import {HistoryDialog} from './History';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {basicSetup} from 'codemirror';
 import {indentWithTab} from '@codemirror/commands';
@@ -75,6 +76,7 @@ function FileEditor(props: {
   canClaim: boolean;
   send: (m: ClientMessage) => boolean;
   onDirty: (path: string, dirty: boolean) => void;
+  autosave: boolean;
   onClose: () => void;
 }) {
   const {path} = props;
@@ -193,6 +195,22 @@ function FileEditor(props: {
     [path, keepDraft, newOnDisk, touched],
   );
 
+  // Saves by itself a moment after the last key, unless something needs an answer first.
+  const quiet = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const saveSoon = useCallback(
+    (ms = 1200) => {
+      clearTimeout(quiet.current);
+      quiet.current = setTimeout(() => {
+        if (!latest.current.autosave || problemRef.current || claimRef.current || text() === base.current.text) return;
+        if (saving.current) return saveSoon(300);
+        void save();
+      }, ms);
+    },
+    [save],
+  );
+  useEffect(() => () => clearTimeout(quiet.current), []);
+  useEffect(() => saveSoon(), [props.autosave, claim?.path, problem, saveSoon]);
+
   // Open the file once, and look every second whether it changed on disk.
   useEffect(() => {
     let alive = true;
@@ -235,6 +253,7 @@ function FileEditor(props: {
                 touched();
                 clearTimeout(draftTimer);
                 draftTimer = setTimeout(keepDraft, 400);
+                saveSoon();
               }
               if (u.docChanged || u.selectionSet || u.focusChanged) tellCursor();
             }),
@@ -273,7 +292,7 @@ function FileEditor(props: {
       v?.destroy();
       view.current = null;
     };
-  }, [path, keepDraft, lock, newOnDisk, save, touched]);
+  }, [path, keepDraft, lock, newOnDisk, save, saveSoon, touched]);
 
   const isLocked = !!claim;
   useEffect(() => {
@@ -287,13 +306,18 @@ function FileEditor(props: {
     if (!props.isHidden) view.current?.requestMeasure();
   }, [props.isHidden]);
 
-  const close = () => (dirty ? setAskClose(true) : props.onClose());
+  const close = async () => {
+    if (dirty && props.autosave && !problem && !claim && (await save())) return props.onClose();
+    if (text() !== base.current.text) setAskClose(true);
+    else props.onClose();
+  };
+  const [isHistory, setIsHistory] = useState(false);
   return (
     <VStack gap={0} style={{height: '100%', minHeight: 0, display: props.isHidden ? 'none' : 'flex'}}>
       <HStack gap={2} vAlign="center" paddingInline={4} paddingBlock={2}>
         <Text type="code">{path}</Text>
         <Text type="supporting" color="secondary">
-          {[dirty ? 'Not saved yet' : null, ...props.mates.map(m => `${m.name} is here`)].filter(Boolean).join(' · ')}
+          {[error ? null : dirty ? (props.autosave && !problem && !claim ? 'Saving…' : 'Not saved yet') : 'Saved', ...props.mates.map(m => `${m.name} is here`)].filter(Boolean).join(' · ')}
         </Text>
         <StackItem size="fill" />
         {props.canClaim && !claim && (
@@ -305,8 +329,16 @@ function FileEditor(props: {
             onClick={() => props.send({type: 'claim', paths: [path], reason: 'editing it in CrewSync', minutes: 30})}
           />
         )}
+        <Button label="History" size="sm" variant="ghost" onClick={() => setIsHistory(true)} />
+        <Button
+          label="Save a copy…"
+          size="sm"
+          variant="ghost"
+          tooltip="The file as it was last saved"
+          onClick={() => void window.crewsync.saved.copy(path).then(r => (r.ok ? setNote(`Copy saved in ${r.file}`) : r.error && setNote(r.error)))}
+        />
         <Button label="Save" size="sm" variant="primary" isDisabled={!dirty || !!claim || problem?.kind === 'both'} onClick={() => void save()} />
-        <Button label="Close file" size="sm" variant="ghost" onClick={close} />
+        <Button label="Close file" size="sm" variant="ghost" onClick={() => void close()} />
       </HStack>
       {error && (
         <VStack padding={4}>
@@ -363,6 +395,7 @@ function FileEditor(props: {
         </HStack>
       )}
       <StackItem size="fill" ref={host} style={{minHeight: 0, minWidth: 0, overflow: 'hidden', display: error ? 'none' : undefined}} />
+      <HistoryDialog isOpen={isHistory} path={path} onClose={() => setIsHistory(false)} />
       <Dialog isOpen={askClose} onOpenChange={setAskClose} width={440} padding={6}>
         <VStack gap={4}>
           <Heading level={3}>Save before closing?</Heading>
@@ -432,7 +465,7 @@ export default function EditorPane(props: {
             <StackItem size="fill" style={{minWidth: 0, overflowX: 'auto', overflowY: 'hidden'}}>
               <TabList value={active ?? ''} onChange={props.open.show} size="sm" hasDivider={false}>
                 {files.map(f => (
-                  <Tab key={f} label={dirty[f] ? `${short(f)} (not saved)` : short(f)} value={f} />
+                  <Tab key={f} label={dirty[f] && !s?.autosave ? `${short(f)} (not saved)` : short(f)} value={f} />
                 ))}
               </TabList>
             </StackItem>
@@ -449,6 +482,7 @@ export default function EditorPane(props: {
                 canClaim={props.canSend}
                 send={props.send}
                 onDirty={onDirty}
+                autosave={!!s?.autosave}
                 onClose={() => props.open.close(f)}
               />
             </StackItem>

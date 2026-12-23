@@ -47,7 +47,7 @@ await post('ben', {type: 'chat', text: 'Morning! I start on the filters.'});
 await post('ben', {type: 'board_add', title: 'Empty state is blank', kind: 'bug'});
 await post('ben', {type: 'handoff', to: JSON.parse(readFileSync(`${home('ana')}/identity.json`)).id, task: 'Finish the map', done: 'Markers', next: 'Zoom', files: []});
 
-await btn(ana, 'Sharing').click();
+await btn(ana, 'App settings').click();
 await pick(ana, 'Light or dark', 'Light');
 check('Light turns the window light', await until(async () => await scheme(ana) === 'light'));
 check("Ben's window stays dark", await scheme(ben) === 'dark');
@@ -64,7 +64,7 @@ check('The terminal follows the look', /rgb\(241, 241, 241\)/.test(await term())
 await ana.win.screenshot({path: `${EV}/look-light-terminal.png`});
 await btn(ana, 'Hide terminal').click();
 
-const views = ['Chat', 'Notes', 'Project files', 'File sharing', 'Claims', 'Sharing'];
+const views = ['Chat', 'Notes', 'Project files', 'File sharing', 'Claims', 'App settings'];
 let bad = [], n = 0;
 const go = async (accent, mode, shots) => {
   for (const v of views) {
@@ -80,7 +80,7 @@ const go = async (accent, mode, shots) => {
 };
 await go('Violet', 'light', true);
 for (const accent of ['Blue', 'Green', 'Rose', 'Amber']) {
-  await btn(ana, 'Sharing').first().click();
+  await btn(ana, 'App settings').first().click();
   await pick(ana, 'Accent colour', accent);
   const a = await audit(ana); n += a.n; bad.push(...a.bad.map(b => `light/${accent}: ${b}`));
   await ana.win.screenshot({path: `${EV}/look-light-${accent.toLowerCase()}.png`});

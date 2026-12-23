@@ -50,6 +50,12 @@ export function teamworkMain(d: Deps) {
     const term = d.term(id);
     if (!term) return {ok: false, error: 'Your terminal is not running'};
     const line = oneLine(text);
+    // While the AI asks its person something, the Enter below would answer for them. Wait until they have.
+    for (let i = 0; !d.shellIsIdle(id) && isAsking(d.tails.get(id) ?? ''); i++) {
+      if (i > 600) return {ok: false, error: 'Your AI was waiting for your answer, so nothing was typed'};
+      await wait(1000);
+      if (!d.term(id)) return {ok: false, error: 'Your terminal is not running'};
+    }
     if (d.shellIsIdle(id)) {
       running.set(id, how.model ?? null);
       // Windows PowerShell 5 splits a native program's argument at double quotes, so they become single ones.
@@ -64,6 +70,7 @@ export function teamworkMain(d: Deps) {
     term.write(line);
     // A short pause so the AI's input box takes the text as typed, not as part of a paste with Enter.
     await wait(400);
+    if (isAsking(d.tails.get(id) ?? '')) return {ok: false, error: 'Your AI just asked you something. Answer it, then press Enter to send the message'};
     term.write('\r');
     return {ok: true, started: false, note};
   }

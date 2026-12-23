@@ -75,7 +75,7 @@ try {
   check('Ben is named with the reason, but cannot be asked while the switch is off',
     await sees(ana.win.getByText(/Knows this part: changed src\/trips\/filters.ts 3 times/)) && await btn(ana, 'Ask').isDisabled());
   await shot(ana, 'ask-off');
-  await btn(ben, 'Sharing').click();
+  await btn(ben, 'Room settings').click();
   await ben.win.getByRole('switch', {name: 'Let teammates ask my AI questions'}).click();
   check('Once Ben allows it, Ana can ask', await sees(btn(ana, "Ask Ben (test)'s AI")));
   await ben.win.getByText('Models teammates may suggest').scrollIntoViewIfNeeded();
@@ -148,7 +148,7 @@ try {
   await btn(ana, 'Not now').click();
 
   // ---- everything can be turned off ----
-  await btn(ana, 'Sharing').click();
+  await btn(ana, 'Room settings').click();
   for (const s of ['Pipelines', 'Ask the expert', 'Shared prompts']) await ana.win.getByRole('switch', {name: s, exact: true}).click();
   await wait(1000);
   check('With the three pages off, the Teamwork tab is gone', (await btn(ana, 'Teamwork').count()) === 0);

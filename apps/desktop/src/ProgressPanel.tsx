@@ -313,7 +313,7 @@ function ShareUsageSwitch({state, myId, canSend, send}: Props) {
 
 // ---- switches ----
 
-/** Every switch of these features in one place, in Sharing and settings. */
+/** Every switch of these features in one place, in Room settings. */
 export function TrackingSettings(props: Props) {
   const {state, myId, canSend, send} = props;
   const [kickoff, setKickoff] = usePref('kickoff');

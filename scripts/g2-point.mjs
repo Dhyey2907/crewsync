@@ -85,7 +85,7 @@ if (AI) {
 }
 
 // Switching the feature off takes the tab and the page away.
-await btn(ana, 'Sharing').click();
+await btn(ana, 'App settings').click();
 await ana.win.getByRole('switch', {name: 'Browser tab'}).click();
 check('switched off: no Browser tab, no page', (await until(async () => (await btn(ana, 'Browser').count()) === 0)) && (await pageUrl(ana)) === null);
 await finish(ana, ben);

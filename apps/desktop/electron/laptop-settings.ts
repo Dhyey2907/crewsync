@@ -1,7 +1,7 @@
 // Choices about CrewSync on this laptop (looks, tray, recordings, open projects), in one small file in the
 // person's CrewSync folder. Every open project window reads the same file, so a change shows up in all of them.
 import {existsSync, mkdirSync, readFileSync, renameSync, watch, writeFileSync} from 'node:fs';
-import {join} from 'node:path';
+import {isAbsolute, join} from 'node:path';
 
 export type LaptopSettings = {
   /** Dark is what CrewSync always was; light, or whatever Windows is set to. */
@@ -23,6 +23,18 @@ export type LaptopSettings = {
   shareCursor: boolean;
   /** Let friends ask to type in your terminal at all (each time still needs your yes). */
   pairRequests: boolean;
+  /** Where each project gets its own folder. Null until the person has said where. */
+  projectsFolder: string | null;
+  /** The editor saves by itself a moment after you stop typing. */
+  autosave: boolean;
+  /** Keep older versions of project files on this laptop. */
+  history: boolean;
+  /** Your AI may put prompts it writes for you in the clipboard. */
+  copyPrompts: boolean;
+  /** Teammates may write to your AI; you are asked the first time for each of them. */
+  aiMessages: boolean;
+  /** More terminals next to your first one. */
+  terminals: boolean;
 };
 
 export const ACCENTS = ['violet', 'blue', 'green', 'rose', 'amber'] as const;
@@ -39,6 +51,12 @@ export const DEFAULTS: LaptopSettings = {
   editor: true,
   shareCursor: false,
   pairRequests: false,
+  projectsFolder: null,
+  autosave: true,
+  history: true,
+  copyPrompts: true,
+  aiMessages: true,
+  terminals: true,
 };
 
 const ALLOWED: {[K in keyof LaptopSettings]: (v: unknown) => boolean} = {
@@ -52,6 +70,12 @@ const ALLOWED: {[K in keyof LaptopSettings]: (v: unknown) => boolean} = {
   editor: v => typeof v === 'boolean',
   shareCursor: v => typeof v === 'boolean',
   pairRequests: v => typeof v === 'boolean',
+  projectsFolder: v => v === null || (typeof v === 'string' && isAbsolute(v)),
+  autosave: v => typeof v === 'boolean',
+  history: v => typeof v === 'boolean',
+  copyPrompts: v => typeof v === 'boolean',
+  aiMessages: v => typeof v === 'boolean',
+  terminals: v => typeof v === 'boolean',
 };
 
 /** Keeps only settings this version knows, with values it understands. */

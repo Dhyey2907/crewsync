@@ -298,8 +298,18 @@ export class RoomCore {
         if (to && (to === memberId || !this.isMember(to))) {
           return {replies: [{to: 'sender', msg: {type: 'error', message: 'That person is not in the room'}}], memberId};
         }
-        this.state.chat!.push({id: newId(now), by: memberId, text: msg.text.trim(), at: now, ...(msg.ai ? {ai: true} : {}), ...(to ? {to} : {}), ...(thread ? {thread} : {})});
+        // Someone's AI can only be written to where that person can read it too.
+        if (msg.forAi && (msg.forAi === memberId || !this.isMember(msg.forAi) || (to && to !== msg.forAi))) {
+          return {replies: [{to: 'sender', msg: {type: 'error', message: 'That person is not in this conversation'}}], memberId};
+        }
+        this.state.chat!.push({id: newId(now), by: memberId, text: msg.text.trim(), at: now, ...(msg.forAi ? {forAi: msg.forAi} : {}), ...(msg.ai ? {ai: true} : {}), ...(to ? {to} : {}), ...(thread ? {thread} : {})});
         trimChat(this.state, CHAT_LIMIT);
+        return {replies: [this.snapshot()], memberId};
+      }
+      case 'ai_receipt': {
+        const c = this.state.chat!.find(x => x.id === msg.id && x.forAi === memberId);
+        if (!c) return {replies: [{to: 'sender', msg: {type: 'error', message: 'No message for your AI with that id'}}], memberId};
+        c.aiReceipt = msg.receipt;
         return {replies: [this.snapshot()], memberId};
       }
       case 'react': {

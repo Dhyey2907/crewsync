@@ -1,5 +1,6 @@
 // The project's files as a tree, with each teammate's face on the files they (or their AI) are busy
 // with: claimed, named in their task, or edited in the last ten minutes. Updates as the room changes.
+import {SaveTools} from './History';
 import {useEffect, useMemo, useState} from 'react';
 import {VStack, HStack} from '@astryxdesign/core/Layout';
 import {Text} from '@astryxdesign/core/Text';
@@ -102,6 +103,7 @@ export default function ProjectPanel(props: {state: RoomState | null; myId: stri
           setShow(v);
         }}
       />
+      <SaveTools />
       {all.length === 0 ? (
         <Text color="secondary">This folder is empty.</Text>
       ) : (

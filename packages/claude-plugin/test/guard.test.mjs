@@ -131,3 +131,13 @@ test('at the end of a turn: usage is reported, and the chat is backed up only wh
   s = await state();
   assert.deepEqual(s.backups[`ana-${roomId}`].lines, [{role: 'person', text: 'add a members table'}, {role: 'ai', text: 'Added trip_members.'}]);
 });
+
+test('the clipboard reminder comes only when a prompt is asked for, and not when switched off', () => {
+  const project = setup('http://127.0.0.1:9');
+  const home = person('clip', 'Clip');
+  const said = prompt => run(remind, home, {cwd: project, prompt}).hookSpecificOutput.additionalContext;
+  assert.match(said('write me a prompt for a logo'), /copy_prompt/);
+  assert.doesNotMatch(said('fix the header'), /copy_prompt/);
+  writeFileSync(join(home, 'laptop-settings.json'), JSON.stringify({copyPrompts: false}));
+  assert.doesNotMatch(said('write me a prompt for a logo'), /copy_prompt/);
+});

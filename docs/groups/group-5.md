@@ -1,6 +1,6 @@
 # Group 5: chat and people
 
-All switches are under Sharing and settings, "Chat and people, for you on this laptop". They are per person and per laptop, and on by default: nothing here spends AI usage, lets an AI act, or shares anything you didn't type or choose yourself.
+All switches are under App settings, "Chat and people, for you on this laptop". They are per person and per laptop, and on by default: nothing here spends AI usage, lets an AI act, or shares anything you didn't type or choose yourself.
 
 ## What was added
 

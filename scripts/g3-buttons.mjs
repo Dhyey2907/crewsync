@@ -136,7 +136,7 @@ try {
 
   // Leaving takes the brain file along and nothing of Ben's.
   check('Ben still has the brain file', !!get('ben', BRAIN));
-  await ben.btn('Sharing').click();
+  await ben.btn('Room settings').click();
   await ben.btn('Leave room').click();
   await ben.btn('Leave').click();
   check('Leaving removes the brain file, not CLAUDE.md', (await until(() => !existsSync(`${P('ben')}/.claude`))) && get('ben', 'CLAUDE.md') === 'mine\n');

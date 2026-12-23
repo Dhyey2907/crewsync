@@ -359,7 +359,7 @@ function ChatPicture({id, caption, message, state, myId}: {id: string; caption: 
 export function PictureOr({message, state, myId, children}: {message: ChatMessage; state: RoomState | null; myId: string | undefined; children: ReactNode}) {
   const p = readPictureText(message.text);
   if (!p) return children;
-  if (!picturesOn()) return <Text>{p.caption || 'A picture (pictures are switched off in Sharing and settings)'}</Text>;
+  if (!picturesOn()) return <Text>{p.caption || 'A picture (pictures are switched off in App settings)'}</Text>;
   return <ChatPicture key={p.id} id={p.id} caption={p.caption} message={message} state={state} myId={myId} />;
 }
 

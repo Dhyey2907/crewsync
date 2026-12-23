@@ -1,5 +1,5 @@
 // Proof for the code editor: open, type, save, changes from outside, conflicts, claims, cursors, drafts. No AI needed.
-import {existsSync, readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {btn, check, EV, finish, fresh, home, host, idOf, join, open, post, project, seen, until, wait} from './g9-lib.mjs';
 fresh('ana', 'ben');
 const START = 'const trip = {\n  days: 3,\n  city: "Porto",\n};\n\nexport function cost(perDay) {\n  return trip.days * perDay;\n}\n';
@@ -10,6 +10,8 @@ for (const w of ['ana', 'ben']) {
 }
 writeFileSync(`${project('ana')}/picture.dat`, Buffer.from([1, 0, 2, 0, 255]));
 const disk = (f, w = 'ana') => readFileSync(`${project(w)}/${f}`, 'utf8');
+// These checks are about saving by hand; saving by itself is in eight.mjs.
+for (const w of ['ana', 'ben']) { mkdirSync(home(w), {recursive: true}); writeFileSync(`${home(w)}/laptop-settings.json`, JSON.stringify({autosave: false})); }
 let ana = await host('ana', 'Ana (test)');
 const ben = await join(ana, 'ben', 'Ben (test)');
 const openFile = async (w, f) => {

@@ -1,5 +1,6 @@
 // The room's prompt library: prompts that worked, for everyone to reuse. Using one puts it in your AI's input
 // box after you have seen all of it. It is never sent by itself.
+import CopyButton from './CopyButton';
 import {useState} from 'react';
 import {VStack, HStack, StackItem} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
@@ -53,6 +54,7 @@ export default function PromptsPanel(props: {state: RoomState; myId: string; can
               endContent={
                 <HStack gap={2}>
                   <Button label="Use" size="sm" onClick={() => (setError(null), setUsing(p))} />
+                  <CopyButton text={p.text} />
                   {(p.by === myId || state.host === myId) && (
                     <Button label="Remove" size="sm" variant="ghost" isDisabled={!props.canSend} onClick={() => send({type: 'prompt_remove', id: p.id})} />
                   )}

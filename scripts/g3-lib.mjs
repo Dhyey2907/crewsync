@@ -53,6 +53,7 @@ export async function twoWindows(files, env = {}) {
   const ana = await open('ana');
   await ana.win.getByRole('textbox', {name: 'Your name'}).fill('Ana (test)');
   await ana.btn('Continue').click();
+  await ana.win.getByRole('switch', {name: /^Share files with the room/}).click(); // these checks turn sharing on themselves
   await ana.btn('Create a room').click();
   await ana.win.getByText('Connected', {exact: true}).waitFor({timeout: 20000});
   await ana.btn('Invite').click();
@@ -62,6 +63,7 @@ export async function twoWindows(files, env = {}) {
   await ben.win.getByRole('textbox', {name: 'Your name'}).fill('Ben (test)');
   await ben.btn('Continue').click();
   await ben.win.getByRole('textbox', {name: 'Invite code'}).fill(code);
+  await ben.win.getByRole('switch', {name: /^Share files with the room/}).click(); // these checks turn sharing on themselves
   await ben.btn('Join').click();
   await ana.win.getByText('2 of 2 online').waitFor({timeout: 20000});
   const room = JSON.parse(readFileSync(`${P('ana')}/.crewsync/room.json`, 'utf8'));

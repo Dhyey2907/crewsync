@@ -12,10 +12,10 @@ only passes messages between you.
    Click **More info**, then **Run anyway**.
 3. You also need [Claude Code](https://claude.com/claude-code), signed in to **your own** account,
    and [Node.js](https://nodejs.org). CrewSync never uses anyone else's account.
-4. Open CrewSync and pick your copy of the project folder. Everyone works in their own copy of the
-   same project (for example, cloned from one Git repo).
+4. Open CrewSync and say where your projects should go. Every project you make or join gets its own
+   folder there. A folder you already have works too: click the project's name, then **Open a folder**.
 5. One person clicks **Create a room**, then **Invite**, and sends the code to a friend. Each code
-   works once and expires after 24 hours.
+   works once and expires after 24 hours. The friend clicks their project's name, then **Join with a code**.
 
 ## What you can do
 
@@ -26,7 +26,12 @@ only passes messages between you.
 - Watch each other's terminals live. On when you join, with a switch to turn it off. With both people's
   yes, scroll back through what a terminal showed, or type in it together.
 - Room chat that waits for people who are away; start a message with `@ai` to have your own AI answer.
-- Share files between laptops without Git, with restore points.
+- Write to a teammate's AI with `@Ben's AI`, and the two AIs can write to each other. Ben is asked the first
+  time: always, only this time, or no. Each message uses Ben's plan, so there are limits per day and per hour.
+- When your AI writes a prompt for you, it lands in your clipboard, ready to paste.
+- Several terminals at once, side by side if you like. Extra ones are only for you.
+- Share files between laptops without Git, with restore points. Your editor saves by itself, older versions of
+  each file are kept on your laptop, and you can save a copy of a file or the whole project as a zip.
 - A task board with roles, a kick-off plan for new projects, goals, milestones and progress charts.
 - Room rules and a project brain that every AI reads, protected folders, undo for what your AI did, and
   looking back at the project as it was.
@@ -36,14 +41,14 @@ only passes messages between you.
 - A browser tab where you point at what to change, sharing your running app, and pictures in chat.
 - Reactions, threads, votes, mentions, photos and search in chat.
 - Pipelines between AIs, questions to a teammate's AI, and a choice of model for each task.
-- A code editor with live cursors, light mode, a small window in the tray, and several projects at once.
+- A code editor with live cursors, light mode, a small window in the tray, and all your projects on one page.
 - The room on your phone, and room news in Discord or Slack.
 - See when a teammate goes offline, and read the last turns of their AI chat if they turned backups on.
 
-Nothing leaves your laptop unless you turn sharing on for that project. Environment
+Nothing leaves your laptop until you create or join a room, and you choose there whether files are shared. Environment
 files and anything in `.gitignore` are never sent. Text that looks like a key or password is hidden, but
-CrewSync can't recognise every one, so don't show secrets in a terminal others can watch. The **Sharing** panel lists exactly
-what is shared.
+CrewSync can't recognise every one, so don't show secrets in a terminal others can watch. **Room settings** lists
+exactly what is shared, and **App settings** has the switches for your own laptop.
 
 ## Not tested yet
 

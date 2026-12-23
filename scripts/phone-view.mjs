@@ -67,7 +67,7 @@ await btn(ben, 'Join').click();
 await ana.win.getByText('2 of 2 online').waitFor({timeout: 20000});
 
 // Off until switched on, then a one-time code.
-await btn(ana, 'Sharing').click();
+await btn(ana, 'Room settings').click();
 const toggle = ana.win.getByRole('switch', {name: 'Use my phone with this room'});
 await toggle.scrollIntoViewIfNeeded();
 check('Phones are off at first, with no way to connect one', !(await toggle.isChecked()) && !(await btn(ana, 'Connect a phone').count()));

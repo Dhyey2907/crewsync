@@ -1,5 +1,5 @@
 // UserPromptSubmit hook: reminds Claude it works in a shared room, once per prompt.
-import {findProject, forGemini, getState, loadIdentity, loadRoom, readStdin, send} from './room.mjs';
+import {findProject, forGemini, getState, laptopSwitch, loadIdentity, loadRoom, readStdin, send} from './room.mjs';
 import {guardSettings, rulesText} from './guardrails.mjs';
 
 const input = await readStdin();
@@ -14,6 +14,12 @@ const context =
   'Files claimed by someone else are blocked: do not edit them. ' +
   'Record decisions, discoveries and finished work with crewsync add_note, and release_files when done. ' +
   'If you have to stop before a task is finished, pass it on with crewsync hand_off. To answer what someone else did, use crewsync ask_log.';
+
+// Said right when it matters: a tool's own description is only seen once the AI looks for that tool.
+const asksForPrompt = /\bprompts?\b/i.test(input.prompt ?? '') && !String(input.prompt).startsWith('CrewSync:') && laptopSwitch('copyPrompts');
+const clipboard = asksForPrompt
+  ? ' If the user asks you to write a prompt, also call crewsync copy_prompt with it in the same turn, so it lands in their clipboard; still show it in your answer.'
+  : '';
 
 // Mention anything handed to this person, so the AI offers to take it over.
 let waiting = '';
@@ -41,5 +47,5 @@ if (me) {
 }
 
 process.stdout.write(
-  JSON.stringify({hookSpecificOutput: {hookEventName: forGemini ? 'BeforeAgent' : 'UserPromptSubmit', additionalContext: context + waiting}}),
+  JSON.stringify({hookSpecificOutput: {hookEventName: forGemini ? 'BeforeAgent' : 'UserPromptSubmit', additionalContext: context + clipboard + waiting}}),
 );

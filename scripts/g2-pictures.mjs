@@ -66,7 +66,7 @@ await shoot(ben, 'g2-picture-chat');
 
 // Private, by pasting: a paste event with a picture in it, as the browser would send it.
 await ana.win.getByRole('combobox', {name: 'To'}).click();
-await ana.win.getByRole('option', {name: /Ben \(test\)/}).click();
+await ana.win.getByRole('option', {name: 'Ben (test) (private)'}).click();
 await ana.win.evaluate(async () => {
   const c = Object.assign(document.createElement('canvas'), {width: 3000, height: 1500});
   const g = c.getContext('2d');

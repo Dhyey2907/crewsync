@@ -68,7 +68,7 @@ const post = (who, message) => fetch(`${room.relay}/rooms/${room.roomId}/send`, 
 const state = who => fetch(`${room.relay}/rooms/${room.roomId}/state?member=${id(who)}`).then(r => r.json());
 const composer = w => w.win.getByRole('textbox', {name: 'Message the room'});
 const say = async (w, text, to) => {
-  if (to !== undefined) { await w.win.getByRole('combobox', {name: 'To'}).click(); await w.win.getByRole('option', {name: to}).click(); }
+  if (to !== undefined) { await w.win.getByRole('combobox', {name: 'To'}).click(); await w.win.getByRole('option', {name: to}).first().click(); }
   await composer(w).fill(text);
   await btn(w, 'Send').click();
 };
@@ -139,7 +139,7 @@ check('A note that names Ben tells him too', await until(async () => (await noti
 await say(ana, 'do not tell @Ben', 'Cat (private)');
 await wait(1500);
 check("A private message to Cat that names Ben doesn't reach him", !JSON.stringify(await notices(ben)).includes('do not tell'));
-await btn(ben, 'Sharing').click();
+await btn(ben, 'App settings').click();
 await ben.win.getByRole('switch', {name: 'Tell me when someone mentions me'}).click();
 const before = (await notices(ben)).length;
 await say(ana, '@Ben one more thing', 'Everyone in the room');
@@ -182,7 +182,7 @@ check('The picture is not in the room state', !st.includes(got.data.slice(100, 2
 const evil = await post('cat', {type: 'set_photo', data: withPlace.toString('base64').slice(0, 20_000)});
 check('The relay refuses a picture with hidden data', evil.replies?.[0]?.type === 'error', evil.replies?.[0]?.message);
 await shot(ben, 'room');
-await btn(cat, 'Sharing').click();
+await btn(cat, 'App settings').click();
 await cat.win.getByRole('switch', {name: "Show my crew's photos and statuses"}).click();
 check('With the switch off, Cat sees initials only', (await until(async () => (await anaPhoto(cat)) === 0)) && (await cat.win.getByText('Back at 6').count()) === 0);
 
@@ -228,7 +228,7 @@ await shot(ben, 'handoff');
 await btn(ben, 'Close').first().click();
 
 // ---- switches ----
-await btn(ben, 'Sharing').click();
+await btn(ben, 'App settings').click();
 for (const s of ['Reactions and threads', 'Pinned messages and votes', 'Search the room']) await ben.win.getByRole('switch', {name: s}).click();
 await btn(ben, 'Chat').click();
 check('With the switches off: no search, votes, pins or message menus', (await btn(ben, 'Search the room').count()) === 0 && (await btn(ben, 'Start a vote').count()) === 0 && (await btn(ben, '1 pinned').count()) === 0 && (await ben.win.getByRole('button', {name: 'Message actions'}).count()) === 0);

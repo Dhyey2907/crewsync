@@ -1,5 +1,6 @@
 // The room's board: tasks and bugs in three columns. Anyone (or any AI) adds; people take, give back and
 // finish. Your role decides which free tasks are offered to you first.
+import CopyButton from './CopyButton';
 import {useEffect, useState} from 'react';
 import {VStack, HStack, StackItem} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
@@ -100,6 +101,7 @@ export default function BoardPanel(props: {state: RoomState; myId: string; canSe
                           <Button label="Give back" size="sm" variant="ghost" isDisabled={!props.canSend} onClick={() => send({type: 'board_drop', id: t.id})} />
                         </>
                       )}
+                      <CopyButton text={[t.title, t.detail].filter(Boolean).join('\n\n')} />
                       {(t.by === myId || iHost) && t.status !== 'doing' && (
                         <Button label="Remove" size="sm" variant="ghost" isDisabled={!props.canSend} onClick={() => send({type: 'board_remove', id: t.id})} />
                       )}

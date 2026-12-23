@@ -99,7 +99,7 @@ try {
   const plain = await message.inputValue();
   check('Without AI there is a plain message', plain.length > 3, plain);
   if (!process.env.NO_AI) {
-    await btn(ana, 'Sharing').click();
+    await btn(ana, 'Room settings').click();
     await flip(ana, /Let my AI write commit messages/);
     await shot(ana, 'switches');
     await btn(ana, 'Git').click();
@@ -129,12 +129,12 @@ try {
   git(P('ana'), 'remote', 'set-url', 'origin', HUB);
 
   // ---- status on cards ----
-  await btn(ben, 'Sharing').click();
+  await btn(ben, 'Room settings').click();
   await flip(ben, /Show my crew if my work is committed/);
   check("Ben's branch shows on his card", await seen(ana.win.getByText(/^login · /), 25000));
 
   // ---- issues ----
-  await btn(ana, 'Sharing').click();
+  await btn(ana, 'Room settings').click();
   await flip(ana, /GitHub issues and pull requests/);
   await btn(ana, 'Git').click();
   await ana.win.getByText('GitHub', {exact: true}).first().click();
@@ -189,7 +189,7 @@ try {
   await shot(ana, 'changelog-done');
 
   // ---- off ----
-  await btn(ana, 'Sharing').click();
+  await btn(ana, 'Room settings').click();
   await flip(ana, /Commit and push from CrewSync/);
   await flip(ana, /Changelog writer/);
   await flip(ana, /GitHub issues and pull requests/);

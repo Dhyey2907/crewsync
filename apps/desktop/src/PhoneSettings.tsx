@@ -1,4 +1,4 @@
-// "Your phone" in Sharing and settings: switch it on, connect with a one-time code, disconnect at once.
+// "Your phone" in Room settings: switch it on, connect with a one-time code, disconnect at once.
 import {useCallback, useEffect, useState} from 'react';
 import {VStack, HStack} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
@@ -101,7 +101,7 @@ export function PhoneSettings({roomId}: {roomId: string}) {
           <VStack gap={4}>
             <Heading level={3}>{arrived ? 'Your phone is connected' : 'Connect your phone'}</Heading>
             {arrived ? (
-              <Text>{`${arrived.name} can now see this room. If that wasn't you, disconnect it in Sharing and settings.`}</Text>
+              <Text>{`${arrived.name} can now see this room. If that wasn't you, disconnect it in Room settings.`}</Text>
             ) : (
               <>
                 <Text>Point your phone's camera at this, open the page, and press Connect. Only for your own phone: whoever uses this code acts as you.</Text>

@@ -1,4 +1,5 @@
 // One chat message: who, when, the text, its reactions and its replies, and what you can do with it.
+import {receiptText} from './AiMessages';
 import {PictureOr} from './Pictures';
 import {HStack, VStack} from '@astryxdesign/core/Layout';
 import {Text} from '@astryxdesign/core/Text';
@@ -83,6 +84,11 @@ export default function ChatMessageRow(props: {
           {props.status && (
             <Text type="supporting" color="secondary">
               {props.status}
+            </Text>
+          )}
+          {c.forAi && (
+            <Text type="supporting" color="secondary">
+              {c.forAi === myId ? `To your AI${c.aiReceipt === 'started' ? '' : c.aiReceipt === 'asking' ? ', waiting for your OK' : c.aiReceipt ? ', not given to it' : ''}` : `To ${name(c.forAi)}'s AI, ${receiptText(c.aiReceipt, name(c.forAi))}`}
             </Text>
           )}
           {c.to && (

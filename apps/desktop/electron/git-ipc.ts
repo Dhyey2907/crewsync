@@ -42,7 +42,7 @@ export function registerGit(o: {projectDir: () => string; aiEnv: () => Record<st
     }
   };
   let looking: Promise<GitView> | null = null;
-  const off = {ok: false, error: 'This is switched off in Sharing and settings.'};
+  const off = {ok: false, error: 'This is switched off in App settings.'};
 
   ipcMain.handle('crewsync:git-settings', () => settings());
   ipcMain.handle('crewsync:git-settings-set', (_e, change: Partial<GitSettings>) => {

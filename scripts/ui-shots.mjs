@@ -58,7 +58,7 @@ await nav(ana, 'Chat'); await shot(ana, '05-chat');
 await nav(ana, 'Notes'); await shot(ana, '06-notes');
 await nav(ana, 'Claims').catch(() => {}); await shot(ana, '07-claims');
 await nav(ana, 'Files'); await shot(ana, '08-files');
-await nav(ana, 'Sharing'); await shot(ana, '09-sharing');
+await nav(ana, 'Room settings'); await shot(ana, '09-sharing');
 await ana.win.getByRole('tab', {name: /Terminals/}).click().catch(() => {}); await shot(ana, '10-terminals');
 await shot(ben, '11-ben-room');
 await ben.app.close(); await ana.app.close();

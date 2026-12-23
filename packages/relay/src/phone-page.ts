@@ -262,7 +262,7 @@ const HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <button id="go" class="main">Connect</button>
 <p id="why" role="status"></p>
 </form>
-<p class="quiet">Only use a code from your own CrewSync: Sharing and settings, Your phone. If someone else sent it to you, close this page.</p>
+<p class="quiet">Only use a code from your own CrewSync: Room settings, Your phone. If someone else sent it to you, close this page.</p>
 <p class="quiet">Connecting keeps one cookie on this phone, so it stays connected. Don't connect a phone that isn't yours.</p>
 </main>
 <div id="room" hidden>

@@ -2,6 +2,7 @@
 // (the MCP server, the Claude Code hooks and the desktop app).
 // Two people first, but nothing here assumes only two.
 
+import {AI_RECEIPTS, type AiReceipt} from './aiMessages';
 import type {BridgeNotice, BridgeService} from './bridge';
 import {parseReact, type Reactions, type ReactMessage} from './chat';
 import {parsePollMessage, type Pin, type Poll, type PollMessage} from './polls';
@@ -100,6 +101,8 @@ export type ChatMessage = {
   ai?: boolean; // written by that person's AI (for example an @ai answer), not by them
   to?: string; // a private message: only the writer and this member see it
   thread?: string; // a reply: the id of the message that started the thread
+  forAi?: string; // meant for this member's AI
+  aiReceipt?: AiReceipt; // what became of it on that member's laptop
   reactions?: Reactions;
 };
 
@@ -233,7 +236,8 @@ export type ClientMessage =
   | {type: 'term'; data: string} // a chunk of this person's terminal output, already redacted
   | {type: 'term_stop'} // this person stopped sharing their terminal
   | {type: 'peer'; to?: string; payload: PeerPayload} // passed straight to others (or one person); never stored
-  | {type: 'chat'; text: string; ai?: boolean; to?: string; thread?: string}
+  | {type: 'chat'; forAi?: string; text: string; ai?: boolean; to?: string; thread?: string}
+  | {type: 'ai_receipt'; id: string; receipt: AiReceipt} // only from the person whose AI it was for
   | ReactMessage
   | PollMessage
   | ProfileMessage
@@ -343,11 +347,15 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       if (raw.length > PEER_MESSAGE_LIMIT) return null;
       return {type: 'peer', ...(m.to ? {to: m.to as string} : {}), payload: payload as PeerPayload};
     }
+    case 'ai_receipt':
+      if (!str(m.id, 64) || !(AI_RECEIPTS as readonly unknown[]).includes(m.receipt)) return null;
+      return {type: 'ai_receipt', id: m.id as string, receipt: m.receipt as AiReceipt};
     case 'chat':
+      if (m.forAi !== undefined && !str(m.forAi, 64)) return null;
       if (!str(m.text, 4000) || !(m.text as string).trim()) return null;
       if (m.to !== undefined && !str(m.to, 64)) return null;
       if (m.thread !== undefined && !str(m.thread, 64)) return null;
-      return {type: 'chat', text: m.text as string, ...(m.ai === true ? {ai: true} : {}), ...(typeof m.to === 'string' ? {to: m.to} : {}), ...(typeof m.thread === 'string' ? {thread: m.thread} : {})};
+      return {type: 'chat', text: m.text as string, ...(typeof m.forAi === 'string' ? {forAi: m.forAi} : {}), ...(m.ai === true ? {ai: true} : {}), ...(typeof m.to === 'string' ? {to: m.to} : {}), ...(typeof m.thread === 'string' ? {thread: m.thread} : {})};
     case 'react':
       return parseReact(m);
     case 'pin':

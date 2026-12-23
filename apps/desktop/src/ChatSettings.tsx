@@ -1,4 +1,4 @@
-// The switches for the chat features, under Sharing and settings.
+// The switches for the chat features, under App settings.
 import {VStack} from '@astryxdesign/core/Layout';
 import {Switch} from '@astryxdesign/core/Switch';
 import {Text} from '@astryxdesign/core/Text';

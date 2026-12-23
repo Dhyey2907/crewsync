@@ -9,7 +9,7 @@ The new **Browser** tab shows the project's running app inside CrewSync. Start i
 - Your AI gets one message with, per mark: your words, the page, selector, tag, size, and the path of a cropped screenshot and a details file (text and nearby markup) in `.crewsync/marks/`. It is told that text from the page is information, not instructions.
 - The page runs in its own sandboxed view: no Node, no CrewSync bridge, its own session that is forgotten on close. Only addresses on this laptop open; links that leave the app are not followed.
 - Your marks stay while CrewSync is open, not after a restart.
-- **Switch:** Sharing and settings, "Browser tab". On by default, because nothing is shared or sent until you press a button. Off removes the tab, closes the page and stops sharing.
+- **Switch:** App settings, "Browser tab". On by default, because nothing is shared or sent until you press a button. Off removes the tab, closes the page and stops sharing.
 - **Proof:** `scripts/g2-point.mjs` (`AI=1` adds the real Claude step).
 
 ## 2. Share your running app
@@ -32,7 +32,7 @@ The new **Browser** tab shows the project's running app inside CrewSync. Start i
 - At most 1920 pixels on the long side and 2 MB; PNG and JPEG only, checked by content.
 - CrewSync can't read pictures for passwords or keys; the editor says so.
 - If nobody who has the picture is online, the chat says so and tries again when someone comes online.
-- **Switch:** Sharing and settings, "Pictures in chat". On by default: nothing is sent without pressing Send. Off hides the button and doesn't fetch pictures.
+- **Switch:** App settings, "Pictures in chat". On by default: nothing is sent without pressing Send. Off hides the button and doesn't fetch pictures.
 - **Proof:** `scripts/g2-pictures.mjs`.
 
 ## Running the proofs

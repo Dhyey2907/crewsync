@@ -59,7 +59,7 @@ await btn(ben, 'Stop replay').click();
 check('Ana sees that he stopped it', await seen(ana, 'Ben (test) said no'));
 await shell(ben, 'echo after-the-stop');
 check('Nothing more is kept', !kept().includes('after-the-stop'));
-await btn(ben, 'Sharing').click();
+await btn(ben, 'App settings').click();
 await ben.win.getByRole('combobox', {name: 'Teammates keeping my terminal'}).click();
 await ben.win.getByRole('option', {name: 'Always allow'}).click(); await wait(500);
 check('What was kept can be deleted', await (async () => { await btn(ana, 'Delete').first().click(); return until(() => !files().length); })());

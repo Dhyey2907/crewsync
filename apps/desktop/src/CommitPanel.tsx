@@ -184,7 +184,7 @@ export default function CommitPanel(props: {view: GitView | null; refresh: () =>
           </HStack>
           {!settings.aiMessages && (
             <Text type="supporting" color="secondary">
-              Your own AI can write the message from the change. Switch it on in Sharing and settings.
+              Your own AI can write the message from the change. Switch it on in Room settings.
             </Text>
           )}
         </>

@@ -68,7 +68,7 @@ const gone = await ben.win.getByText('Your AI is waiting for your OK').waitFor({
 check("Ben's banner goes away once he has answered", gone);
 
 // Daily limit: Ben turns auto-work on with a $1 limit; his AI's reported use today is above it.
-await btn(ben, 'Sharing').click();
+await btn(ben, 'Room settings').click();
 await ben.win.getByText("Let teammates' AIs give my AI work").click();
 await wait(800);
 await ben.win.getByRole('combobox', {name: 'Daily limit for auto-work'}).click().catch(() => ben.win.getByText('No limit').click());

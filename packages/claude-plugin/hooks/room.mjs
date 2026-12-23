@@ -49,6 +49,16 @@ export function loadIdentity() {
   }
 }
 
+/** Whether a switch from App settings is on. They are on until the person turns them off. */
+export function laptopSwitch(name) {
+  const home = resolve(process.env.CREWSYNC_HOME ?? join(homedir(), '.crewsync'));
+  try {
+    return JSON.parse(readFileSync(join(home, 'laptop-settings.json'), 'utf8'))?.[name] !== false;
+  } catch {
+    return true;
+  }
+}
+
 /**
  * Which AI tool is running this hook. Claude Code is the default; Gemini CLI hooks pass --for=gemini.
  * The two read the same input fields but expect different answers.

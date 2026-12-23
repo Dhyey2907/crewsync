@@ -1,4 +1,5 @@
 // Handoffs in the window: hand your task to someone, and take over what was handed to you.
+import CopyButton from './CopyButton';
 import {useState} from 'react';
 import {VStack, HStack} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
@@ -33,6 +34,7 @@ export function HandoffInbox({state, myId, canSend, send, onStart}: Props & {onS
               {onStart && (
                 <Button label="Take over and start my AI" size="sm" isDisabled={!canSend} onClick={() => send({type: 'handoff_answer', id: h.id, accept: true}) && onStart(h)} />
               )}
+              <CopyButton text={[h.task, `Done so far: ${h.done}`, `Next: ${h.next}`, h.files.length ? `Files: ${h.files.join(', ')}` : ''].filter(Boolean).join('\n')} />
               <Button label="Turn down" size="sm" variant="ghost" isDisabled={!canSend} onClick={() => send({type: 'handoff_answer', id: h.id, accept: false})} />
             </HStack>
           }>

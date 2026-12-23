@@ -1,6 +1,8 @@
 // Getting into and out of a room: your name, create or join, invite codes,
 // and the Sharing panel that says plainly what leaves this laptop.
-import {useState} from 'react';
+import {FolderChoice} from './ProjectsPage';
+import type {ProjectsPage} from '../electron/project-ipc';
+import {useEffect, useState} from 'react';
 import {VStack, HStack} from '@astryxdesign/core/Layout';
 import {Center} from '@astryxdesign/core/Center';
 import {Text, Heading} from '@astryxdesign/core/Text';
@@ -21,20 +23,27 @@ import {aiAlertsOn, noticesOn, setAiAlertsOn, setNoticesOn} from './Together';
 
 /** First run: the name people in your rooms will see. */
 export function WelcomeName({onDone}: {onDone: () => void}) {
+  const [page, setPage] = useState<ProjectsPage | null>(null);
+  const [folder, setFolder] = useState<string | null>(null);
+  useEffect(() => void window.crewsync.projects.page().then(setPage), []);
+  const place = folder ?? page?.folder ?? page?.suggested;
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const save = async () => {
+    const f = place && place !== page?.folder ? await window.crewsync.projects.setFolder(place) : {ok: true};
+    if (!f.ok) return setError(f.error ?? 'That folder cannot be used');
     const r = await window.crewsync.setName(name);
     if (r.ok) onDone();
     else setError(r.error ?? 'Could not save');
   };
   return (
     <Center axis="both" padding={6} style={{height: '100%'}}>
-      <Card padding={8} width={420}>
+      <Card padding={8} width={480}>
         <VStack gap={4}>
           <Heading level={2}>Welcome to CrewSync</Heading>
           <Text color="secondary">Pick the name your crew will see. It stays on this laptop until you join a room.</Text>
-          <TextInput label="Your name" value={name} onChange={setName} onEnter={() => void save()} hasAutoFocus />
+          <TextInput label="Your name" value={name} onChange={setName} onEnter={() => name.trim() && void save()} hasAutoFocus />
+          {place && <FolderChoice folder={place} onPick={setFolder} description="Each project gets its own folder here. You can change this later." />}
           {error && <Text color="secondary">{error}</Text>}
           <HStack gap={2}>
             <Button label="Continue" variant="primary" isDisabled={!name.trim()} onClick={() => void save()} />
@@ -53,10 +62,11 @@ export function JoinOrCreate({config, onDone}: {config: CrewsyncConfig; onDone: 
   const [error, setError] = useState<string | null>(null);
   const normalized = normalizeInviteCode(code);
   const [template, setTemplate] = useState('');
+  const [withFiles, setWithFiles] = useState(true);
   const run = async (kind: 'create' | 'join') => {
     setBusy(kind);
     setError(null);
-    const r = kind === 'create' ? await window.crewsync.createRoom(relay) : await window.crewsync.joinRoom(relay, normalized);
+    const r = kind === 'create' ? await window.crewsync.createRoom(relay, withFiles) : await window.crewsync.joinRoom(relay, normalized, withFiles);
     setBusy(null);
     if (r.ok && kind === 'create') await rememberTemplate(template);
     if (r.ok) onDone();
@@ -89,6 +99,12 @@ export function JoinOrCreate({config, onDone}: {config: CrewsyncConfig; onDone: 
           </VStack>
         </Card>
       </Grid>
+      <Switch
+        label="Share files with the room"
+        description="Files you save go to your crew and theirs come to you by themselves. You are only asked when you both changed the same file. Secrets and files in .gitignore are never sent."
+        value={withFiles}
+        onChange={setWithFiles}
+      />
       {error && <Text color="secondary">{error}</Text>}
       <TextInput label="Relay address" description="The small server that passes messages between laptops." value={relay} onChange={setRelay} />
     </VStack>
@@ -204,10 +220,10 @@ export function SharingPanel(props: {
         isDisabled={!sharing}
         onChange={v => void window.crewsync.setAutoWork(v).then(props.onChanged)}
       />
-      {room.autoWork && (
+      {sharing && (
         <Selector
           label="Daily limit for auto-work"
-          description="Once your AI has used this much today, tasks handed to you wait for you instead."
+          description="Once your AI has used this much today, tasks and messages from teammates are not given to it."
           value={String(room.autoWorkLimit ?? 0)}
           onChange={v => void window.crewsync.setAutoWorkLimit(Number(v ?? 0)).then(props.onChanged)}
           options={[

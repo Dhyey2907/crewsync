@@ -33,7 +33,7 @@ const alive = (pid: number) => {
     return (e as NodeJS.ErrnoException).code === 'EPERM';
   }
 };
-const RECENT = 8;
+const RECENT = 40;
 
 /** Say something to another open CrewSync. False when nobody answers there. */
 export function sendTo(e: Entry, command: Command): Promise<boolean> {

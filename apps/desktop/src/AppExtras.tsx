@@ -143,7 +143,7 @@ export function InviteLinkDialog({config, onJoined}: {config: CrewsyncConfig; on
           <Text>
             {inRoom
               ? 'Open the project folder you want to use with the invite, and CrewSync asks again there. To use this one, leave its room first.'
-              : 'Your crew will see your name, your tasks and your terminal for this project. You can change that in Sharing, or leave at any time.'}
+              : 'Your crew will see your name, your tasks and your terminal for this project. You can change that in Room settings, or leave at any time.'}
           </Text>
           <VStack gap={1}>
             <Text type="supporting" color="secondary">
