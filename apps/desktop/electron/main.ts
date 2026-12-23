@@ -9,6 +9,7 @@ import {FileSync} from './files';
 import {detectAgents, removeGeminiSettings, writeGeminiSettings} from './agents';
 import {inviteLink, parseAppLink, type PeerPayload} from '@crewsync/shared';
 import {Updates} from './updates';
+import {registerPhones} from './phones';
 import {homedir} from 'node:os';
 import {join, relative, resolve, sep} from 'node:path';
 import type {IPty} from 'node-pty';
@@ -334,6 +335,8 @@ async function relayCall(relay: string, path: string, body: unknown) {
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   return res.ok ? {ok: true, data} : {ok: false, error: String(data.error ?? `The relay said ${res.status}`)};
 }
+
+registerPhones({ipc: ipcMain, home: crewsyncHome, room: () => readJson<RoomSettings>(roomFile()), me: () => readJson<{id: string}>(identityFile()), relayCall});
 
 ipcMain.handle('crewsync:identity-set', (_e, name: string) => {
   const clean = String(name).trim().slice(0, 60);

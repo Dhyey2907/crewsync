@@ -46,7 +46,7 @@ const JS = String.raw`
 'use strict';
 (function () {
   var $ = function (id) { return document.getElementById(id); };
-  var ws = null, view = null, retry = null, tab = 'crew', stopped = false, lastChat = '';
+  var ws = null, view = null, retry = null, tab = 'crew', stopped = false, lastChat = '', sent = null;
 
   // Text only: whatever others wrote can never become part of the page's code.
   function el(tag, cls, text) {
@@ -185,7 +185,12 @@ const JS = String.raw`
       if (sock !== ws) return;
       var m = JSON.parse(e.data);
       if (m.type === 'view') { if (!got) note(''); got = true; view = m.view; draw(); }
-      if (m.type === 'error') note(m.message);
+      if (m.type === 'error') {
+        note(m.message);
+        // Refused: give the words back so they can be changed.
+        if (sent && !$('text').value) { $('text').value = sent.text; $('to').value = sent.to; }
+      }
+      sent = null;
     };
     sock.onclose = function (e) {
       if (stopped || sock !== ws) return;
@@ -215,10 +220,11 @@ const JS = String.raw`
     var text = $('text').value.trim();
     if (!text) return;
     note('');
-    if (send({type: 'chat', text: text, to: $('to').value || undefined})) $('text').value = '';
+    var to = $('to').value;
+    if (send({type: 'chat', text: text, to: to || undefined})) { sent = {text: text, to: to}; $('text').value = ''; }
   });
   ['crew', 'chat', 'handoffs'].forEach(function (t) {
-    $('tab-' + t).addEventListener('click', function () { tab = t; draw(); if (t === 'chat') $('messages').scrollTop = $('messages').scrollHeight; });
+    $('tab-' + t).addEventListener('click', function () { tab = t; note(''); draw(); if (t === 'chat') $('messages').scrollTop = $('messages').scrollHeight; });
   });
   $('bye').addEventListener('click', function () {
     if (!confirm('Disconnect this phone from the room?')) return;
