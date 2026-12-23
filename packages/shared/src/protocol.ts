@@ -7,6 +7,8 @@ import {parseReact, type Reactions, type ReactMessage} from './chat';
 import {parsePollMessage, type Pin, type Poll, type PollMessage} from './polls';
 import {parseProfileMessage, type PhotoMessage, type ProfileMessage} from './profile';
 import {parseTrackingMessage, parseUsageSession, type Milestone, type RoomGoal, type Track, type TrackingMessage, type UsageSession} from './tracking';
+import {parseIssueRef, type IssueRef} from './github';
+import {parseGitStatus, type GitStatus, type GitStatusMessage} from './git-status';
 
 export const PROTOCOL_VERSION = 1;
 
@@ -38,6 +40,7 @@ export type Member = {
   usage?: {costUSD?: number; tokens: number; at: number};
   status?: string; // a few words this person wrote, like "back at 6"
   photo?: string; // the version of their photo; the picture is asked for with get_photo
+  git?: GitStatus; // branch and counts, only while this person shares them
 };
 
 /** A task or a bug on the room's board. */
@@ -52,6 +55,7 @@ export type BoardTask = {
   by: string; // who put it on the board
   at: number;
   doneAt?: number;
+  issue?: IssueRef; // comes from a GitHub issue: its text is a stranger's
 };
 
 export const ROLES = ['Frontend', 'Backend', 'Tests', 'Design', 'Docs'] as const;
@@ -224,7 +228,7 @@ export type ClientMessage =
   | TrackingMessage
   | {type: 'leave'} // stop being in this room: claims released, handoffs closed, reconnects refused
   | {type: 'remove_member'; member: string} // host only: take someone out of the room
-  | {type: 'board_add'; title: string; detail?: string; kind: 'task' | 'bug'; role?: string}
+  | {type: 'board_add'; title: string; detail?: string; kind: 'task' | 'bug'; role?: string; issue?: IssueRef}
   | {type: 'board_take'; id?: string} // no id: the next free task, matching this person's role first, bugs first
   | {type: 'board_done'; id: string}
   | {type: 'board_drop'; id: string} // give a task back: it is free again
@@ -233,6 +237,7 @@ export type ClientMessage =
   | {type: 'make_host'; member: string} // host only: hand hosting to someone else
   | {type: 'host_only_invites'; on: boolean} // host only
   | {type: 'bridge'; service: BridgeService | null; chat: boolean} // host only: tell everyone a bridge is on (null: off)
+  | GitStatusMessage
   | {type: 'ping'};
 
 // ---- relay -> client ----
@@ -357,7 +362,8 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       if (!str(m.title, 200) || !(m.title as string).trim() || (m.detail !== undefined && !str(m.detail, 2000))) return null;
       if (m.kind !== 'task' && m.kind !== 'bug') return null;
       if (m.role !== undefined && !str(m.role, 40)) return null;
-      return {type: 'board_add', title: (m.title as string).trim(), kind: m.kind, ...(typeof m.detail === 'string' && m.detail.trim() ? {detail: m.detail.trim()} : {}), ...(typeof m.role === 'string' && m.role ? {role: m.role} : {})};
+      if (parseIssueRef(m.issue) === null) return null;
+      return {type: 'board_add', title: (m.title as string).trim(), kind: m.kind, ...(typeof m.detail === 'string' && m.detail.trim() ? {detail: m.detail.trim()} : {}), ...(typeof m.role === 'string' && m.role ? {role: m.role} : {}), ...(m.issue ? {issue: parseIssueRef(m.issue)!} : {})};
     case 'board_take':
       if (m.id !== undefined && !str(m.id, 64)) return null;
       return {type: 'board_take', ...(typeof m.id === 'string' ? {id: m.id} : {})};
@@ -377,6 +383,9 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case 'bridge':
       if (m.service !== null && m.service !== 'discord' && m.service !== 'slack') return null;
       return typeof m.chat === 'boolean' ? {type: 'bridge', service: m.service, chat: m.chat} : null;
+    case 'git_status':
+    case 'git_status_off':
+      return parseGitStatus(m);
     case 'ping':
       return {type: 'ping'};
     default:

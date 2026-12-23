@@ -6,6 +6,7 @@ import {
   looksSecret,
   MAX_CLAIM_MINUTES,
   normalizePath,
+  sameIssue,
   type ClaimConflict,
   type ClientMessage,
   type Member,
@@ -16,6 +17,7 @@ import {react, threadFor} from './chat';
 import {handlePoll, trimChat} from './polls';
 import {handleProfile, Photos} from './profile';
 import {countActivity, countFinished, countHandoff, countUsage, forgetUsage, handleTracking, rememberTask, worked} from './tracking';
+import {setGitStatus} from './git-status';
 
 /** What handle() returns: replies to send, who this connection now belongs to, and anyone to disconnect. */
 export type Handled = {replies: Reply[]; memberId: string | null; close?: string};
@@ -88,6 +90,7 @@ export class RoomCore {
     this.photos.set(id, null);
     delete m.photo;
     delete m.status;
+    delete m.git;
     this.state.allowed = this.state.allowed!.filter(x => x !== id);
     if (!this.state.left!.includes(id)) this.state.left!.push(id);
     if (this.state.host === id) {
@@ -342,7 +345,8 @@ export class RoomCore {
       case 'board_add': {
         const secret = looksSecret(`${msg.title}\n${msg.detail ?? ''}`);
         if (secret) return {replies: [{to: 'sender', msg: {type: 'error', message: `Not added: it looks like it contains ${secret}.`}}], memberId};
-        this.state.board!.push({id: newId(now), title: msg.title, kind: msg.kind, status: 'todo', by: memberId, at: now, ...(msg.detail ? {detail: msg.detail} : {}), ...(msg.role ? {role: msg.role} : {})});
+        if (this.state.board!.some(t => t.status !== 'done' && sameIssue(t.issue, msg.issue))) return {replies: [{to: 'sender', msg: {type: 'error', message: 'That issue is already on the board'}}], memberId};
+        this.state.board!.push({id: newId(now), title: msg.title, kind: msg.kind, status: 'todo', by: memberId, at: now, ...(msg.detail ? {detail: msg.detail} : {}), ...(msg.role ? {role: msg.role} : {}), ...(msg.issue ? {issue: msg.issue} : {})});
         // Done items go first when the board is full; open ones are kept.
         while (this.state.board!.length > BOARD_LIMIT) {
           const i = this.state.board!.findIndex(t => t.status === 'done');
@@ -353,7 +357,8 @@ export class RoomCore {
       }
       case 'board_take': {
         const free = this.state.board!.filter(t => t.status === 'todo');
-        const fits = (t: (typeof free)[number]) => !t.role || !me.role || t.role === me.role;
+        // A task from a GitHub issue is a stranger's text: only taken when someone picks it, never as "the next one".
+        const fits = (t: (typeof free)[number]) => !t.issue && (!t.role || !me.role || t.role === me.role);
         const pick = msg.id
           ? free.find(t => t.id === msg.id)
           : [...free.filter(t => t.kind === 'bug' && fits(t)), ...free.filter(t => t.kind === 'task' && fits(t))][0];
@@ -469,6 +474,11 @@ export class RoomCore {
           return {replies: [this.snapshot()], memberId};
         }
         me.ai = {state: msg.state, at: now, ...(msg.detail && !looksSecret(msg.detail) ? {detail: msg.detail} : {})};
+        return {replies: [this.snapshot()], memberId};
+      }
+      case 'git_status':
+      case 'git_status_off': {
+        setGitStatus(me, msg, now);
         return {replies: [this.snapshot()], memberId};
       }
       case 'activity': {

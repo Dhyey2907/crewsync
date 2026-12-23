@@ -12,8 +12,8 @@ import {TextArea} from '@astryxdesign/core/TextArea';
 import {Selector} from '@astryxdesign/core/Selector';
 import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl';
 import {Dialog} from '@astryxdesign/core/Dialog';
-import {ROLES, looksSecret, type BoardTask, type ClientMessage, type RoomState} from '@crewsync/shared';
 import {useShown} from './jump';
+import {ROLES, isFromIssue, issueWords, looksSecret, type BoardTask, type ClientMessage, type RoomState} from '@crewsync/shared';
 
 type Send = (m: ClientMessage) => boolean;
 const roleOptions = [{value: '', label: 'Anyone'}, ...ROLES.map(r => ({value: r, label: r}))];
@@ -77,12 +77,12 @@ export default function BoardPanel(props: {state: RoomState; myId: string; canSe
                   <VStack gap={2}>
                     <Text weight="semibold">{t.title}</Text>
                     {t.detail && (
-                      <Text type="supporting" color="secondary">
-                        {t.detail}
+                      <Text type="supporting" color="secondary" {...(isFromIssue(t) ? {maxLines: 4} : {})}>
+                        {isFromIssue(t) ? issueWords(t.detail) : t.detail}
                       </Text>
                     )}
                     <Text type="supporting" color="secondary">
-                      {[t.kind === 'bug' ? 'Bug' : 'Task', t.role ?? null, `added by ${name(t.by)}`].filter(Boolean).join(' · ')}
+                      {[t.kind === 'bug' ? 'Bug' : 'Task', t.role ?? null, isFromIssue(t) ? 'from GitHub' : null, `added by ${name(t.by)}`].filter(Boolean).join(' · ')}
                     </Text>
                     {t.owner && (
                       <HStack gap={1.5} vAlign="center">

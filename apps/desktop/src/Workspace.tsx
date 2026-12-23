@@ -65,6 +65,9 @@ import {Switch} from '@astryxdesign/core/Switch';
 import ClaimsPanel from './ClaimsPanel';
 import ProjectPanel from './ProjectPanel';
 import FilesPanel, {IncomingNotice, useFiles} from './FilesPanel';
+import {CodeBracketIcon} from '@heroicons/react/24/outline';
+import GitPanel, {GitOnCard, GitSwitches} from './GitPanel';
+import {useGitShare} from './gitHooks';
 
 const styles: Record<string, CSSProperties> = {
   fill: {height: '100%'},
@@ -75,7 +78,7 @@ const styles: Record<string, CSSProperties> = {
   sideScroll: {overflow: 'auto', minHeight: 0, display: 'flex', flexDirection: 'column'},
 };
 
-type View = 'project' | 'files' | 'notes' | 'claims' | 'chat' | 'sharing';
+type View = 'git' | 'project' | 'files' | 'notes' | 'claims' | 'chat' | 'sharing';
 
 /** Batches your terminal output, hides secrets, and sends it to the room while sharing is on. */
 function useTerminalSharing(isOn: boolean, send: (m: ClientMessage) => boolean) {
@@ -246,6 +249,7 @@ function CrewCards(props: {state: RoomState; members: Member[]; myId: string | u
                   )}
                 </VStack>
               )}
+              <GitOnCard member={m} />
             </VStack>
           </Card>
         );
@@ -355,6 +359,7 @@ export default function Workspace() {
   const spentToday = useSpendToday(state, config?.identity?.id);
   useAutoWork(state, config?.identity?.id, config?.room, status === 'connected', send, autoSay, spentToday);
   const aiWaiting = useAiWaiting(state, config?.identity?.id, autoSay);
+  useGitShare(state, config?.identity?.id, status === 'connected', send);
   const [autoNext, setAutoNext] = useState(false);
   useEffect(() => setAutoNext(config?.room ? autoNextOn(config.room.roomId) : false), [config?.room?.roomId]);
   useAutoNext(state, config?.identity?.id, config?.room, autoNext, status === 'connected', send, autoSay, spentToday);
@@ -370,6 +375,7 @@ export default function Workspace() {
     {id: 'project', label: 'Project files', icon: FolderIcon},
     {id: 'files', label: 'File sharing', icon: ArrowsRightLeftIcon},
     {id: 'claims', label: 'Claims', icon: LockClosedIcon},
+    {id: 'git', label: 'Git', icon: CodeBracketIcon},
   ];
 
   const viewTitle = view === 'sharing' ? 'Sharing and settings' : activity.find(a => a.id === view)?.label;
@@ -379,6 +385,7 @@ export default function Workspace() {
         {viewTitle}
       </Heading>
       <StackItem size="fill" style={styles.sideScroll}>
+        {view === 'git' && <GitPanel state={state} canSend={status === 'connected'} send={send} />}
         {view === 'project' && <ProjectPanel state={state} myId={me?.id} />}
         {view === 'files' && <FilesPanel view={files.view} refresh={files.refresh} state={state} inRoom={!!config?.room} onChanged={reload} />}
         {view === 'notes' && <NotesPanel state={state} canSend={status === 'connected'} send={send} lastError={lastError} />}
@@ -400,6 +407,7 @@ export default function Workspace() {
             {config.room && <BridgeSettings bridge={bridge} state={state} />}
             <ChatSettings />
             {state && me && <TrackingSettings state={state} myId={me.id} canSend={status === 'connected'} send={send} />}
+            <GitSwitches inRoom={!!config.room} />
             <AppSettings />
             <BrowserSettings onChanged={reload} />
             <PictureSettings onChanged={reload} />

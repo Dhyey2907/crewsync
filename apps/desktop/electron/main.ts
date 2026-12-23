@@ -15,6 +15,7 @@ import {codesignInfo, firstPrompt, isIdle, npmTool, pickShell, quote, selfTestLi
 import {CrewBrowser} from './browser';
 import {setUpAppShare} from './app-share-window';
 import {setUpPictures} from './pictures-window';
+import {registerGit} from './git-ipc';
 import {homedir} from 'node:os';
 import {join, relative, resolve, sep} from 'node:path';
 import type {IPty} from 'node-pty';
@@ -596,6 +597,8 @@ ipcMain.handle('crewsync:preview-start', (_e, id: string) => {
   term.write(cmd + '\r');
   return {ok: true, command: cmd};
 });
+
+registerGit({projectDir: () => projectDir, aiEnv: terminalEnv});
 
 ipcMain.on('crewsync:pty-write', (_e, id: string, data: string) => terminals.get(id)?.write(data));
 ipcMain.on('crewsync:pty-resize', (_e, id: string, cols: number, rows: number) => {

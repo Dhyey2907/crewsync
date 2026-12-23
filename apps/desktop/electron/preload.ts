@@ -5,6 +5,7 @@ import type {FilesView} from './files';
 import type {UpdateState} from './updates';
 import {outsideApi} from './outside-preload';
 import {appShareApi, browserApi, picturesApi} from './preload-browser';
+import {gitApi} from './git-bridge';
 
 export type CrewsyncConfig = {
   projectDir: string;
@@ -93,6 +94,7 @@ const api = {
   browser: browserApi,
   appShare: appShareApi,
   pictures: picturesApi,
+  git: gitApi,
   onPreviewUrl: (cb: (url: string) => void) => {
     const h = (_: unknown, url: string) => cb(url);
     ipcRenderer.on('crewsync:preview-url', h);

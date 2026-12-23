@@ -10,3 +10,6 @@ export * from './app-share';
 export * from './pictures';
 export * from './kickoff';
 export * from './tracking';
+export * from './git-status';
+export * from './changelog';
+export * from './github';
