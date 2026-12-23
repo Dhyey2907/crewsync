@@ -38,7 +38,7 @@ async function open(who) {
 const btn = (w, name) => w.win.getByRole('button', {name, exact: true});
 const tab = (w, name) => w.win.getByRole('button', {name}).first();
 const flip = (w, label) => w.win.getByText(label, {exact: true}).click();
-const shot = (w, name) => w.win.screenshot({path: `${EV}/${name}.png`});
+const shot = async (w, name) => { await wait(600); await w.win.screenshot({path: `${EV}/${name}.png`}); }; // dialogs fade in
 
 let ana, ben;
 try {
