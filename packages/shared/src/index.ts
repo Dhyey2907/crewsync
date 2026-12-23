@@ -8,3 +8,5 @@ export * from './profile';
 export * from './browser';
 export * from './app-share';
 export * from './pictures';
+export * from './kickoff';
+export * from './tracking';

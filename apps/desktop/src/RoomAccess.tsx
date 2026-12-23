@@ -16,6 +16,7 @@ import {Divider} from '@astryxdesign/core/Divider';
 import {normalizeInviteCode, isValidInviteCode, type ClientMessage} from '@crewsync/shared';
 import type {CrewsyncConfig} from '../electron/preload';
 import {QrCode} from './QrCode';
+import {rememberTemplate, TemplatePicker} from './Kickoff';
 import {aiAlertsOn, noticesOn, setAiAlertsOn, setNoticesOn} from './Together';
 
 /** First run: the name people in your rooms will see. */
@@ -51,11 +52,13 @@ export function JoinOrCreate({config, onDone}: {config: CrewsyncConfig; onDone: 
   const [busy, setBusy] = useState<'create' | 'join' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const normalized = normalizeInviteCode(code);
+  const [template, setTemplate] = useState('');
   const run = async (kind: 'create' | 'join') => {
     setBusy(kind);
     setError(null);
     const r = kind === 'create' ? await window.crewsync.createRoom(relay) : await window.crewsync.joinRoom(relay, normalized);
     setBusy(null);
+    if (r.ok && kind === 'create') await rememberTemplate(template);
     if (r.ok) onDone();
     else setError(r.error ?? 'Something went wrong');
   };
@@ -70,6 +73,7 @@ export function JoinOrCreate({config, onDone}: {config: CrewsyncConfig; onDone: 
           <VStack gap={3}>
             <Heading level={4}>Create a room</Heading>
             <Text color="secondary">A new private room for this project. Only people you invite can join.</Text>
+            <TemplatePicker value={template} onChange={setTemplate} />
             <HStack gap={2}>
               <Button label={busy === 'create' ? 'Creating…' : 'Create a room'} variant="primary" isDisabled={!!busy} onClick={() => void run('create')} />
             </HStack>

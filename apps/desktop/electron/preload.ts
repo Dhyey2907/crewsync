@@ -1,6 +1,6 @@
 // The only bridge between the window and the main process.
 import {contextBridge, ipcRenderer} from 'electron';
-import type {PeerPayload} from '@crewsync/shared';
+import type {PeerPayload, Plan} from '@crewsync/shared';
 import type {FilesView} from './files';
 import type {UpdateState} from './updates';
 import {outsideApi} from './outside-preload';
@@ -62,6 +62,7 @@ const api = {
   askAi: (question: string): Promise<{ok: boolean; text?: string; error?: string}> => ipcRenderer.invoke('crewsync:ask-ai', question),
   splitWork: (goal: string): Promise<{ok: boolean; tasks?: Array<{person: string; task: string; why: string}>; error?: string}> =>
     ipcRenderer.invoke('crewsync:split-work', goal),
+  kickoff: (about: string): Promise<{ok: boolean; plan?: Plan; error?: string}> => ipcRenderer.invoke('crewsync:kickoff', about),
   setAiBackup: (on: boolean): Promise<Result> => ipcRenderer.invoke('crewsync:set-ai-backup', on),
   setAutoWork: (on: boolean): Promise<Result> => ipcRenderer.invoke('crewsync:set-auto-work', on),
   setAutoWorkLimit: (dollars: number): Promise<Result> => ipcRenderer.invoke('crewsync:set-auto-work-limit', dollars),

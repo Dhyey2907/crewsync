@@ -6,6 +6,7 @@ import type {BridgeNotice, BridgeService} from './bridge';
 import {parseReact, type Reactions, type ReactMessage} from './chat';
 import {parsePollMessage, type Pin, type Poll, type PollMessage} from './polls';
 import {parseProfileMessage, type PhotoMessage, type ProfileMessage} from './profile';
+import {parseTrackingMessage, parseUsageSession, type Milestone, type RoomGoal, type Track, type TrackingMessage, type UsageSession} from './tracking';
 
 export const PROTOCOL_VERSION = 1;
 
@@ -151,6 +152,9 @@ export type RoomState = {
   bridge?: BridgeNotice; // the host's app sends events to the crew's channel (never its address)
   pins?: Pin[]; // pinned chat messages (never private ones), capped
   polls?: Poll[]; // oldest first, capped
+  goal?: RoomGoal;
+  milestones?: Milestone[]; // newest last, capped
+  track?: Track; // small daily totals, only while the host keeps them on
 };
 
 /**
@@ -216,7 +220,8 @@ export type ClientMessage =
   | ProfileMessage
   | {type: 'ai_backup'; lines: Array<{role: 'person' | 'ai'; text: string}>} // replaces this person's backup
   | {type: 'ai_backup_clear'}
-  | {type: 'usage'; costUSD?: number; tokens: number}
+  | ({type: 'usage'; costUSD?: number; tokens: number} & UsageSession)
+  | TrackingMessage
   | {type: 'leave'} // stop being in this room: claims released, handoffs closed, reconnects refused
   | {type: 'remove_member'; member: string} // host only: take someone out of the room
   | {type: 'board_add'; title: string; detail?: string; kind: 'task' | 'bug'; role?: string}
@@ -345,7 +350,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case 'usage':
       if (typeof m.tokens !== 'number' || m.tokens < 0) return null;
       if (m.costUSD !== undefined && (typeof m.costUSD !== 'number' || m.costUSD < 0)) return null;
-      return {type: 'usage', tokens: m.tokens, ...(m.costUSD !== undefined ? {costUSD: m.costUSD} : {})};
+      return {type: 'usage', tokens: m.tokens, ...(m.costUSD !== undefined ? {costUSD: m.costUSD} : {}), ...parseUsageSession(m)};
     case 'leave':
       return {type: 'leave'};
     case 'board_add':
@@ -375,7 +380,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case 'ping':
       return {type: 'ping'};
     default:
-      return null;
+      return parseTrackingMessage(m);
   }
 }
 

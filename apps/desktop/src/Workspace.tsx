@@ -54,6 +54,9 @@ import {useJump, useShown} from './jump';
 import RoomSearch from './RoomSearch';
 import {useCrewPhotos} from './photos';
 import {CrewAvatar, StatusLine} from './Profile';
+import {KickoffButton, PendingTemplate} from './Kickoff';
+import {GoalCard, MilestoneBanner} from './Goal';
+import ProgressPanel, {TrackingSettings} from './ProgressPanel';
 import {AppSettings, InviteLinkDialog, UpdateButton} from './AppExtras';
 import BrowserPanel, {browserOn, BrowserSettings} from './BrowserPanel';
 import {AppShareSign} from './AppShare';
@@ -396,6 +399,7 @@ export default function Workspace() {
             {config.room && <PhoneSettings key={config.room.roomId} roomId={config.room.roomId} />}
             {config.room && <BridgeSettings bridge={bridge} state={state} />}
             <ChatSettings />
+            {state && me && <TrackingSettings state={state} myId={me.id} canSend={status === 'connected'} send={send} />}
             <AppSettings />
             <BrowserSettings onChanged={reload} />
             <PictureSettings onChanged={reload} />
@@ -535,6 +539,7 @@ export default function Workspace() {
                             })()}
                           />
                           {browserOn() && <Tab label="Browser" value="browser" />}
+                          <Tab label="Progress" value="progress" />
                           <Tab label="Terminals" value="terminals" endContent={sharers.length ? <Badge label={String(sharers.length)} /> : undefined} />
                         </TabList>
                         <StackItem size="fill" style={styles.center}>
@@ -551,6 +556,8 @@ export default function Workspace() {
                               onPreview={startPreview}
                               onAi={text => (setTermTab('mine'), autoSay(text))}
                             />
+                          ) : centerTab === 'progress' && state && me && status !== 'no-room' ? (
+                            <ProgressPanel state={state} myId={me.id} canSend={status === 'connected'} send={send} />
                           ) : centerTab === 'board' && state && me && status !== 'no-room' ? (
                             <VStack gap={0}>
                               {config?.room && (
@@ -566,6 +573,9 @@ export default function Workspace() {
                                   />
                                 </HStack>
                               )}
+                              <HStack paddingInline={4} paddingBlockStart={4}>
+                                <KickoffButton state={state} myId={me.id} canSend={status === 'connected'} send={send} />
+                              </HStack>
                               <BoardPanel state={state} myId={me.id} canSend={status === 'connected'} send={send} />
                             </VStack>
                           ) : status === 'no-room' && config ? (
@@ -606,6 +616,13 @@ export default function Workspace() {
                                     collapsible={false}
                                     endContent={<Button label="Show terminal" size="sm" variant="primary" onClick={() => bottomPanel.expand()} />}
                                   />
+                                </VStack>
+                              )}
+                              {me && (
+                                <VStack gap={3} paddingInline={4} paddingBlockStart={state.goal || state.milestones?.length ? 4 : 0}>
+                                  <MilestoneBanner key={state.roomId} state={state} />
+                                  <GoalCard state={state} myId={me.id} canSend={status === 'connected'} send={send} isQuiet />
+                                  <PendingTemplate state={state} myId={me.id} canSend={status === 'connected'} send={send} />
                                 </VStack>
                               )}
                               {me && <HandoffInbox state={state} myId={me.id} canSend={status === 'connected'} send={send} />}
