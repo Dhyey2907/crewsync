@@ -26,6 +26,8 @@ import {
   FolderIcon,
   DocumentTextIcon,
   LockClosedIcon,
+  ShieldCheckIcon,
+  ClockIcon,
   ChatBubbleLeftRightIcon,
   Cog6ToothIcon,
   CommandLineIcon,
@@ -51,6 +53,10 @@ import {Switch} from '@astryxdesign/core/Switch';
 import ClaimsPanel from './ClaimsPanel';
 import ProjectPanel from './ProjectPanel';
 import FilesPanel, {IncomingNotice, useFiles} from './FilesPanel';
+import RulesPanel from './Guardrails';
+import LookBackPanel from './LookBack';
+import GuardrailNotices from './GuardrailNotices';
+import {useGuard} from './useGuard';
 
 const styles: Record<string, CSSProperties> = {
   fill: {height: '100%'},
@@ -61,7 +67,7 @@ const styles: Record<string, CSSProperties> = {
   sideScroll: {overflow: 'auto', minHeight: 0, display: 'flex', flexDirection: 'column'},
 };
 
-type View = 'project' | 'files' | 'notes' | 'claims' | 'chat' | 'sharing';
+type View = 'project' | 'files' | 'notes' | 'claims' | 'chat' | 'sharing' | 'rules' | 'back';
 
 /** Batches your terminal output, hides secrets, and sends it to the room while sharing is on. */
 function useTerminalSharing(isOn: boolean, send: (m: ClientMessage) => boolean) {
@@ -88,14 +94,18 @@ function useTerminalSharing(isOn: boolean, send: (m: ClientMessage) => boolean) 
   );
 }
 
-function LiveFeed({state, myId}: {state: RoomState; myId: string | undefined}) {
+function LiveFeed({state, myId, onLookBack}: {state: RoomState; myId: string | undefined; onLookBack: () => void}) {
   const name = (id: string) => (id === myId ? 'You' : (state.members.find(m => m.id === id)?.name ?? id));
   const recent = state.log.slice(-10).reverse();
   return (
     <VStack gap={2} paddingInline={4} paddingBlock={4}>
-      <Heading level={3} accessibilityLevel={2}>
-        What's happening
-      </Heading>
+      <HStack gap={3} vAlign="center">
+        <Heading level={3} accessibilityLevel={2}>
+          What's happening
+        </Heading>
+        <StackItem size="fill" />
+        <Button label="Look back in time" size="sm" variant="ghost" onClick={onLookBack} />
+      </HStack>
       <List density="compact">
         {recent.map(l => (
           <ListItem
@@ -278,6 +288,7 @@ export default function Workspace() {
 
   const reload = useCallback(() => void window.crewsync.config().then(setConfig), []);
   const files = useFiles();
+  const guard = useGuard(state, config?.room?.roomId);
   const [previewOn, setPreviewOn] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   useEffect(() => {
@@ -329,6 +340,8 @@ export default function Workspace() {
     {id: 'project', label: 'Project files', icon: FolderIcon},
     {id: 'files', label: 'File sharing', icon: ArrowsRightLeftIcon},
     {id: 'claims', label: 'Claims', icon: LockClosedIcon},
+    {id: 'rules', label: 'Rules', icon: ShieldCheckIcon},
+    {id: 'back', label: 'Undo and look back', icon: ClockIcon},
   ];
 
   const viewTitle = view === 'sharing' ? 'Sharing and settings' : activity.find(a => a.id === view)?.label;
@@ -343,6 +356,8 @@ export default function Workspace() {
         {view === 'notes' && <NotesPanel state={state} canSend={status === 'connected'} send={send} lastError={lastError} />}
         {view === 'claims' && <ClaimsPanel state={state} myId={me?.id} canSend={status === 'connected'} send={send} />}
         {view === 'chat' && <ChatPanel state={state} myId={me?.id} canSend={status === 'connected'} send={send} lastError={lastError} to={chatTo} setTo={setChatTo} />}
+        {view === 'rules' && <RulesPanel state={state} myId={me?.id} canSend={status === 'connected'} send={send} lastError={lastError} guard={guard} />}
+        {view === 'back' && <LookBackPanel state={state} myId={me?.id} canSend={status === 'connected'} send={send} guard={guard} />}
         {view === 'sharing' && config && (
           <VStack gap={6}>
             <SharingPanel
@@ -479,6 +494,7 @@ export default function Workspace() {
                   content={
                     <LayoutContent padding={0}>
                       <Stack direction="vertical" style={styles.fill}>
+                        {config?.room && <GuardrailNotices state={state} myId={me?.id} canSend={status === 'connected'} send={send} guard={guard} onReadRules={() => setView('rules')} onSay={setAiMessage} />}
                         <TabList value={centerTab} onChange={setCenterTab} size="sm" hasDivider style={styles.tabListPadding}>
                           <Tab label="Room" value="room" />
                           <Tab
@@ -581,7 +597,7 @@ export default function Workspace() {
                                   }
                                 />
                               </VStack>
-                              <LiveFeed state={state} myId={me?.id} />
+                              <LiveFeed state={state} myId={me?.id} onLookBack={() => setView('back')} />
                             </VStack>
                           ) : (
                             <EmptyState
