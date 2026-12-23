@@ -1,4 +1,4 @@
-# Group 9: status (not finished: the editor and pair mode are unproven)
+# Group 9: status (all six features proven in windows)
 
 | Feature | Switch (default) | State |
 |---|---|---|
@@ -6,8 +6,8 @@
 | 2. Tray and mini window | what closing does (asks), mini window (on) | Done. Window proof 16/16. |
 | 3. Terminal replay | recording (off), let others keep mine (ask) | Done. Window proof 15/15. |
 | 4. Several projects | several projects (on) | Done. Window proof 13/13. |
-| 5. Code editor, live cursors | editor (on), show my cursor (off) | Screen written and wired in. Unit tests for files and merging. Never opened in a window, no proof script. |
-| 6. Pair mode | teammates can ask to type (off) | Written and wired in. 10 unit tests of the rules. Never run in a window, no proof script. |
+| 5. Code editor, live cursors | editor (on), show my cursor (off) | Done. Window proof 30/30 (`scripts/editor.mjs`). |
+| 6. Pair mode | teammates can ask to type (off) | Done. Window proof 22/22 (`scripts/pair.mjs`). |
 
 ## Fixed: typed passwords reached teammates
 This was in live terminal sharing (the code on `main` has it too) and in replays. The filter looked at 120 ms scraps
@@ -34,11 +34,13 @@ another. Pair mode doesn't rely on it: a number read out loud, then a signature 
 ## Not covered
 - Installed (packaged) app: profiles per project, updates with several projects open.
 - A yes to recording can't stop someone keeping what they can already see. Recordings stay on the watcher's laptop after "stop".
+- Editor and pair mode: tested with two windows on one laptop and PowerShell in the terminal, not with a real AI typing or two laptops.
+- Live cursors only show while file sharing is on.
 - Cursor places are approximate when two people have different versions of a file.
 - Older window scripts (such as `host-team`) not run on this state.
 - xterm 6.0.0 crashes on "erase above" in the bottom row (`ESC[1J`). Its own bug, not fixed here.
 
-## Left to do
-Write and run window proofs for the editor and pair mode, and look at the screenshots.
+## Seen, not fixed
+The Project files panel says "You's AI edited ..." about your own AI.
 
 Hot files touched, for wiring only: `protocol.ts` (three `PeerPayload` lines), `main.ts`, `Workspace.tsx`. Also `files.ts` (`skipReason` is public), `ProjectPanel.tsx` (`onOpen`), `AppExtras.tsx`.

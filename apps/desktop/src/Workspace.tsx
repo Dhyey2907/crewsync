@@ -544,6 +544,7 @@ export default function Workspace() {
                               state={state}
                               myId={me?.id}
                               canSend={status === 'connected'}
+                              filesShared={config?.room?.files === true}
                               send={send}
                               colorOf={id => `var(--color-icon-${colorFor(id)})`}
                             />

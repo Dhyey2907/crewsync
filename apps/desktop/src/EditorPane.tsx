@@ -356,8 +356,10 @@ function FileEditor(props: {
       )}
       {note && (
         <HStack gap={2} vAlign="center" paddingInline={4} paddingBlockEnd={2}>
-          <Text type="supporting">{note}</Text>
-          <Button label="OK" size="sm" variant="ghost" onClick={() => setNote(null)} />
+          <StackItem size="fill" style={{minWidth: 0, overflowWrap: 'anywhere'}}>
+            <Text type="supporting">{note}</Text>
+          </StackItem>
+          <Button label="OK" size="sm" variant="ghost" style={{flexShrink: 0}} onClick={() => setNote(null)} />
         </HStack>
       )}
       <StackItem size="fill" ref={host} style={{minHeight: 0, minWidth: 0, overflow: 'hidden', display: error ? 'none' : undefined}} />
@@ -404,6 +406,8 @@ export default function EditorPane(props: {
   state: RoomState | null;
   myId: string | undefined;
   canSend: boolean;
+  /** Cursors go with file sharing: without it nobody else has these files to see them in. */
+  filesShared: boolean;
   send: (m: ClientMessage) => boolean;
   colorOf: (id: string) => string;
 }) {
@@ -425,14 +429,14 @@ export default function EditorPane(props: {
       ) : (
         <>
           <HStack gap={3} vAlign="center" paddingInlineEnd={4}>
-            <StackItem size="fill" style={{minWidth: 0, overflow: 'auto'}}>
+            <StackItem size="fill" style={{minWidth: 0, overflowX: 'auto', overflowY: 'hidden'}}>
               <TabList value={active ?? ''} onChange={props.open.show} size="sm" hasDivider={false}>
                 {files.map(f => (
                   <Tab key={f} label={dirty[f] ? `${short(f)} (not saved)` : short(f)} value={f} />
                 ))}
               </TabList>
             </StackItem>
-            {s && props.canSend && <Switch label="Show my crew where I am" value={s.shareCursor} onChange={v => change({shareCursor: v})} />}
+            {s && props.canSend && props.filesShared && <Switch label="Show my crew where I am" value={s.shareCursor} onChange={v => change({shareCursor: v})} />}
           </HStack>
           {files.map(f => (
             <StackItem key={f} size={f === active ? 'fill' : undefined} style={{minHeight: 0, display: f === active ? undefined : 'none'}}>
@@ -463,7 +467,7 @@ export function EditorSettings() {
       <Switch label="Code editor" description="Open and change project files by clicking them under Project files." value={s.editor} onChange={v => change({editor: v})} />
       <Switch
         label="Show my crew where I am"
-        description="In a file you have open: its name and your cursor, never what you type. Not for files CrewSync doesn't share, like .env."
+        description="In a file you have open: its name and your cursor, never what you type. Works while file sharing is on, and not for files CrewSync doesn't share, like .env."
         value={s.shareCursor}
         isDisabled={!s.editor}
         onChange={v => change({shareCursor: v})}
