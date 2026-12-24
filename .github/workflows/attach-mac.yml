@@ -1,0 +1,23 @@
+# One time: puts the DMGs of a finished Mac build on the 0.6.1 release, from GitHub to GitHub.
+name: Add the Mac DMGs to 0.6.1
+on:
+  push:
+    branches: [mac-build]
+    paths: [.github/workflows/attach-mac.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          gh run download 51593785532 -n crewsync-macos-15 -D a
+          gh run download 51593785532 -n crewsync-macos-15-intel -D b
+          find a b -name '*.dmg' | xargs ls -l
+          test "$(find a b -name '*.dmg' | wc -l)" = 2
+          gh release upload v0.6.1 $(find a b -name '*.dmg')
