@@ -1,7 +1,6 @@
-# Builds CrewSync for Mac and Linux and runs the tests there. It only runs when someone presses
-# "Run workflow" on GitHub, publishes nothing, and has never been run yet. The Mac build is not signed
-# by a registered developer: identity "-" only lets it open on
-# Apple-chip Macs for testing, after right-click, Open (see docs/groups/group-10.md).
+# Builds CrewSync for Mac (Apple chip and Intel) and Linux, runs the tests there, and opens the finished Mac app
+# once. It only runs when someone presses "Run workflow" on GitHub, and publishes nothing. The Mac build is not
+# signed by a registered developer: identity "-" lets it open after System Settings, Privacy & Security, Open Anyway.
 name: Mac and Linux (by hand)
 on: workflow_dispatch
 permissions:
@@ -12,7 +11,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: macos-latest, dist: 'dist:mac', extra: '-- -c.mac.identity=- -c.mac.hardenedRuntime=false'}
+          - {os: macos-15, dist: 'dist:mac', extra: '-- -c.mac.identity=- -c.mac.hardenedRuntime=false'}
+          - {os: macos-15-intel, dist: 'dist:mac', extra: '-- -c.mac.identity=- -c.mac.hardenedRuntime=false'}
           - {os: ubuntu-latest, dist: 'dist:linux'}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -24,6 +24,8 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
+      # Electron no longer downloads itself during npm ci.
+      - run: node node_modules/electron/install.js && ls node_modules/electron/dist
       - run: npm run typecheck
       # Some tests talk to a relay, so one runs on the build machine meanwhile.
       - run: |
@@ -38,4 +40,25 @@ jobs:
             apps/desktop/release/*.dmg
             apps/desktop/release/*.zip
             apps/desktop/release/*.AppImage
+          retention-days: 7
+      # The way someone installs it: open the DMG, copy the app, start it. The picture shows its window and terminal.
+      - name: Install from the DMG and open it
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach apps/desktop/release/*.dmg -mountpoint /tmp/dmg -nobrowse
+          cp -R /tmp/dmg/CrewSync.app /Applications/
+          hdiutil detach /tmp/dmg
+          codesign --verify --deep --strict --verbose=2 /Applications/CrewSync.app
+          mkdir -p /tmp/project
+          CREWSYNC_PROJECT=/tmp/project CREWSYNC_HOME=/tmp/home CREWSYNC_SELFTEST=1 CREWSYNC_SCREENSHOT=/tmp/window.png CREWSYNC_SCREENSHOT_DELAY=15000 /Applications/CrewSync.app/Contents/MacOS/CrewSync > /tmp/app.log 2>&1 &
+          for i in $(seq 60); do [ -s /tmp/window.png ] && break; sleep 1; done
+          cat /tmp/app.log
+          test -s /tmp/window.png
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'macOS'
+        with:
+          name: window-${{ matrix.os }}
+          path: |
+            /tmp/window.png
+            /tmp/app.log
           retention-days: 7
