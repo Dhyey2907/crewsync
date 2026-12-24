@@ -64,7 +64,7 @@ function usePlacement(el: React.RefObject<HTMLElement | null>): string | null {
         last = JSON.stringify(rect);
         window.crewsync.browser.place(rect.width > 1 && rect.height > 1 ? rect : null);
       }
-      const over = [...document.querySelectorAll('dialog[open], :popover-open')].some(o => {
+      const over = [...document.querySelectorAll('dialog[open], :popover-open, [data-over-browser]')].some(o => {
         const b = o.getBoundingClientRect();
         return b.width > 0 && b.height > 0 && b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top;
       });
@@ -198,7 +198,7 @@ export default function BrowserPanel(props: {
       <Divider />
       <StackItem size="fill" style={styles.row}>
         <HStack height="100%" gap={0}>
-          <StackItem size="fill" ref={page} style={styles.page}>
+          <StackItem size="fill" ref={page} style={styles.page} data-browser-page="">
             {isOpen ? (
               still && <img src={still} alt="" style={styles.still} />
             ) : (

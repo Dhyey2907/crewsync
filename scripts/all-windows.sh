@@ -11,7 +11,7 @@ if [ -z "$NO_BUILD" ]; then (cd apps/desktop && npm run build > ../../$L/build.l
 RELAY=$!
 trap 'taskkill //PID $(cat /proc/$RELAY/winpid 2>/dev/null) //T //F > /dev/null 2>&1' EXIT
 for i in $(seq 80); do curl -s -m 1 $CREWSYNC_RELAY/health > /dev/null && break; sleep 0.5; done
-[ $# = 0 ] && set -- member-keys layout extras-ai extras-see extras-together call-again more-plans+more-wait more-friends+more-safety more-links+more-page more-video+more-share eight g2-point g2-share g2-pictures g3-look-back g3-buttons quality-room chat-people g6-teamwork kickoff-templates tracking-seeded git-github look mini projects replay pair editor bridge-view phone-view typing-view host-team settings-fold
+[ $# = 0 ] && set -- member-keys layout more-tray extras-ai extras-see extras-together call-again more-plans+more-wait more-friends+more-safety more-links+more-page more-video+more-share eight g2-point g2-share g2-pictures g3-look-back g3-buttons quality-room chat-people g6-teamwork kickoff-templates tracking-seeded git-github look mini projects replay pair editor bridge-view phone-view typing-view host-team settings-fold
 for f in scripts/*.mjs; do cp $f "$V/_$(basename $f)"; done
 one() {
   local s=$1 dir file AS t=$SECONDS code

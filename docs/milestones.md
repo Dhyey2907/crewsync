@@ -572,3 +572,13 @@ with it, unsaved work was kept; without it, the same command threw it away.
 - The relay race was tried with made-up limit numbers, not with a plan that really ran low.
 - Low power mode switches and slows checks down; how much battery it saves was not measured.
 - Words and colours are only saved by CrewSync when their place in the code is certain. The rest goes to your AI.
+
+## 0.6.1: a floating message tray (2026-12-24)
+
+- The message box under your AI can float as a small tray over every page: drag it by its bar or use the arrow keys,
+  fold it, put it back. It stays whole inside the window and is where you left it after opening again.
+- The browser panel draws over the window's own content, so a tray dropped on it moves aside. Without room beside it,
+  the page is a still picture until the tray is moved.
+- Off to start with, and only in the new layout: Classic has no message box.
+
+**Proof:** `scripts/more-tray.mjs`.

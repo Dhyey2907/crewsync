@@ -6,7 +6,9 @@ import {Selector} from '@astryxdesign/core/Selector';
 import {HStack, VStack} from '@astryxdesign/core/Layout';
 import {Switch} from '@astryxdesign/core/Switch';
 import {looksSecret, type ClientMessage, type RoomState} from '@crewsync/shared';
+import {Text} from '@astryxdesign/core/Text';
 import {useLaptopSettings} from './Look';
+import FloatingTray, {FloatButton} from './FloatingTray';
 
 const MINE = 'mine';
 
@@ -18,10 +20,14 @@ export default function MessageBox(props: {
   say: (text: string) => void;
   /** The terminal your AI runs in. */
   terminal: string;
+  /** A tray over every page instead of the box under the terminal. */
+  isFloating: boolean;
+  onFloat: (on: boolean) => void;
 }) {
   const [draft, setDraft] = useState('');
   const [to, setTo] = useState(MINE);
   const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
   const [isTyping, setIsTyping] = useState(false);
   const others = (props.state?.members ?? []).filter(m => m.id !== props.myId && !m.hasLeft);
   // Someone who left can't be the one it goes to.
@@ -31,54 +37,70 @@ export default function MessageBox(props: {
   const secret = target === MINE ? null : looksSecret(draft);
   const nameOf = (id: string) => others.find(m => m.id === id)?.name ?? id;
 
+  // The tray floats over pages where the line above the terminal is out of sight, so it says it itself.
+  const say = (text: string) => {
+    setNote(text);
+    props.say(text);
+  };
+  const title = ai === 'waiting' ? 'Your AI is waiting for you' : isWorking ? 'Your AI is working' : 'Message';
+
   const submit = async (value: string) => {
     const text = value.trim();
     if (!text || secret || isTyping) return;
     setError(null);
+    setNote(null);
     if (target === MINE) {
       setIsTyping(true);
       setDraft('');
       const r = await window.crewsync.feedAi(props.terminal, text);
       setIsTyping(false);
-      if (r.ok) return void (r.note && props.say(r.note));
+      if (r.ok) return void (r.note ? say(r.note) : setNote('Typed into your terminal.'));
       setDraft(d => d || text); // nothing is lost when it could not be typed
       return setError(r.error ?? 'Your AI did not get it');
     }
     const message: ClientMessage = target === 'all' ? {type: 'chat', text} : target.startsWith('ai:') ? {type: 'chat', text, forAi: target.slice(3)} : {type: 'chat', text, to: target};
     if (!props.canSend || !props.send(message)) return setError('Not sent: the room is not connected.');
     setDraft('');
-    props.say(target === 'all' ? 'Sent to everyone. It is in Chat.' : target.startsWith('ai:') ? `Sent to ${nameOf(target.slice(3))}'s AI. The answer comes in Chat.` : `Sent to ${nameOf(target)} only. It is in Chat.`);
+    say(target === 'all' ? 'Sent to everyone. It is in Chat.' : target.startsWith('ai:') ? `Sent to ${nameOf(target.slice(3))}'s AI. The answer comes in Chat.` : `Sent to ${nameOf(target)} only. It is in Chat.`);
   };
 
   const placeholder = target === MINE ? 'Message your AI' : target === 'all' ? 'Message everyone in the room' : target.startsWith('ai:') ? `Message ${nameOf(target.slice(3))}'s AI` : `Message ${nameOf(target)}, only they see it`;
   return (
-    <ChatComposer
-      value={draft}
-      onChange={setDraft}
-      onSubmit={v => void submit(v)}
-      placeholder={placeholder}
-      elevation="none"
-      isStopShown={target === MINE && isWorking && !draft.trim()}
-      onStop={() => window.crewsync.pty.write(props.terminal, '\x1b')}
-      status={secret ? {type: 'error', message: `This looks like ${secret}. Messages are shared, so leave it out.`} : error ? {type: 'error', message: error} : undefined}
-      footerActions={
-        <HStack gap={2} vAlign="center">
-          <Selector
-            label="Send to"
-            isLabelHidden
-            size="sm"
-            value={target}
-            onChange={v => setTo(v ?? MINE)}
-            options={[
-              {value: MINE, label: 'Your AI', description: 'Typed into your terminal'},
-              ...others.map(m => ({value: `ai:${m.id}`, label: `${m.name}'s AI`, description: `The room can read it. Runs if ${m.name} allows it`})),
-              ...others.map(m => ({value: m.id, label: m.name, description: 'Only you and they see it'})),
-              ...(others.length ? [{value: 'all', label: 'Everyone in the room'}] : []),
-            ]}
-          />
-        </HStack>
-      }
-    />
+    <FloatingTray isFloating={props.isFloating} onFloat={props.onFloat} title={title}>
+      <ChatComposer
+        value={draft}
+        onChange={setDraft}
+        onSubmit={v => void submit(v)}
+        placeholder={placeholder}
+        elevation="none"
+        isStopShown={target === MINE && isWorking && !draft.trim()}
+        onStop={() => window.crewsync.pty.write(props.terminal, '\x1b')}
+        status={secret ? {type: 'error', message: `This looks like ${secret}. Messages are shared, so leave it out.`} : error ? {type: 'error', message: error} : undefined}
+        footerActions={
+          <HStack gap={2} vAlign="center">
+            <Selector
+              label="Send to"
+              isLabelHidden
+              size="sm"
+              value={target}
+              onChange={v => setTo(v ?? MINE)}
+              options={[
+                {value: MINE, label: 'Your AI', description: 'Typed into your terminal'},
+                ...others.map(m => ({value: `ai:${m.id}`, label: `${m.name}'s AI`, description: `The room can read it. Runs if ${m.name} allows it`})),
+                ...others.map(m => ({value: m.id, label: m.name, description: 'Only you and they see it'})),
+                ...(others.length ? [{value: 'all', label: 'Everyone in the room'}] : []),
+              ]}
+            />
+            {!props.isFloating && <FloatButton onClick={() => props.onFloat(true)} />}
+          </HStack>
+        }
+      />
+      {props.isFloating && note && !error && (
+        <Text type="supporting" color="secondary">
+          {note}
+        </Text>
+      )}
+    </FloatingTray>
   );
 }
 
@@ -86,8 +108,9 @@ export function MessageBoxSettings() {
   const [s, change] = useLaptopSettings();
   if (!s) return null;
   return (
-    <VStack>
+    <VStack gap={3}>
       <Switch label="Message box under your AI" description="Write to your AI, a teammate or their AI. Off: you type straight into the terminal." value={s.messageBox} onChange={v => change({messageBox: v})} />
+      <Switch label="Float the message box" description="A small tray over every page that you can drag anywhere in the window." value={s.messageFloat} isDisabled={!s.messageBox} onChange={v => change({messageFloat: v})} />
     </VStack>
   );
 }

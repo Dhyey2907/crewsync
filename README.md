@@ -43,7 +43,7 @@ only passes messages between you.
 - Pipelines between AIs, questions to a teammate's AI, and a choice of model for each task.
 - A code editor with live cursors, light mode, a small window in the tray, and all your projects on one page.
 - The room on your phone, and room news in Discord or Slack.
-- Your AI's terminal in the middle with a message box under it, everything else in a list on the left. The classic
+- Your AI's terminal in the middle with a message box under it (or floating over every page), everything else in a list on the left. The classic
   layout with tabs is one switch away in **App settings**.
 - Teach every AI in the room how you do something with shared skills, lend your AI to a friend for a while, and get
   told when an AI keeps failing at the same command.

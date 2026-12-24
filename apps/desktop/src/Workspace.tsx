@@ -435,7 +435,7 @@ export default function Workspace() {
   const [sideSpend, addSideSpend] = useSideSpend();
   const projects = useProjects();
   const openFiles = useOpenFiles();
-  const [laptop] = useLaptopSettings();
+  const [laptop, changeLaptop] = useLaptopSettings();
   const editorOn = !!laptop?.editor;
   const spentHere = useSpendToday(state, config?.identity?.id) + sideSpend;
   const spentToday = spentHere + projects.spentElsewhere; // the daily limit is for the person, not per project
@@ -1046,10 +1046,8 @@ export default function Workspace() {
             {!isAiPage && !isDockShut && <ResizeHandle direction="vertical" hasDivider isReversed isAlwaysVisible={false} resizable={bottomPanel.props} label="Resize terminal" />}
             {isDockShut && <Divider />}
             {termDock}
-            {isAiPage && laptop?.messageBox !== false && (
-              <Stack direction="vertical" paddingInline={4} paddingBlock={3} style={styles.column}>
-                <MessageBox state={state} myId={me?.id} canSend={status === 'connected'} send={send} say={setAiMessage} terminal={termTab === 'preview' ? 'mine' : termTab} />
-              </Stack>
+            {(isAiPage || laptop?.messageFloat) && laptop?.messageBox !== false && (
+              <MessageBox state={state} myId={me?.id} canSend={status === 'connected'} send={send} say={setAiMessage} terminal={termTab === 'preview' ? 'mine' : termTab} isFloating={!!laptop?.messageFloat} onFloat={on => changeLaptop({messageFloat: on})} />
             )}
           </Stack>
           {shownRight && <ResizeHandle direction="horizontal" hasDivider isReversed isAlwaysVisible={false} resizable={rightPanel.props} label="Resize side panel" />}

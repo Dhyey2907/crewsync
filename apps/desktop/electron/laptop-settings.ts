@@ -11,6 +11,8 @@ export type LaptopSettings = {
   layout: 'new' | 'classic';
   /** The box under your AI's terminal for writing to it, to teammates and to their AIs. */
   messageBox: boolean;
+  /** That box as a small tray floating over every page, instead of under the terminal. */
+  messageFloat: boolean;
   /** What the window's close button does. */
   onClose: 'ask' | 'tray' | 'quit';
   /** The small always-on-top crew window while CrewSync is minimised or in the tray. */
@@ -121,6 +123,7 @@ export const DEFAULTS: LaptopSettings = {
   accent: 'violet',
   layout: process.env.CREWSYNC_LAYOUT === 'classic' ? 'classic' : 'new', // the checks run both layouts
   messageBox: true,
+  messageFloat: false,
   onClose: 'ask',
   mini: true,
   record: false,
@@ -178,6 +181,7 @@ const ALLOWED: {[K in keyof LaptopSettings]: (v: unknown) => boolean} = {
   accent: v => (ACCENTS as readonly unknown[]).includes(v),
   layout: v => v === 'new' || v === 'classic',
   messageBox: v => typeof v === 'boolean',
+  messageFloat: v => typeof v === 'boolean',
   onClose: v => v === 'ask' || v === 'tray' || v === 'quit',
   mini: v => typeof v === 'boolean',
   record: v => typeof v === 'boolean',
