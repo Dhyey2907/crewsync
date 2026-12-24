@@ -1,0 +1,71 @@
+// The demo video maker: records the running app with a title and captions, and saves a video that really plays.
+import {existsSync, readFileSync, statSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {btn, check, clickInPage, createRoom, EV, finish, inPage, makeApp, open, P, ROOT, shoot, standIn, until, wait} from './_g2-common.mjs';
+const A = 'ana7';
+makeApp(A, 5400);
+const ana = await open(A, standIn());
+ana.win.setDefaultTimeout(9000); ana.win.on('pageerror', e => check(`page error: ${e.message}`, false));
+await ana.app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setContentSize(1360, 840));
+await createRoom(ana, 'Ana');
+const target = `${ROOT}/test-folders/${A}/home/demo`;
+await ana.app.evaluate(({dialog}, f) => { dialog.showSaveDialog = async o => { globalThis.asked = o.defaultPath; return {canceled: false, filePath: `${f}.${o.filters[0].extensions[0]}`}; }; }, target);
+const sees = (t, ms = 9000) => ana.win.getByText(t).first().waitFor({timeout: ms}).then(() => true, () => false);
+const more = async item => { await btn(ana, 'More').last().click(); await ana.win.getByRole('menuitem', {name: item}).click(); };
+await btn(ana, 'Browser').or(ana.win.getByRole('tab', {name: 'Browser'})).first().click();
+await btn(ana, 'Start the app').click();
+check('The app runs', await until(() => inPage(ana, 'document.title'), 25000));
+await more('Record a demo video');
+await ana.win.getByRole('textbox', {name: 'Title at the start'}).fill('Trip planner, our first app');
+await ana.win.getByRole('textbox', {name: 'Captions, one on each line'}).fill('This is where your trips are\n\nAdd a new one with one click');
+// Something else lies over the window, as when you switch to another program for a moment.
+await ana.app.evaluate(({BrowserWindow}) => { const m = BrowserWindow.getAllWindows()[0]; const c = new BrowserWindow({...m.getBounds(), frame: false, focusable: false, show: false, backgroundColor: '#444', title: 'cover'}); c.setAlwaysOnTop(true); c.showInactive(); globalThis.cover = c; });
+await wait(800);
+await btn(ana, 'Start recording').click();
+check('It says that it records', await sees(/^Recording, 0:0/));
+await wait(2600);
+await btn(ana, 'Next caption').click();
+check('The first caption shows', await sees('Caption now: This is where your trips are'));
+await wait(1500);
+await clickInPage(ana, 'input'); await wait(700);
+await btn(ana, 'Next caption').click(); await wait(900);
+await clickInPage(ana, 'button'); await wait(900);
+await ana.app.evaluate(() => globalThis.cover.destroy());
+await shoot(ana, 'more-recording');
+await btn(ana, 'Hide the caption').click(); await wait(600);
+await btn(ana, 'Stop and save…').click();
+check('It is saved', await sees(/^Video saved as/, 15000));
+const file = [`${target}.mp4`, `${target}.webm`].find(existsSync);
+check('as a real file with a fitting name', !!file && statSync(file).size > 30_000 && /demo\.(mp4|webm)$/.test(await ana.app.evaluate(() => globalThis.asked)), file && `${Math.round(statSync(file).size / 1000)} KB, ${file.split('.').pop()}`);
+// Played back in the window: how long it is, and what can be seen in it.
+const data = readFileSync(file).toString('base64');
+const seen = await ana.app.evaluate(async ({BrowserWindow}, {data, type}) => {
+  const w = new BrowserWindow({show: false, webPreferences: {offscreen: true}});
+  await w.loadURL('about:blank');
+  const r = await w.webContents.executeJavaScript(`(async () => {
+    const v = document.createElement('video'); v.muted = true;
+    v.src = URL.createObjectURL(new Blob([Uint8Array.from(atob('${data}'), c => c.charCodeAt(0))], {type: '${type}'}));
+    await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('does not play')); });
+    if (!isFinite(v.duration)) { v.currentTime = 1e6; await new Promise(r => v.ondurationchange = () => isFinite(v.duration) && r()); }
+    const c = document.createElement('canvas'); c.width = 1280; c.height = 720; const g = c.getContext('2d', {willReadFrequently: true});
+    const at = async t => { v.currentTime = t; await new Promise(r => v.onseeked = r); g.drawImage(v, 0, 0); return c.toDataURL('image/jpeg', .8); };
+    const light = (x, y, w, h) => { const d = g.getImageData(x, y, w, h).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 180) n++; return n; };
+    const out = {seconds: v.duration, w: v.videoWidth, h: v.videoHeight};
+    out.a = await at(1); out.titleWords = light(200, 300, 880, 120); out.titleBar = light(0, 640, 1280, 80);
+    out.b = await at(3.6); out.page = light(300, 0, 680, 620); out.caption = light(0, 640, 1280, 80);
+    out.c = await at(v.duration - .15); out.noCaption = light(0, 640, 1280, 80);
+    return out;
+  })()`);
+  w.destroy();
+  return r;
+}, {data, type: file.endsWith('mp4') ? 'video/mp4' : 'video/webm'});
+const {writeFileSync} = await import('node:fs');
+for (const [k, n] of [['a', 'title'], ['b', 'caption'], ['c', 'end']]) writeFileSync(`${EV}/more-video-${n}.jpg`, Buffer.from(seen[k].split(',')[1], 'base64'));
+check('It plays, as long as the recording was', seen.seconds > 6 && seen.seconds < 25 && seen.w === 1280 && seen.h === 720, `${seen.seconds.toFixed(1)} s, ${seen.w}x${seen.h}`);
+check('It starts with the title', seen.titleWords > 1500 && seen.titleBar === 0, `${seen.titleWords}`);
+check('then shows the app with the caption', seen.page > 100_000 && seen.caption > 300, `${seen.page}, ${seen.caption}`);
+check('and no caption once it is hidden', seen.noCaption < 40, `${seen.noCaption}`);
+await ana.win.evaluate(() => window.crewsync.laptop.set({demoVideo: false}));
+await btn(ana, 'More').last().click();
+check('Switched off, it is gone from the menu', !(await ana.win.getByRole('menuitem', {name: 'Record a demo video'}).count()));
+await finish(ana);

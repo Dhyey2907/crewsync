@@ -123,7 +123,7 @@ export function parseCommand(command, isPowerShell) {
 const baseName = w => w.replace(/\\/g, '/').split('/').pop().toLowerCase().replace(/\.(exe|cmd|bat|ps1)$/, '');
 
 /** Takes here-documents out (their text isn't commands) and returns the ones fed to a script or a shell. */
-function cutHeredocs(command) {
+export function cutHeredocs(command) {
   const fed = [];
   const rest = command.replace(/^(.*?)<<-?[ \t]*(['"]?)(\w+)\2(.*)\n([\s\S]*?)(?:^[ \t]*\3[ \t]*$|$(?![\s\S]))/gm, (_all, before, _q, _tag, after, body) => {
     const name = baseName(before.split(/[;&|]/).pop().trim().split(/\s+/)[0] ?? '');

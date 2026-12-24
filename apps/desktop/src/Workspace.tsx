@@ -43,7 +43,7 @@ import Terminal from './Terminal';
 import NotesPanel from './NotesPanel';
 import WatchTerminal from './WatchTerminal';
 import {HandoffButton, HandoffInbox} from './Handoffs';
-import {aiLine, autoNextOn, BackupNotices, ChatPanel, setAutoNextOn, SplitWorkButton, autoWorkPrompt, usageText, useAiWaiting, useAutoNext, useAutoWork, useOnlineNotices, useSpendToday} from './Together';
+import {aiLine, autoNextOn, BackupNotices, ChatPanel, setAutoNextOn, setTakesSmall, takesSmall, SplitWorkButton, autoWorkPrompt, usageText, useAiWaiting, useAutoNext, useAutoWork, useOnlineNotices, useSpendToday} from './Together';
 import {InviteButton, JoinOrCreate, SharingPanel, WelcomeName} from './RoomAccess';
 import {InviteRule, PersonMenu} from './Team';
 import {Banner} from '@astryxdesign/core/Banner';
@@ -52,7 +52,8 @@ import {Badge} from '@astryxdesign/core/Badge';
 import {Card} from '@astryxdesign/core/Card';
 import {Grid} from '@astryxdesign/core/Grid';
 import {clashes, TERM_CHUNK_LIMIT, type ClientMessage, type RoomState} from '@crewsync/shared';
-import BoardPanel from './BoardPanel';
+import BoardPanel, {SmallFixes} from './BoardPanel';
+import {PlanNotices, RaceNotice, usePlanAnswers, useWatches} from './Plans';
 import {PhoneSettings} from './PhoneSettings';
 import {BridgeSettings, useBridge} from './BridgeSettings';
 import ChatSettings from './ChatSettings';
@@ -76,7 +77,7 @@ import {useExpertAnswers, useSideSpend} from './AskExpert';
 import {boardPrompt, StartTaskDialog, useCosts, type ToStart} from './StartTask';
 import {Switch} from '@astryxdesign/core/Switch';
 import {LookSettings, shownLayout, useLaptopSettings} from './Look';
-import {AiExtraSettings, SeeSettings, TogetherSettings} from './ExtraSettings';
+import {AiExtraSettings, AppToolSettings, SeeSettings, TogetherSettings} from './ExtraSettings';
 import ExplorePage from './Explore';
 import {useShelf} from './Shelf';
 import DrawingPage, {useDrawingPicture} from './Drawing';
@@ -418,7 +419,7 @@ export default function Workspace() {
     if (jump.kind === 'chat' || jump.kind === 'poll' || jump.kind === 'note') {
       setView(jump.kind === 'note' ? 'notes' : 'chat');
       if (startPanel.isCollapsed) startPanel.expand();
-    } else setCenterTab(jump.kind === 'task' ? 'board' : 'room');
+    } else setCenterTab(jump.kind === 'task' ? 'board' : jump.kind === 'told' ? 'explore' : jump.kind === 'log' ? 'room' : 'teamwork');
   }, [jump]);
   // A task a teammate's AI hands over is typed into your terminal, so open it to show your AI starting.
   const autoSay = useCallback((text: string) => {
@@ -459,6 +460,11 @@ export default function Workspace() {
   const [autoNext, setAutoNext] = useState(false);
   useEffect(() => setAutoNext(config?.room ? autoNextOn(config.room.roomId) : false), [config?.room?.roomId]);
   useAutoNext(state, config?.identity?.id, config?.room, autoNext, status === 'connected', send, autoSay, spentToday, ranOn);
+  const [small, setSmall] = useState(false);
+  useEffect(() => setSmall(config?.room ? takesSmall(config.room.roomId) : false), [config?.room?.roomId]);
+  useAutoNext(state, config?.identity?.id, config?.room, small && !autoNext && !!laptop?.smallLane, status === 'connected', send, autoSay, spentToday, ranOn, true);
+  usePlanAnswers(state, config?.identity?.id, autoSay);
+  const watches = useWatches(state, config?.identity?.id, !!laptop?.watching, autoSay);
   const quality = useQuality(state, config?.identity?.id, config?.room, status === 'connected', send);
 
   const me = config?.identity;
@@ -528,13 +534,16 @@ export default function Workspace() {
               {isNew && <MessageBoxSettings />}
               <TraySettings />
             </SettingsSection>
-            <SettingsSection id="extra-ai" title="AI helpers" about="Skills, borrowing an AI, stuck alarm, practice mode">
+            <SettingsSection id="extra-ai" title="AI helpers" about="Skills, borrowing an AI, plans, small fixes, risky commands">
               <AiExtraSettings />
             </SettingsSection>
-            <SettingsSection id="extra-see" title="Seeing the project" about="Explore, why is this here">
+            <SettingsSection id="extra-see" title="Seeing the project" about="Explore, changes in plain words, unused files, search">
               <SeeSettings />
             </SettingsSection>
-            <SettingsSection id="extra-together" title="Calls, drawing and previews" about="Voice, screens, drawing board, image shelf, preview link">
+            <SettingsSection id="extra-app" title="Tools for your running app" about="Errors, broken links, words, colours, slow internet">
+              <AppToolSettings />
+            </SettingsSection>
+            <SettingsSection id="extra-together" title="Calls, drawing and previews" about="My list, voice, screens, drawing board, image shelf, preview link">
               <TogetherSettings />
             </SettingsSection>
             <SettingsSection id="saving" title="Projects and saving" about="Where projects go, autosave, older versions">
@@ -621,7 +630,7 @@ export default function Workspace() {
             {state && me && members.length > 0 && (
               <HStack gap={2} vAlign="center">
                 <CallButton use={call} canSend={status === 'connected'} hasOthers={members.length > 1} />
-                <RoomSearch state={state} myId={me.id} />
+                <RoomSearch state={state} myId={me.id} onOpen={editorOn ? p => (openFiles.open(p), setCenterTab('editor')) : undefined} />
                 <SplitWorkButton state={state} myId={me.id} canSend={status === 'connected'} send={send} />
                 <HandoffButton state={state} myId={me.id} canSend={status === 'connected'} send={send} />
                 <InviteButton isDisabled={status !== 'connected' || (!!state.hostOnlyInvites && state.host !== me.id)} />
@@ -656,6 +665,8 @@ export default function Workspace() {
                         {config?.room && <GuardrailNotices state={state} myId={me?.id} canSend={status === 'connected'} send={send} guard={guard} onReadRules={() => setView('rules')} onSay={setAiMessage} />}
                         <CallBar use={call} state={state} canSend={status === 'connected'} />
                         {state && me && <LendAndStuckNotices state={state} myId={me.id} canSend={status === 'connected'} send={send} />}
+                        {state && me && <PlanNotices state={state} myId={me.id} canSend={status === 'connected'} send={send} />}
+                        {state && me && <RaceNotice state={state} myId={me.id} canSend={status === 'connected'} send={send} say={autoSay} />}
                         {state && <AiMessageAsk ask={aiAsk} state={state} />}
                               {aiWaiting && (
                                 <VStack paddingInline={4} paddingBlockStart={4}>
@@ -735,8 +746,8 @@ export default function Workspace() {
                             <DrawingPage state={state} myId={me?.id} canSend={status === 'connected'} send={send} onAi={text => (setTermTab('mine'), autoSay(text))} />
                           ) : centerTab === 'explore' && laptop?.explore ? (
                             <ExplorePage state={state} myId={me?.id} canSend={status === 'connected'} send={send} onOpen={editorOn ? p => (openFiles.open(p), setCenterTab('editor')) : undefined} onAi={text => (setTermTab('mine'), autoSay(text))} />
-                          ) : centerTab === 'teamwork' && hasTeamwork(tw, laptop) && state && me && status !== 'no-room' ? (
-                            <TeamworkPanel state={state} myId={me.id} settings={tw} canSend={status === 'connected'} send={send} lastError={lastError} onStart={setToStart} onInserted={() => autoSay("It's in your AI's input box. Read it and press Enter to send it.")} />
+                          ) : centerTab === 'teamwork' && hasTeamwork(tw, laptop, !!state?.extras?.plans?.length) && state && me && status !== 'no-room' ? (
+                            <TeamworkPanel state={state} myId={me.id} settings={tw} canSend={status === 'connected'} send={send} lastError={lastError} onStart={setToStart} watches={watches} onInserted={() => autoSay("It's in your AI's input box. Read it and press Enter to send it.")} />
                           ) : centerTab === 'board' && state && me && status !== 'no-room' ? (
                             <VStack gap={0}>
                               {config?.room && (
@@ -751,6 +762,11 @@ export default function Workspace() {
                                     }}
                                   />
                                 </HStack>
+                              )}
+                              {config?.room && laptop?.smallLane && (
+                                <VStack paddingInline={4} paddingBlockStart={4} style={{maxWidth: 640}}>
+                                  <SmallFixes state={state} canSend={status === 'connected'} send={send} takes={small} onTakes={v => (setTakesSmall(config.room!.roomId, v), setSmall(v))} />
+                                </VStack>
                               )}
                               <HStack paddingInline={4} paddingBlockStart={4}>
                                 <KickoffButton state={state} myId={me.id} canSend={status === 'connected'} send={send} />
@@ -944,7 +960,7 @@ export default function Workspace() {
       {id: 'chat', label: 'Chat', icon: ChatBubbleLeftRightIcon},
       {id: 'board', label: 'Board', icon: ViewColumnsIcon, count: todo},
       {id: 'progress', label: 'Progress', icon: ChartBarIcon},
-      ...(hasTeamwork(tw, laptop) ? [{id: 'teamwork', label: 'Teamwork', icon: PuzzlePieceIcon}] : []),
+      ...(hasTeamwork(tw, laptop, !!state?.extras?.plans?.length) ? [{id: 'teamwork', label: 'Teamwork', icon: PuzzlePieceIcon}] : []),
       ...(laptop?.drawing ? [{id: 'drawing', label: 'Drawing', icon: PencilIcon}] : []),
       ...(laptop?.explore ? [{id: 'explore', label: 'Explore', icon: MapIcon}] : []),
       {id: 'terminals', label: 'Terminals', icon: WindowIcon, count: sharers.length},
@@ -1174,7 +1190,7 @@ export default function Workspace() {
                           />
                           {browserOn() && <Tab label="Browser" value="browser" />}
                           <Tab label="Progress" value="progress" />
-                          {hasTeamwork(tw, laptop) && <Tab label="Teamwork" value="teamwork" />}
+                          {hasTeamwork(tw, laptop, !!state?.extras?.plans?.length) && <Tab label="Teamwork" value="teamwork" />}
                           {laptop?.drawing && <Tab label="Drawing" value="drawing" />}
                           {laptop?.explore && <Tab label="Explore" value="explore" />}
                           <Tab label="Terminals" value="terminals" endContent={sharers.length ? <Badge label={String(sharers.length)} /> : undefined} />

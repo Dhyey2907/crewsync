@@ -1,0 +1,77 @@
+// Changing words by clicking them, and trying other colours and fonts, on a real running app.
+import {readFileSync, writeFileSync} from 'node:fs';
+import {btn, check, clickInPage, createRoom, EV, finish, inPage, makeApp, open, P, shoot, standIn, typed, until, wait} from './_g2-common.mjs';
+const A = 'ana6';
+makeApp(A, 5399);
+const root = P(A);
+const file = f => readFileSync(`${root}/public/${f}`, 'utf8');
+writeFileSync(`${root}/public/style.css`, ':root{--main-green:#0b6b57}body{font:18px/1.5 system-ui;margin:0;background:#fdfaf5;color:#2b2622}main{max-width:640px;margin:40px auto;padding:0 24px}h1{color:var(--main-green)}button{background:rgb(11, 107, 87);color:#fff;border-radius:8px;padding:8px 14px;border:0}code{font-family:monospace}');
+writeFileSync(`${root}/public/app.js`, "document.getElementById('js').textContent = 'Hello ' + 3 + ' friends';\n");
+const ana = await open(A, standIn());
+ana.win.setDefaultTimeout(9000); ana.win.on('pageerror', e => check(`page error: ${e.message}`, false));
+await ana.app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setContentSize(1360, 840));
+await createRoom(ana, 'Ana');
+const set = c => ana.win.evaluate(x => window.crewsync.laptop.set(x), c);
+const sees = (t, ms = 9000) => ana.win.getByText(t).first().waitFor({timeout: ms}).then(() => true, () => false);
+const more = async item => { await btn(ana, 'More').last().click(); await ana.win.getByRole('menuitem', {name: item}).click(); };
+const type = (text, end) => ana.app.evaluate(async ({webContents}, {text, end}) => {
+  const wc = webContents.getAllWebContents().find(c => /^https?:/.test(c.getURL()));
+  await new Promise(r => setTimeout(r, 150));
+  await wc.insertText(text);
+  for (const t of ['keyDown', 'keyUp']) wc.sendInputEvent({type: t, keyCode: end});
+}, {text, end});
+const css = (sel, p) => inPage(ana, `getComputedStyle(document.querySelector(${JSON.stringify(sel)})).getPropertyValue('${p}')`);
+await btn(ana, 'Browser').or(ana.win.getByRole('tab', {name: 'Browser'})).first().click();
+await btn(ana, 'Start the app').click();
+check('The app runs', await until(() => inPage(ana, 'document.title'), 25000));
+
+// ---- words ----
+await more('Change words'); await wait(700);
+await clickInPage(ana, 'h1'); await type('Trip planner & <friends>', 'Return');
+check('The words change in the page', await until(() => inPage(ana, "document.querySelector('h1').textContent").then(t => t === 'Trip planner & <friends>')));
+check('and it says where they are in the code', await sees('public/index.html, line 6'));
+await clickInPage(ana, '#js'); await type('Hello 4 friends', 'Return');
+check('Words the code puts together are for the AI', await sees('Not in the code as it stands here: one for your AI'));
+await clickInPage(ana, 'button'); await type('Never', 'Escape');
+check('Esc leaves the words alone, and the button was never pressed', (await inPage(ana, "document.querySelector('button').textContent + location.pathname")) === 'Add trip/');
+check('Nothing is in the code yet', /<h1>Trip planer<\/h1>/.test(file('index.html')));
+await shoot(ana, 'more-words');
+await btn(ana, 'Save 1 change in the code').click();
+check('Saved, written so it stays text', await until(() => /<h1>Trip planner &amp; &lt;friends&gt;<\/h1>/.test(file('index.html'))));
+check('and it says how to go back', await sees(/1 change saved in the code/));
+await btn(ana, 'Give 1 change to my AI').click();
+check('The other one goes to the AI', await until(() => /(START|LINE) .*Hello 3 friends[\'"]+ becomes [\'"]+Hello 4 friends.*Change only these words/.test(typed(A)), 25000));
+await btn(ana, 'Done').click();
+await btn(ana, 'Reload').click();
+check('After a reload the new words are there', await until(() => inPage(ana, "document.querySelector('h1').textContent").then(t => t === 'Trip planner & <friends>')));
+
+// ---- colours ----
+await more('Colours and fonts');
+const green = ana.win.getByLabel('main green', {exact: true});
+check('The colours of the page are listed by name', await green.waitFor({timeout: 9000}).then(() => true, () => false));
+await green.fill('#aa3300');
+check('A new colour shows at once, everywhere it is used', await until(async () => (await css('h1', 'color')) === 'rgb(170, 51, 0)' && (await css('button', 'background-color')) === 'rgb(170, 51, 0)'));
+check('without touching the code', file('style.css').includes('#0b6b57'));
+const slide = async (name, key, n) => { const s = ana.win.getByRole('slider', {name}); await s.focus(); for (let i = 0; i < n; i++) await ana.win.keyboard.press(key); };
+await slide('Text size', 'ArrowRight', 4);
+check('Text gets bigger', await until(async () => parseFloat(await css('body', 'font-size')) > 21));
+await slide('Round corners', 'ArrowRight', 10);
+check('Corners get rounder', await until(async () => (await css('button', 'border-radius')) === '16px'));
+await ana.win.getByRole('combobox', {name: 'Font'}).click(); await ana.win.getByRole('option', {name: 'Like a book'}).click();
+check('The font changes', await until(async () => /Georgia/.test(await css('h1', 'font-family'))));
+await shoot(ana, 'more-tuner');
+await btn(ana, 'Save the colours in the code').click();
+check('The colours are saved in the code', await until(() => (file('style.css').match(/#aa3300/g) ?? []).length === 2 && !/0b6b57|11, 107/.test(file('style.css'))));
+check('and nothing else in that file changed', file('style.css').includes('background:#fdfaf5;color:#2b2622') && file('style.css').includes('font:18px/1.5 system-ui'));
+check('The rest stays in view after the reload', await until(async () => (await css('button', 'border-radius')) === '16px' && (await css('h1', 'color')) === 'rgb(170, 51, 0)', 9000));
+await btn(ana, 'Have my AI put it in the code').click();
+check('and goes to the AI', await until(() => /LINE .*all text 120% of the size.*rounded corners 200%.*Georgia/.test(typed(A)), 15000));
+await btn(ana, 'Back to how it was').click();
+check('One click shows it as it was', await until(async () => (await css('button', 'border-radius')) === '8px' && (await css('body', 'font-size')) === '18px'));
+await slide('Text size', 'ArrowRight', 4);
+await until(async () => parseFloat(await css('body', 'font-size')) > 21);
+await set({tuner: false, textEdit: false});
+check('Switched off, the page is as it was', await until(async () => (await css('body', 'font-size')) === '18px'));
+await btn(ana, 'More').last().click();
+check('and both are gone from the menu', !(await ana.win.getByRole('menuitem', {name: /Change words|Colours/}).count()));
+await finish(ana);

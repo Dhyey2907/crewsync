@@ -549,3 +549,26 @@ type check and all tests after every merge. What each group does, its switches a
 
 **Proof:** `scripts/layout.mjs`, `extras-ai.mjs`, `extras-see.mjs`, `extras-together.mjs`, and all older window
 checks on both layouts.
+
+## 0.6.0: twenty more ideas (2026-12-24)
+
+- **AIs together.** Plan check, relay race (passes work on near the plan limit), "tell me when", small fixes lane.
+- **You and your friends.** My list (private), "Explain it to me", search in files too, changes in plain words.
+- **Safety.** Unused files, "What if I change this?", risky commands explained, error catcher.
+- **Your running app.** Broken link finder, slow internet, change words by clicking them, colours and fonts.
+- **Sharing.** Demo video, project page, templates, low power mode.
+- **Found and fixed:** Electron's network slowdown leaves localhost alone, so slow internet goes through the page's
+  developer tools channel. A canvas that records itself stands still while the window is covered, so both videos now
+  hand over their pictures one by one. A preview in a locked frame of its own process stayed blank.
+- **Silent calls, also in 0.5.0:** when both laptops started a call at the same moment, 3 of 10 first calls connected
+  without sound or picture. The side that gives way now begins anew: 12 of 12 worked (`scripts/call-again.mjs`).
+
+**Proof:** `scripts/more-*.mjs` (two run side by side), and `scripts/real-plan.mjs` with a real Claude Code: it posted
+a plan, changed nothing before the yes, and did the work after it. The risky command warning was tried the same way:
+with it, unsaved work was kept; without it, the same command threw it away.
+
+**Not covered**
+
+- The relay race was tried with made-up limit numbers, not with a plan that really ran low.
+- Low power mode switches and slows checks down; how much battery it saves was not measured.
+- Words and colours are only saved by CrewSync when their place in the code is certain. The rest goes to your AI.

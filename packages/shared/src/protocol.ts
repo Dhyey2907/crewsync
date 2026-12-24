@@ -66,6 +66,7 @@ export type BoardTask = {
   model?: ModelName; // a suggestion: whoever takes it decides
   result?: string; // what came out of it, in the words of whoever finished it
   pipe?: string; // the pipeline this is a step of
+  small?: boolean; // a tiny fix: goes to whichever AI takes small fixes and is free
 };
 
 export const ROLES = ['Frontend', 'Backend', 'Tests', 'Design', 'Docs'] as const;
@@ -251,7 +252,7 @@ export type ClientMessage =
   | TrackingMessage
   | {type: 'leave'} // stop being in this room: claims released, handoffs closed, reconnects refused
   | {type: 'remove_member'; member: string} // host only: take someone out of the room
-  | {type: 'board_add'; title: string; detail?: string; kind: 'task' | 'bug'; role?: string; issue?: IssueRef; model?: ModelName}
+  | {type: 'board_add'; title: string; detail?: string; kind: 'task' | 'bug'; role?: string; issue?: IssueRef; model?: ModelName; small?: boolean}
   | {type: 'board_take'; id?: string} // no id: the next free task, matching this person's role first, bugs first
   | {type: 'board_done'; id: string; result?: string}
   | {type: 'board_drop'; id: string} // give a task back: it is free again
@@ -392,7 +393,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       if (m.kind !== 'task' && m.kind !== 'bug') return null;
       if (m.role !== undefined && !str(m.role, 40)) return null;
       if (parseIssueRef(m.issue) === null) return null;
-      return {type: 'board_add', title: (m.title as string).trim(), kind: m.kind, ...(typeof m.detail === 'string' && m.detail.trim() ? {detail: m.detail.trim()} : {}), ...(typeof m.role === 'string' && m.role ? {role: m.role} : {}), ...(m.issue ? {issue: parseIssueRef(m.issue)!} : {}), ...(isModel(m.model) ? {model: m.model} : {})};
+      return {type: 'board_add', title: (m.title as string).trim(), kind: m.kind, ...(typeof m.detail === 'string' && m.detail.trim() ? {detail: m.detail.trim()} : {}), ...(typeof m.role === 'string' && m.role ? {role: m.role} : {}), ...(m.issue ? {issue: parseIssueRef(m.issue)!} : {}), ...(isModel(m.model) ? {model: m.model} : {}), ...(m.small === true ? {small: true} : {})};
     case 'board_take':
       if (m.id !== undefined && !str(m.id, 64)) return null;
       return {type: 'board_take', ...(typeof m.id === 'string' ? {id: m.id} : {})};

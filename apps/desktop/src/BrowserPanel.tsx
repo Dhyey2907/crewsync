@@ -2,6 +2,8 @@
 // what to change, and send the marks to your own AI, a teammate or the board.
 import {AppShareControls, AppShareNote} from './AppShare';
 import {AppExtras} from './RunningApp';
+import AppErrors from './AppErrors';
+import {useAppTools} from './AppTools';
 import {useEffect, useRef, useState, type CSSProperties} from 'react';
 import {HStack, StackItem, VStack} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
@@ -104,6 +106,7 @@ export default function BrowserPanel(props: {
   const [note, setNote] = useState<string | null>(null);
   const [marks, setMarksState] = useState<Marked[]>(keptMarks);
   const [isSending, setIsSending] = useState(false);
+  const tools = useAppTools({view, state: props.state, canSend: props.canSend, send: props.send, onAi: props.onAi, say: setNote});
   const setMarks = (f: (m: Marked[]) => Marked[]) => {
     keptMarks = f(keptMarks);
     setMarksState(keptMarks);
@@ -180,13 +183,15 @@ export default function BrowserPanel(props: {
           {view?.picking ? 'Picking' : 'Pick'}
         </ToggleButton>
         <AppShareControls view={view} state={props.state} canShare={props.canSend} say={setNote} />
-        <AppExtras view={view} say={setNote} onAi={props.onAi} />
+        <AppErrors state={props.state} canSend={props.canSend} send={props.send} onAi={props.onAi} say={setNote} />
+        <AppExtras view={view} say={setNote} onAi={props.onAi} tools={tools.items} />
+        {tools.dialog}
       </HStack>
       <AppShareNote view={view} state={props.state} />
-      {(note || view?.picking) && (
+      {(note || view?.picking || tools.hint) && (
         <HStack paddingInline={3} paddingBlockEnd={2}>
           <Text type="supporting" color="secondary">
-            {view?.picking ? 'Click the parts you want changed. Press Esc or Pick again to stop.' : note}
+            {view?.picking ? 'Click the parts you want changed. Press Esc or Pick again to stop.' : [tools.hint, note].filter(Boolean).join(' ')}
           </Text>
         </HStack>
       )}
@@ -209,7 +214,15 @@ export default function BrowserPanel(props: {
               />
             )}
           </StackItem>
-          {marks.length > 0 && (
+          {tools.panel && (
+            <>
+              <Divider orientation="vertical" />
+              <VStack gap={4} padding={3} style={styles.marks}>
+                {tools.panel}
+              </VStack>
+            </>
+          )}
+          {!tools.panel && marks.length > 0 && (
             <>
               <Divider orientation="vertical" />
               <VStack gap={4} padding={3} style={styles.marks}>

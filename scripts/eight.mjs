@@ -151,7 +151,7 @@ check('No secret in the versions kept', !(await ana.win.evaluate(() => window.cr
 // ---- several terminals ----
 if (await btn(ana, 'Show terminal').isVisible()) await btn(ana, 'Show terminal').click();
 await btn(ana, 'New terminal').click();
-check('A second terminal opens, only for me', (await sees(ana, 'Terminal 2')) && (await sees(ana, 'Only you can see this')));
+check('A second terminal opens, only for me', (await sees(ana, 'Terminal 2')) && (await sees(ana, /^(Only you can see this|Private)$/)));
 await btn(ana, 'New terminal').click();
 await wait(2500);
 await ana.win.evaluate(f => { window.crewsync.pty.write('extra-2', `echo second > "${f}/t2.txt"\r`); window.crewsync.pty.write('extra-3', 'ping -n 60 127.0.0.1\r'); }, T);

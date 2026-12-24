@@ -41,6 +41,20 @@ export function useOpenFiles(): OpenFiles {
   return {files, active, open, close, show: setActive};
 }
 
+/** "Show me line 12 of this file": done once the file is open. */
+const wanted = new Map<string, number>();
+export function goToLine(path: string, line: number) {
+  wanted.set(path, line);
+  window.dispatchEvent(new Event('crewsync-line'));
+}
+function showWanted(v: EditorView | null, path: string) {
+  const line = wanted.get(path);
+  if (!v || !line) return;
+  wanted.delete(path);
+  const at = v.state.doc.line(Math.min(line, v.state.doc.lines));
+  v.dispatch({selection: {anchor: at.from, head: at.to}, effects: EditorView.scrollIntoView(at.from, {y: 'center'})});
+}
+
 /** Where teammates are, as their CrewSync tells it. Someone who goes offline is nowhere. */
 /** Where everyone is, kept between pages: a page that opens later shows it at once. */
 let lastPlaces: Record<string, Place> = {};
@@ -265,6 +279,7 @@ function FileEditor(props: {
         }),
       });
       view.current = v;
+      showWanted(v, path);
       touched();
       tellCursor();
     });
@@ -297,6 +312,12 @@ function FileEditor(props: {
       view.current = null;
     };
   }, [path, keepDraft, lock, newOnDisk, save, saveSoon, touched]);
+
+  useEffect(() => {
+    const show = () => showWanted(view.current, path);
+    window.addEventListener('crewsync-line', show);
+    return () => window.removeEventListener('crewsync-line', show);
+  }, [path]);
 
   const isLocked = !!claim;
   useEffect(() => {

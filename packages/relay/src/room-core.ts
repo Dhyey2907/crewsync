@@ -369,7 +369,7 @@ export class RoomCore {
         const secret = looksSecret(`${msg.title}\n${msg.detail ?? ''}`);
         if (secret) return {replies: [{to: 'sender', msg: {type: 'error', message: `Not added: it looks like it contains ${secret}.`}}], memberId};
         if (this.state.board!.some(t => t.status !== 'done' && sameIssue(t.issue, msg.issue))) return {replies: [{to: 'sender', msg: {type: 'error', message: 'That issue is already on the board'}}], memberId};
-        this.state.board!.push({id: newId(now), title: msg.title, kind: msg.kind, status: 'todo', by: memberId, at: now, ...(msg.detail ? {detail: msg.detail} : {}), ...(msg.role ? {role: msg.role} : {}), ...(msg.issue ? {issue: msg.issue} : {}), ...(msg.model ? {model: msg.model} : {})});
+        this.state.board!.push({id: newId(now), title: msg.title, kind: msg.kind, status: 'todo', by: memberId, at: now, ...(msg.detail ? {detail: msg.detail} : {}), ...(msg.role ? {role: msg.role} : {}), ...(msg.issue ? {issue: msg.issue} : {}), ...(msg.model ? {model: msg.model} : {}), ...(msg.small ? {small: true} : {})});
         // Done items go first when the board is full; open ones are kept.
         while (this.state.board!.length > BOARD_LIMIT) {
           const i = this.state.board!.findIndex(t => t.status === 'done');
@@ -509,6 +509,11 @@ export class RoomCore {
       case 'skill_save':
       case 'shelf_add':
       case 'shelf_remove':
+      case 'plan_post':
+      case 'plan_answer':
+      case 'plan_remove':
+      case 'told_add':
+      case 'told_remove':
       case 'skill_remove':
       case 'lend_start':
       case 'lend_stop':

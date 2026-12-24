@@ -150,7 +150,7 @@ try {
   // ---- everything can be turned off ----
   await btn(ana, 'Room settings').click();
   for (const s of ['Pipelines', 'Ask the expert', 'Shared prompts']) await ana.win.getByRole('switch', {name: s, exact: true}).click();
-  await ana.win.evaluate(() => window.crewsync.laptop.set({skills: false, lending: false, shelf: false}));
+  await ana.win.evaluate(() => window.crewsync.laptop.set({skills: false, lending: false, shelf: false, watching: false, todo: false, planCheck: false}));
   await wait(1000);
   check('With all its pages off, the Teamwork tab is gone', (await btn(ana, 'Teamwork').count()) === 0);
   await shot(ana, 'switches-off');

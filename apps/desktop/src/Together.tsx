@@ -345,6 +345,9 @@ export function useSpendToday(state: RoomState | null, myId: string | undefined)
 
 const nextKey = (roomId: string) => `crewsync.autonext.${roomId}`;
 export const autoNextOn = (roomId: string) => localStorage.getItem(nextKey(roomId)) === 'on';
+const smallKey = (roomId: string) => `crewsync.small.${roomId}`;
+export const takesSmall = (roomId: string) => localStorage.getItem(smallKey(roomId)) === 'on';
+export const setTakesSmall = (roomId: string, on: boolean) => localStorage.setItem(smallKey(roomId), on ? 'on' : 'off');
 export const setAutoNextOn = (roomId: string, on: boolean) => localStorage.setItem(nextKey(roomId), on ? 'on' : 'off');
 
 /**
@@ -362,6 +365,7 @@ export function useAutoNext(
   say: (text: string) => void,
   spentToday: number,
   ranOn?: (m: ModelName | null) => void,
+  onlySmall = false, // the small-fix lane: nothing but tiny fixes
 ) {
   const asked = useRef(0);
   const feeding = useRef(false);
@@ -372,7 +376,7 @@ export function useAutoNext(
     const board = state.board ?? [];
     const mine = board.find(t => t.owner === myId && t.status === 'doing');
     // A pipeline step is typed in when its handoff is taken over, not a second time from the board.
-    if (mine && !mine.pipe && !fed.includes(mine.id)) {
+    if (mine && !mine.pipe && (!onlySmall || mine.small) && !fed.includes(mine.id)) {
       feeding.current = true;
       localStorage.setItem(key, JSON.stringify([...fed, mine.id].slice(-200)));
       const prompt =
@@ -391,7 +395,8 @@ export function useAutoNext(
     const ai = state.members.find(m => m.id === myId)?.ai;
     if (ai && ai.state !== 'idle') return; // still busy
     const me = state.members.find(m => m.id === myId);
-    const free = board.some(t => t.status === 'todo' && !isFromIssue(t) && (!t.role || !me?.role || t.role === me.role));
+    const small = onlySmall ? board.find(t => t.status === 'todo' && t.small && !isFromIssue(t)) : undefined;
+    const free = onlySmall ? !!small : board.some(t => t.status === 'todo' && !isFromIssue(t) && (!t.role || !me?.role || t.role === me.role));
     if (!free || Date.now() - asked.current < 5000) return;
     const hourKey = `${nextKey(room.roomId)}.times`;
     const times = (JSON.parse(localStorage.getItem(hourKey) ?? '[]') as number[]).filter(t => t > Date.now() - 3600_000);
@@ -399,6 +404,6 @@ export function useAutoNext(
     if (room.autoWorkLimit && spentToday >= room.autoWorkLimit) return;
     asked.current = Date.now();
     localStorage.setItem(hourKey, JSON.stringify([...times, Date.now()]));
-    send({type: 'board_take'});
-  }, [state, myId, room, isOn, canSend, send, say, spentToday]);
+    send({type: 'board_take', ...(small ? {id: small.id} : {})});
+  }, [state, myId, room, isOn, canSend, send, say, spentToday, onlySmall]);
 }

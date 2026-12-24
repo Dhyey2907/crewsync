@@ -146,6 +146,12 @@ export class Call {
         const clash = d.type === 'offer' && (l.isOffering || l.pc.signalingState !== 'stable');
         l.ignores = clash && this.me > from;
         if (l.ignores) return;
+        if (clash && !l.pc.currentRemoteDescription) {
+          // Both started at once and ours gives way. Taking back a first offer can leave the connection without any
+          // address to try, silent for good, so this side begins with a new one.
+          this.unlink(from);
+          l = this.link(from);
+        }
         try {
           await l.pc.setRemoteDescription(d);
         } catch (e) {

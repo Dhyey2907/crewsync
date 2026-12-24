@@ -12,6 +12,8 @@ import type {LaptopSettingsFile} from './laptop-settings';
 import {placeFor, projectsIn, suggestedFolder, useFolder} from './project-folders';
 import {projectKey, type OpenProjects} from './projects';
 import {isTestRun} from './start';
+import {setUpTemplates} from './templates';
+import {unpack} from './unzip';
 import {writeZip} from './zip';
 
 export type ProjectCard = {dir: string; name: string; inRoom: boolean; at: number; isOpen: boolean; isHere: boolean; online: number; unread: number; needsYou: boolean};
@@ -22,6 +24,8 @@ export type HistoryView = {isOn: boolean; files: HistoryFile[]};
 
 import {Practice} from './practice';
 import {growth, projectMap, why, type Why} from './explore';
+import {searchFiles, unusedFiles} from './find';
+import {changeColours, changeText, findText, isSource, STYLE_SOURCE, TEXT_SOURCE, type Source, type TextFound} from './source-edit';
 
 type Options = {
   home: string;
@@ -146,11 +150,13 @@ export function setUpProjects(o: Options) {
     return {ok: true};
   });
 
-  ipcMain.handle('crewsync:project-new', async (_e, name: unknown, invite?: {relay: string; code: string}): Promise<Answer> => {
+  ipcMain.handle('crewsync:project-new', async (_e, name: unknown, invite?: {relay: string; code: string}, template?: unknown): Promise<Answer> => {
     const folder = o.settings.get().projectsFolder;
     if (!folder) return {ok: false, error: 'First choose where CrewSync keeps your projects'};
     const place = placeFor(folder, String(name));
     if (!place.ok) return place;
+    const from = template ? templates.file(template) : null;
+    if (template && !from) return {ok: false, error: 'That template is gone'};
     try {
       mkdirSync(place.dir, {recursive: true});
       if (invite) {
@@ -158,6 +164,14 @@ export function setUpProjects(o: Options) {
         if (!r.ok) {
           rmSync(place.dir, {recursive: true, force: true}); // made a moment ago, still empty
           return r;
+        }
+      }
+      if (from) {
+        try {
+          unpack(from, place.dir);
+        } catch (e) {
+          rmSync(place.dir, {recursive: true, force: true}); // made a moment ago, only the template's own files in it
+          return {ok: false, error: `This template can't be used: ${(e as Error).message}`};
         }
       }
     } catch (e) {
@@ -171,6 +185,7 @@ export function setUpProjects(o: Options) {
 
   const root = o.projectDir();
   const rules = new Rules(root);
+  const templates = setUpTemplates({home: o.home, root, files: () => rules.files(20_000), exportsIn: () => exportsIn(), win: o.win});
   const history = new FileHistory(root, join(o.home, 'history', projectKey(root)), p => rules.allows(p), () => tell('crewsync:history-changed'));
   const follow = () => {
     if (!o.settings.get().history) history.stop();
@@ -208,17 +223,64 @@ export function setUpProjects(o: Options) {
   // ---- exploring ----
 
   ipcMain.handle('crewsync:map', () => projectMap(root, rules.files(8000), p => rules.allows(p)));
+  let search = 0;
+  ipcMain.handle('crewsync:search-files', (_e, query: unknown) => {
+    const mine = ++search;
+    return o.settings.get().searchFiles ? searchFiles(root, rules.files(8000), String(query).slice(0, 200), () => mine !== search) : [];
+  });
+  // Words and colours changed in the running app, written into the source with a way back.
+  const sources = (kind: RegExp): Source[] =>
+    rules.files(8000).flatMap(path => {
+      if (!kind.test(path) || !isSource(path)) return [];
+      try {
+        const file = join(root, path);
+        return statSync(file).size < 1_000_000 ? [{path, text: readFileSync(file, 'utf8')}] : [];
+      } catch {
+        return [];
+      }
+    });
+  ipcMain.handle('crewsync:text-find', (_e, old: unknown): TextFound => findText(sources(TEXT_SOURCE), String(old).slice(0, 2000)));
+  ipcMain.handle('crewsync:text-change', (_e, old: unknown, next: unknown): Answer & {path?: string} => {
+    const r = changeText(sources(TEXT_SOURCE), String(old).slice(0, 2000), String(next).slice(0, 2000));
+    if (!r) return {ok: false, error: 'It is not certain where these words are in the code'};
+    history.keep(r.path);
+    o.replace('Before changing words in the app', r.path, Buffer.from(r.text));
+    return {ok: true, path: r.path};
+  });
+  ipcMain.handle('crewsync:colours-change', (_e, raw: unknown, really: unknown): {paths: string[]; missing: string[]} => {
+    const ok = /^\d{1,3},\d{1,3},\d{1,3},[\d.]{1,5}$/;
+    const change = Object.fromEntries(Object.entries((raw ?? {}) as Record<string, unknown>).filter((e): e is [string, string] => ok.test(e[0]) && typeof e[1] === 'string' && ok.test(e[1])));
+    const r = changeColours(sources(STYLE_SOURCE), change);
+    if (really === true && r.files.length) {
+      for (const f of r.files) history.keep(f.path);
+      o.replaceAll('Before changing colours', r.files.map(f => ({path: f.path, data: Buffer.from(f.text)})));
+    }
+    return {paths: r.files.map(f => f.path), missing: r.missing};
+  });
+  ipcMain.handle('crewsync:unused', () => unusedFiles(root, rules.files(8000)));
   ipcMain.handle('crewsync:growth', () => growth(root, p => rules.allows(p)));
   ipcMain.handle('crewsync:why', (_e, path: unknown, line: unknown, text: unknown): Promise<Why> =>
     isSafeSharedPath(String(path)) && Number.isInteger(line) ? why(root, String(path), Number(line), String(text)) : Promise.resolve({isSaved: false}),
   );
-  ipcMain.handle('crewsync:save-video', async (_e, data: unknown, kind: unknown): Promise<Answer & {file?: string}> => {
+  ipcMain.handle('crewsync:save-video', async (_e, data: unknown, kind: unknown, what: unknown): Promise<Answer & {file?: string}> => {
     if (!(data instanceof Uint8Array) || !data.length) return {ok: false, error: 'The video came out empty'};
     const ext = kind === 'mp4' ? 'mp4' : 'webm';
-    const r = await dialog.showSaveDialog({defaultPath: `${basename(root)} timelapse.${ext}`, filters: [{name: 'Video', extensions: [ext]}]});
+    const r = await dialog.showSaveDialog({defaultPath: `${basename(root)} ${what === 'demo' ? 'demo' : 'timelapse'}.${ext}`, filters: [{name: 'Video', extensions: [ext]}]});
     if (r.canceled || !r.filePath) return {ok: false};
     try {
       writeFileSync(r.filePath, data);
+      return {ok: true, file: r.filePath};
+    } catch (e) {
+      return {ok: false, error: `Could not save it: ${(e as Error).message}`};
+    }
+  });
+
+  ipcMain.handle('crewsync:save-page', async (_e, html: unknown): Promise<Answer & {file?: string}> => {
+    if (typeof html !== 'string' || html.length > 20_000_000 || !html.startsWith('<!doctype html>')) return {ok: false, error: 'The page could not be made'};
+    const r = await dialog.showSaveDialog(o.win()!, {title: 'Save the project page', defaultPath: join(exportsIn(), `${basename(root)}.html`), filters: [{name: 'Web page', extensions: ['html']}]});
+    if (r.canceled || !r.filePath) return {ok: false};
+    try {
+      writeFileSync(r.filePath, html);
       return {ok: true, file: r.filePath};
     } catch (e) {
       return {ok: false, error: `Could not save it: ${(e as Error).message}`};

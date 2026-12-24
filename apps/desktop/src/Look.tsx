@@ -10,6 +10,7 @@ import './themes/crew/look-family.css';
 import {warmAmberTheme, warmBlueTheme, warmGreenTheme, warmRoseTheme, warmTheme} from './themes/warm/warm-family';
 import './themes/warm/warm-family.css';
 import type {Accent, LaptopSettings} from '../electron/laptop-settings';
+import {useLowPower} from './lowPower';
 import {lookChanged} from './termLook';
 
 const THEMES: Record<Accent, typeof crewTheme> = {violet: crewTheme, blue: crewBlueTheme, green: crewGreenTheme, rose: crewRoseTheme, amber: crewAmberTheme};
@@ -33,6 +34,7 @@ export function useLaptopSettings(): [LaptopSettings | null, (change: Partial<La
 export function CrewLook({children}: {children: ReactNode}) {
   const [s] = useLaptopSettings();
   const opened = useRef(false);
+  useLowPower();
   useEffect(() => void lookChanged(), [s?.accent]);
   if (!s) return null; // a few milliseconds, so the wrong accent never flashes
   if (!opened.current) {
@@ -68,6 +70,17 @@ export function LookSettings() {
         value={s.accent}
         onChange={v => v && change({accent: v as Accent})}
         options={(Object.keys(ACCENT_NAMES) as Accent[]).map(a => ({value: a, label: ACCENT_NAMES[a]}))}
+      />
+      <Selector
+        label="Low power mode"
+        description="Fewer animations and slower background checks, so the battery lasts longer."
+        value={s.lowPower}
+        onChange={v => v && change({lowPower: v as LaptopSettings['lowPower']})}
+        options={[
+          {value: 'off', label: 'Off'},
+          {value: 'battery', label: 'When on battery'},
+          {value: 'on', label: 'Always'},
+        ]}
       />
       <Selector
         label="Layout"

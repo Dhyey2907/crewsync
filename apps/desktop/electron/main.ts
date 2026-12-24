@@ -23,10 +23,13 @@ import {setUpPictures} from './pictures-window';
 import {crewFolder} from './private-folder';
 import {setUpCalls} from './calls';
 import {setUpExtras} from './extras-ipc';
+import {AppErrors} from './app-errors';
+import {limitSettings, setUpMore} from './more-ipc';
 import {registerGit} from './git-ipc';
 import {setupGuardrails, type GuardrailSettings} from './guardrails';
 import {startQuality} from './quality';
 import {LaptopSettingsFile} from './laptop-settings';
+import {followPower} from './low-power';
 import {windowColor} from './look';
 import {Crew} from './crew';
 import {startHere, takeHandedOver} from './start';
@@ -178,7 +181,7 @@ const mcpServer: {command: string; args: string[]; env: Record<string, string>} 
   ? {command: process.execPath, args: [join(process.resourcesPath, 'mcp.mjs')], env: {ELECTRON_RUN_AS_NODE: '1'}}
   : {command: 'node', args: [join(repoRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs'), join(repoRoot, 'packages', 'mcp', 'src', 'cli.ts')], env: {}};
 
-const CREWSYNC_TOOLS = ['image_shelf', 'room_status', 'set_task', 'add_note', 'read_notes', 'claim_files', 'release_files', 'hand_off', 'accept_handoff', 'ask_log', 'chat_read', 'chat_post', 'message_ai', 'copy_prompt', 'board', 'take_task', 'finish_task', 'add_to_board', 'share_skill', 'read_skills', 'write_tour', 'see_drawing']
+const CREWSYNC_TOOLS = ['image_shelf', 'room_status', 'set_task', 'add_note', 'read_notes', 'claim_files', 'release_files', 'hand_off', 'accept_handoff', 'ask_log', 'chat_read', 'chat_post', 'message_ai', 'copy_prompt', 'board', 'take_task', 'finish_task', 'add_to_board', 'share_skill', 'read_skills', 'write_tour', 'see_drawing', 'post_plan', 'explain_change', 'watch_for']
   .map(t => `mcp__crewsync__${t}`)
   .join(',');
 
@@ -205,7 +208,8 @@ function claudeCommand(prompt?: string, o: StartOptions = {}): string {
   const extra = withModel(process.env.CREWSYNC_AI_ARGS ? ` ${process.env.CREWSYNC_AI_ARGS}` : '', o.model) + (o.resume ? ` --resume ${o.resume}` : '');
   // The first message goes before the options: --allowedTools takes a list and would swallow it.
   const first = prompt ? ` ${psQuote(prompt)}` : '';
-  return `claude${first} --plugin-dir ${psQuote(pluginDir)} --mcp-config ${psQuote(mcpFile)} --allowedTools ${psQuote(CREWSYNC_TOOLS)}${extra}`;
+  const meter = laptop.get().relayRace ? ` --settings ${psQuote(limitSettings(crewsyncHome, pluginDir))}` : '';
+  return `claude${first} --plugin-dir ${psQuote(pluginDir)} --mcp-config ${psQuote(mcpFile)} ${meter.trimStart()}${meter ? ' ' : ''}--allowedTools ${psQuote(CREWSYNC_TOOLS)}${extra}`;
 }
 /**
  * One background question to the person's own Claude Code, with only read-only room tools.
@@ -290,11 +294,14 @@ ipcMain.handle('crewsync:kickoff', async (_e, about: string) => {
 });
 
 let win: BrowserWindow | null = null;
-const crewBrowser = new CrewBrowser(() => win, () => projectDir);
+const appErrors = new AppErrors(l => win?.webContents.send('crewsync:app-errors-changed', l), () => laptop.get().errorCatcher);
+void app.whenReady().then(() => followPower(laptop, low => win?.webContents.send('crewsync:low-power-changed', low)));
+const crewBrowser = new CrewBrowser(() => win, () => projectDir, wc => appErrors.follow(wc));
 setUpAppShare(() => win, () => projectDir, crewBrowser);
 setUpPictures(() => win, () => projectDir, crewBrowser);
 setUpCalls(() => win);
 setUpExtras(() => win, () => projectDir, crewsyncHome);
+setUpMore(() => win, projectDir);
 let crew: Crew | null = null; // tray and small crew window
 
 function loadPage(w: BrowserWindow, hash = '') {

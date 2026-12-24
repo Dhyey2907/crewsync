@@ -13,6 +13,7 @@ import {RelayClient} from './relay-client';
 import {clashWarning, describeRoom} from './describe';
 import {drawingText, shelfFile, isFromIssue, looksSecret, MODELS, normalizePath, type NoteKind, type ServerMessage} from '@crewsync/shared';
 import {describeGuardrails} from './guardrails';
+import {addMoreTools} from './more-tools';
 import {isAbsolute, join, relative} from 'node:path';
 import {existsSync, mkdirSync, readFileSync, renameSync, unwatchFile, watchFile, writeFileSync} from 'node:fs';
 
@@ -664,6 +665,8 @@ server.registerTool(
     }
   },
 );
+
+addMoreTools({server, me, unavailable, relay: () => relay, isStateWhere, text});
 
 const transport = new StdioServerTransport();
 await server.connect(transport);

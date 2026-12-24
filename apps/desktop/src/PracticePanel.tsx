@@ -1,4 +1,5 @@
 // Practice mode: let your AI try something on a copy. You look at what it changed and take over what you like.
+import {every} from './lowPower';
 import {useCallback, useEffect, useState} from 'react';
 import {HStack, StackItem, VStack} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
@@ -26,8 +27,8 @@ export default function PracticePanel({openTerminal, canOpen, state, myId}: {ope
   useEffect(() => void load(), [load]);
   useEffect(() => {
     if (!on) return;
-    const t = setInterval(() => void load(), 3000);
-    return () => clearInterval(t);
+    const stop = every(3000, () => void load());
+    return () => stop();
   }, [on, load]);
 
   const startAi = async (folder: string) => {

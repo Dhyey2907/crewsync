@@ -65,6 +65,52 @@ export type LaptopSettings = {
   practice: boolean;
   /** Answer your AI's permission questions from your own phone. Off until you turn it on. */
   phoneApprove: boolean;
+  /** Your AI posts its plan and waits for a yes before it changes files. Off until you turn it on. */
+  planCheck: boolean;
+  /** Say so when your AI's plan limit is close, and offer to pass its work to a friend. */
+  relayRace: boolean;
+  /** Pass it on without asking me first. */
+  raceAuto: boolean;
+  /** "Tell me when…": waiting for a task, a file or a person. */
+  watching: boolean;
+  /** The quick line for tiny fixes on the board. */
+  smallLane: boolean;
+  /** A private to-do list for each project, on this laptop. */
+  todo: boolean;
+  /** Your AI explains a friend's change at your level. */
+  teachMe: boolean;
+  /** Search also looks inside the project files, on this laptop. */
+  searchFiles: boolean;
+  /** Your AI writes what it changed in plain words, for the whole room. */
+  told: boolean;
+  /** Files nothing seems to use. */
+  unused: boolean;
+  /** What could break before you change a file. */
+  whatIf: boolean;
+  /** Explains a dangerous command and always asks you first. */
+  riskyWarning: boolean;
+  /** Collects errors from your running app in the browser tab. */
+  errorCatcher: boolean;
+  /** Puts each new error on the board by itself. */
+  autoBugs: boolean;
+  /** Checks every link and picture in your running app. */
+  linkCheck: boolean;
+  /** Slow and broken internet for the browser tab. */
+  slowNet: boolean;
+  /** Change words in your app by clicking them. */
+  textEdit: boolean;
+  /** Colours and fonts of your app with sliders. */
+  tuner: boolean;
+  /** Record your app with captions. */
+  demoVideo: boolean;
+  /** Make a page that shows what you built. */
+  projectPage: boolean;
+  /** Save a project to start others from. */
+  templates: boolean;
+  /** Lighter on battery and memory: never, only on battery, or always. */
+  lowPower: 'off' | 'battery' | 'on';
+  /** How much Teach me explains. */
+  teachLevel: 'new' | 'some' | 'pro';
 };
 
 export const ACCENTS = ['violet', 'blue', 'green', 'rose', 'amber'] as const;
@@ -102,6 +148,29 @@ export const DEFAULTS: LaptopSettings = {
   shelf: true,
   practice: true,
   phoneApprove: false,
+  planCheck: false,
+  relayRace: true,
+  raceAuto: false,
+  watching: true,
+  smallLane: true,
+  todo: true,
+  teachMe: true,
+  searchFiles: true,
+  told: true,
+  unused: true,
+  whatIf: true,
+  riskyWarning: true,
+  errorCatcher: true,
+  autoBugs: false,
+  linkCheck: true,
+  slowNet: true,
+  textEdit: true,
+  tuner: true,
+  demoVideo: true,
+  projectPage: true,
+  templates: true,
+  lowPower: 'off',
+  teachLevel: 'new',
 };
 
 const ALLOWED: {[K in keyof LaptopSettings]: (v: unknown) => boolean} = {
@@ -136,6 +205,29 @@ const ALLOWED: {[K in keyof LaptopSettings]: (v: unknown) => boolean} = {
   copyPrompts: v => typeof v === 'boolean',
   aiMessages: v => typeof v === 'boolean',
   terminals: v => typeof v === 'boolean',
+  planCheck: v => typeof v === 'boolean',
+  relayRace: v => typeof v === 'boolean',
+  raceAuto: v => typeof v === 'boolean',
+  watching: v => typeof v === 'boolean',
+  smallLane: v => typeof v === 'boolean',
+  todo: v => typeof v === 'boolean',
+  teachMe: v => typeof v === 'boolean',
+  searchFiles: v => typeof v === 'boolean',
+  told: v => typeof v === 'boolean',
+  unused: v => typeof v === 'boolean',
+  whatIf: v => typeof v === 'boolean',
+  riskyWarning: v => typeof v === 'boolean',
+  errorCatcher: v => typeof v === 'boolean',
+  autoBugs: v => typeof v === 'boolean',
+  linkCheck: v => typeof v === 'boolean',
+  slowNet: v => typeof v === 'boolean',
+  textEdit: v => typeof v === 'boolean',
+  tuner: v => typeof v === 'boolean',
+  demoVideo: v => typeof v === 'boolean',
+  projectPage: v => typeof v === 'boolean',
+  templates: v => typeof v === 'boolean',
+  lowPower: v => v === 'off' || v === 'battery' || v === 'on',
+  teachLevel: v => v === 'new' || v === 'some' || v === 'pro',
 };
 
 /** Keeps only settings this version knows, with values it understands. */

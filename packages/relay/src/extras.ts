@@ -1,6 +1,8 @@
 // The room's rules for shared skills, lent AIs, the stuck alarm, the project tour and the drawing board.
 import {DRAWING_POINTS, looksSecret, SHELF_LIMIT, SKILL_LIMIT, STROKE_LIMIT, type ExtrasMessage, type Member, type RoomState} from '@crewsync/shared';
 
+import {handleMore} from './more';
+
 type Tools = {newId: () => string; log: (by: string, text: string) => void};
 
 export function handleExtras(state: RoomState, me: Member, m: ExtrasMessage, now: number, tools: Tools, isHost: boolean): string | null {
@@ -102,6 +104,8 @@ export function handleExtras(state: RoomState, me: Member, m: ExtrasMessage, now
       tools.log(me.id, `took "${s.name}" off the image shelf`);
       return null;
     }
+    default:
+      return handleMore(state, me, m, now, tools, isHost);
   }
 }
 

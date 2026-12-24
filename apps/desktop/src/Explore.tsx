@@ -12,6 +12,12 @@ import type {MapFile, ProjectMap} from '../electron/explore';
 import {CrewAvatar} from './Profile';
 import {useCursors} from './EditorPane';
 import Timelapse from './Timelapse';
+import ProjectPage from './ProjectPage';
+import Changes from './Changes';
+import UnusedFiles from './Unused';
+import WhatIf from './WhatIf';
+import {useLaptopSettings} from './Look';
+import {useJump} from './jump';
 
 type Props = {state: RoomState | null; myId: string | undefined; canSend: boolean; send: (m: ClientMessage) => boolean; onOpen: ((path: string) => void) | undefined; onAi: (text: string) => void};
 const css: Record<string, CSSProperties> = {
@@ -28,7 +34,9 @@ const css: Record<string, CSSProperties> = {
 const nameOf = (p: string) => p.slice(p.lastIndexOf('/') + 1);
 const folderOf = (p: string) => p.split('/').slice(0, -1).slice(0, 3).join('/') || 'Top folder';
 
-function MapView({state, myId, onOpen}: Props) {
+function MapView({state, myId, onOpen, onAi}: Props) {
+  const [laptop] = useLaptopSettings();
+  const [asked, setAsked] = useState<string | null>(null);
   const [map, setMap] = useState<ProjectMap | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -103,6 +111,7 @@ function MapView({state, myId, onOpen}: Props) {
             <StackItem size="fill" style={{overflowWrap: 'anywhere'}}>
               <Text weight="semibold">{file.path}</Text>
             </StackItem>
+            {laptop?.whatIf && <Button label="What if I change this?" size="sm" variant={asked === file.path ? 'primary' : 'secondary'} onClick={() => setAsked(a => (a === file.path ? null : file.path))} />}
             {onOpen && <Button label="Open file" size="sm" onClick={() => onOpen(file.path)} />}
             <Button label="Done" size="sm" variant="ghost" onClick={() => setPicked(null)} />
           </HStack>
@@ -110,6 +119,7 @@ function MapView({state, myId, onOpen}: Props) {
           <Text type="supporting" color="secondary">{`Used by: ${list(usedBy.get(file.path) ?? [])}`}</Text>
           {map.hasGit && <Text type="supporting" color="secondary">{`Last half year: ${file.changes === 1 ? '1 change' : `${file.changes} changes`}, ${file.fixes === 1 ? '1 fix' : `${file.fixes} fixes`}`}</Text>}
           {here.get(file.path) && <Text type="supporting" color="secondary">{`Here now: ${[...here.get(file.path)!].map(who).join(', ')}`}</Text>}
+          {laptop?.whatIf && asked === file.path && <WhatIf key={file.path} file={file} usedBy={usedBy} hasGit={map.hasGit} who={[...new Set([file.path, ...(usedBy.get(file.path) ?? [])].flatMap(p => [...(here.get(p) ?? [])]))].map(who)} onAi={onAi} />}
         </VStack>
       )}
       <div ref={board} style={css.board}>
@@ -209,17 +219,30 @@ function TourView({state, myId, canSend, send, onOpen, onAi}: Props) {
 }
 
 export default function ExplorePage(props: Props) {
-  const [page, setPage] = useState('map');
+  const [picked, setPage] = useState('map');
+  const [laptop] = useLaptopSettings();
+  const jump = useJump();
+  useEffect(() => {
+    if (jump?.kind === 'told') setPage('changes');
+  }, [jump]);
+  const hasChanges = !!laptop && (laptop.told || laptop.teachMe);
+  const page = (picked === 'changes' && !hasChanges) || (picked === 'unused' && !laptop?.unused) || (picked === 'page' && !laptop?.projectPage) ? 'map' : picked;
   return (
     <VStack gap={4} padding={4}>
       <SegmentedControl label="Explore" value={page} onChange={setPage} size="sm">
         <SegmentedControlItem value="map" label="Map" />
         <SegmentedControlItem value="tour" label="Tour" />
         <SegmentedControlItem value="time" label="Timelapse" />
+        {hasChanges && <SegmentedControlItem value="changes" label="What changed" />}
+        {laptop?.unused && <SegmentedControlItem value="unused" label="Unused files" />}
+        {laptop?.projectPage && <SegmentedControlItem value="page" label="Project page" />}
       </SegmentedControl>
       {page === 'map' && <MapView {...props} />}
       {page === 'tour' && <TourView {...props} />}
       {page === 'time' && <Timelapse />}
+      {page === 'page' && <ProjectPage state={props.state} />}
+      {page === 'changes' && <Changes {...props} />}
+      {page === 'unused' && <UnusedFiles onOpen={props.onOpen} onAi={props.onAi} />}
     </VStack>
   );
 }

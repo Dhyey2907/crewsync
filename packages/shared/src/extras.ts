@@ -2,6 +2,7 @@
 // Calls and screens go straight between laptops: the room only passes along how to connect, and keeps nothing.
 
 /** Something one AI was taught, that every AI in the room can look up. */
+import {isMore, parseMore, type MoreMessage, type AiPlan, type Told} from './more';
 import {isPictureId} from './pictures';
 
 export type Skill = {id: string; title: string; text: string; by: string; at: number};
@@ -20,7 +21,7 @@ export type Stroke = {
 };
 /** A logo or picture for every AI in the room. `id` names its content; the picture itself goes from laptop to laptop. */
 export type ShelfImage = {id: string; name: string; by: string; at: number};
-export type ExtrasState = {skills?: Skill[]; lends?: Lend[]; tour?: Tour; drawing?: Stroke[]; shelf?: ShelfImage[]};
+export type ExtrasState = {skills?: Skill[]; lends?: Lend[]; tour?: Tour; drawing?: Stroke[]; shelf?: ShelfImage[]; plans?: AiPlan[]; told?: Told[]};
 
 export const SKILL_LIMIT = 20;
 export const SHELF_LIMIT = 30;
@@ -37,6 +38,7 @@ export type DrawColor = (typeof DRAW_COLORS)[number];
 export const LEND_MINUTES = [30, 60, 120] as const;
 
 export type ExtrasMessage =
+  | MoreMessage
   | {type: 'skill_save'; title: string; text: string; id?: string} // with an id: a newer version of it
   | {type: 'skill_remove'; id: string} // whoever shared it, or the host
   | {type: 'lend_start'; to: string; minutes: number}
@@ -52,7 +54,7 @@ export type ExtrasMessage =
   | {type: 'shelf_remove'; id: string}; // whoever put it there, or the host
 
 const TYPES = ['skill_save', 'skill_remove', 'lend_start', 'lend_stop', 'ai_stuck', 'ai_unstuck', 'tour_save', 'tour_clear', 'draw_add', 'draw_undo', 'draw_clear', 'shelf_add', 'shelf_remove'];
-export const isExtras = (m: {type: string}): m is ExtrasMessage => TYPES.includes(m.type);
+export const isExtras = (m: {type: string}): m is ExtrasMessage => TYPES.includes(m.type) || isMore(m);
 
 export function parseExtras(m: Record<string, unknown>): ExtrasMessage | null {
   const str = (v: unknown, max: number, min = 1): v is string => typeof v === 'string' && v.length <= max && v.trim().length >= min;
@@ -88,7 +90,7 @@ export function parseExtras(m: Record<string, unknown>): ExtrasMessage | null {
       return {type: 'draw_add', stroke: {tool: s.tool as Stroke['tool'], color: s.color as DrawColor, points, ...(s.tool === 'text' ? {text: (s.text as string).trim()} : {})}};
     }
     default:
-      return null;
+      return parseMore(m);
   }
 }
 

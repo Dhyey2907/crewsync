@@ -1,5 +1,6 @@
 // The project's files as a tree, with each teammate's face on the files they (or their AI) are busy
 // with: claimed, named in their task, or edited in the last ten minutes. Updates as the room changes.
+import {every} from './lowPower';
 import {SaveTools} from './History';
 import {useEffect, useMemo, useState} from 'react';
 import {VStack, HStack} from '@astryxdesign/core/Layout';
@@ -57,10 +58,10 @@ export default function ProjectPanel(props: {state: RoomState | null; myId: stri
     let alive = true;
     const load = () => void window.crewsync.projectFiles().then(p => alive && setPaths(p));
     load();
-    const t = setInterval(load, 8000);
+    const stop = every(8000, load);
     return () => {
       alive = false;
-      clearInterval(t);
+      stop();
     };
   }, []);
 

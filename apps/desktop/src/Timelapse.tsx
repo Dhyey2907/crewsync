@@ -5,6 +5,7 @@ import {HStack, StackItem, VStack} from '@astryxdesign/core/Layout';
 import {Text} from '@astryxdesign/core/Text';
 import {Button} from '@astryxdesign/core/Button';
 import type {Step} from '../electron/explore';
+import {recordCanvas} from './recorder';
 
 const W = 1280;
 const H = 720;
@@ -115,28 +116,20 @@ export default function Timelapse() {
     setIsPlaying(false);
     setIsSaving(true);
     setSaid(null);
-    const stream = c.captureStream(30);
-    const type = ['video/mp4;codecs=avc1.42E01F', 'video/webm;codecs=vp9', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t))!;
-    const rec = new MediaRecorder(stream, {mimeType: type, videoBitsPerSecond: 5_000_000});
-    const parts: Blob[] = [];
-    rec.ondataavailable = e => e.data.size && parts.push(e.data);
-    const stopped = new Promise<void>(ok => (rec.onstop = () => ok()));
-    rec.start(500);
-    const from = performance.now();
+    const rec = recordCanvas(c, 5_000_000);
     // A timer, not animation frames: those pause when the window is covered, and the video would stand still.
     await new Promise<void>(ok => {
       const t = setInterval(() => {
-        const p = (performance.now() - from) / 1000 / seconds;
+        const p = rec.ms() / 1000 / seconds;
         draw(g, ready, Math.min(1, p));
+        void rec.add();
         if (p < 1.06) return; // the last picture stays a moment
         clearInterval(t);
         ok();
       }, 33);
     });
-    rec.stop();
-    await stopped;
-    stream.getTracks().forEach(t => t.stop());
-    const r = await window.crewsync.explore.saveVideo(new Uint8Array(await new Blob(parts).arrayBuffer()), type.startsWith('video/mp4') ? 'mp4' : 'webm');
+    const video = await rec.stop();
+    const r = await window.crewsync.explore.saveVideo(video.data, video.kind);
     setIsSaving(false);
     if (r.ok) setSaid(`Saved as ${r.file}`);
     else if (r.error) setSaid(r.error);

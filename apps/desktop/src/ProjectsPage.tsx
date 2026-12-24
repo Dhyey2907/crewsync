@@ -14,6 +14,10 @@ import {StatusDot} from '@astryxdesign/core/StatusDot';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {FolderIcon} from '@heroicons/react/24/outline';
 import {isValidInviteCode, normalizeInviteCode} from '@crewsync/shared';
+import {Selector} from '@astryxdesign/core/Selector';
+import Templates from './Templates';
+import {useLaptopSettings} from './Look';
+import type {Template} from '../electron/templates';
 import type {ProjectCard, ProjectsPage as Page} from '../electron/project-ipc';
 
 const day = 86_400_000;
@@ -55,7 +59,8 @@ export function FolderChoice({folder, onPick, description}: {folder: string; onP
   );
 }
 
-type Doing = 'new' | 'join' | null;
+type Doing = 'new' | 'join' | 'templates' | null;
+const EMPTY = '\n'; // no template can be called this
 
 export default function ProjectsPage({isOpen, onClose, relay}: {isOpen: boolean; onClose: () => void; relay: string}) {
   const [page, setPage] = useState<Page | null>(null);
@@ -63,6 +68,9 @@ export default function ProjectsPage({isOpen, onClose, relay}: {isOpen: boolean;
   const [doing, setDoing] = useState<Doing>(null);
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
+  const [settings] = useLaptopSettings();
+  const [templates, setTemplates] = useState<Template[]>([]);
+  const [from, setFrom] = useState(EMPTY);
   const [folder, setFolder] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -80,8 +88,10 @@ export default function ProjectsPage({isOpen, onClose, relay}: {isOpen: boolean;
   const place = folder ?? page.folder ?? page.suggested;
   const invite = normalizeInviteCode(code);
   const ready = !!name.trim() && (doing === 'new' || isValidInviteCode(invite)) && !busy;
-  const begin = (what: Doing) => {
+  const begin = (what: Doing, template = EMPTY) => {
     setDoing(what);
+    setFrom(template);
+    if (what === 'new') void window.crewsync.templates.list().then(setTemplates);
     setName('');
     setCode('');
     setError(null);
@@ -92,7 +102,7 @@ export default function ProjectsPage({isOpen, onClose, relay}: {isOpen: boolean;
     setBusy(true);
     setError(null);
     let r = page.folder === place ? {ok: true} : await window.crewsync.projects.setFolder(place);
-    if (r.ok) r = await window.crewsync.projects.make(name, doing === 'join' ? {relay, code: invite} : undefined);
+    if (r.ok) r = await window.crewsync.projects.make(name, doing === 'join' ? {relay, code: invite} : undefined, doing === 'new' && settings?.templates && from !== EMPTY ? from : undefined);
     setBusy(false);
     if (r.ok) onClose();
     else setError(('error' in r && (r.error as string)) || 'That did not work');
@@ -104,17 +114,20 @@ export default function ProjectsPage({isOpen, onClose, relay}: {isOpen: boolean;
       <VStack gap={5}>
         <HStack gap={2} vAlign="center" wrap="wrap">
           <StackItem size="fill">
-            <Heading level={2}>{doing === 'new' ? 'New project' : doing === 'join' ? 'Join a project' : 'Projects'}</Heading>
+            <Heading level={2}>{doing === 'new' ? 'New project' : doing === 'join' ? 'Join a project' : doing === 'templates' ? 'Templates' : 'Projects'}</Heading>
           </StackItem>
           {!doing && (
             <>
+              {settings?.templates && <Button label="Templates" variant="ghost" onClick={() => begin('templates')} />}
               <Button label="Open a folder…" variant="ghost" onClick={() => open()} />
               <Button label="Join with a code" onClick={() => begin('join')} />
               <Button label="New project" variant="primary" onClick={() => begin('new')} />
             </>
           )}
         </HStack>
-        {doing ? (
+        {doing === 'templates' ? (
+          <Templates current={page.current.split(/[\\/]/).pop() ?? ''} onUse={t => begin('new', t)} onBack={() => begin(null)} />
+        ) : doing ? (
           <VStack gap={5}>
             {doing === 'join' && <TextInput label="Invite code" value={code} onChange={setCode} placeholder="ABCD-EFG-HJK" hasAutoFocus />}
             <TextInput
@@ -125,6 +138,9 @@ export default function ProjectsPage({isOpen, onClose, relay}: {isOpen: boolean;
               onEnter={() => void make()}
               hasAutoFocus={doing === 'new'}
             />
+            {doing === 'new' && settings?.templates && templates.length > 0 && (
+              <Selector label="Start from" value={from} onChange={v => v && setFrom(v)} options={[{value: EMPTY, label: 'An empty folder'}, ...templates.map(t => ({value: t.name, label: t.name}))]} />
+            )}
             <FolderChoice folder={place} onPick={setFolder} />
             {doing === 'join' && (
               <Text type="supporting" color="secondary">

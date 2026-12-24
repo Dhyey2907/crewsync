@@ -1,4 +1,5 @@
 // Git settings and the "is my work committed and pushed" line, shared by everything that shows Git.
+import {every} from './lowPower';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {ClientMessage, RoomState} from '@crewsync/shared';
 import type {GitSettings} from '../electron/git-ipc';
@@ -41,10 +42,10 @@ export function useGitShare(state: RoomState | null, myId: string | undefined, c
     };
     void tick();
     if (!settings.shareStatus) return;
-    const t = setInterval(() => void tick(), 15_000);
+    const stop = every(15_000, () => void tick());
     return () => {
       alive = false;
-      clearInterval(t);
+      stop();
     };
   }, [settings, canSend, inRoom]);
 }

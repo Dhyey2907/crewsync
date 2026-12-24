@@ -13,6 +13,7 @@ import {TextArea} from '@astryxdesign/core/TextArea';
 import {Selector} from '@astryxdesign/core/Selector';
 import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl';
 import {Dialog} from '@astryxdesign/core/Dialog';
+import {Switch} from '@astryxdesign/core/Switch';
 import {useShown} from './jump';
 import {ROLES, isFromIssue, issueWords, looksSecret, modelLabel, type BoardTask, type ClientMessage, type RoomState} from '@crewsync/shared';
 import {suggested, SuggestModel} from './StartTask';
@@ -84,7 +85,7 @@ export default function BoardPanel(props: {state: RoomState; myId: string; canSe
                       </Text>
                     )}
                     <Text type="supporting" color="secondary">
-                      {[t.kind === 'bug' ? 'Bug' : 'Task', t.role ?? null, isFromIssue(t) ? 'from GitHub' : null, t.pipe ? 'Pipeline step' : null, `added by ${t.by === myId ? 'you' : name(t.by)}`, t.model ? `${modelLabel(t.model)} suggested` : null].filter(Boolean).join(' · ')}
+                      {[t.small ? 'Small fix' : t.kind === 'bug' ? 'Bug' : 'Task', t.role ?? null, isFromIssue(t) ? 'from GitHub' : null, t.pipe ? 'Pipeline step' : null, `added by ${t.by === myId ? 'you' : name(t.by)}`, t.model ? `${modelLabel(t.model)} suggested` : null].filter(Boolean).join(' · ')}
                     </Text>
                     {t.owner && (
                       <HStack gap={1.5} vAlign="center">
@@ -114,6 +115,33 @@ export default function BoardPanel(props: {state: RoomState; myId: string; canSe
         })}
       </Grid>
       <AddDialog kind={adding} onClose={() => setAdding(null)} send={send} />
+    </VStack>
+  );
+}
+
+/** The quick line for tiny fixes: type it, press Enter, and an AI that is free takes it. */
+export function SmallFixes({state, canSend, send, takes, onTakes}: {state: RoomState; canSend: boolean; send: Send; takes: boolean; onTakes: (on: boolean) => void}) {
+  const [text, setText] = useState('');
+  const secret = looksSecret(text);
+  const waiting = (state.board ?? []).filter(t => t.small && t.status === 'todo').length;
+  const add = () => {
+    if (!text.trim() || secret || !canSend) return;
+    if (send({type: 'board_add', title: text.trim().slice(0, 200), kind: 'task', small: true})) setText('');
+  };
+  return (
+    <VStack gap={3}>
+      <HStack gap={2} vAlign="end">
+        <StackItem size="fill">
+          <TextInput label="Small fix" description={secret ? `That looks like ${secret}. Leave it out.` : undefined} placeholder="Fix the typo in the footer" value={text} onChange={setText} onEnter={add} />
+        </StackItem>
+        <Button label="Send small fix" size="sm" isDisabled={!canSend || !text.trim() || !!secret} onClick={add} />
+      </HStack>
+      <Switch
+        label="My AI takes small fixes"
+        description={`When it is free, one after the other. At most 5 an hour, within your daily limit.${waiting ? ` ${waiting} waiting now.` : ''}`}
+        value={takes}
+        onChange={onTakes}
+      />
     </VStack>
   );
 }

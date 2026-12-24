@@ -1,5 +1,6 @@
 // Commit and push: see what changed, tick what goes in, get a message, commit. Pushing is its own step.
 // Nothing here happens without a press of a button.
+import {every} from './lowPower';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {VStack, HStack} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
@@ -22,11 +23,11 @@ export function useGitView() {
   const refresh = useCallback(() => window.crewsync.git.view().then(setView), []);
   useEffect(() => {
     void refresh();
-    const t = setInterval(() => void refresh(), 10_000);
+    const stop = every(10_000, () => void refresh());
     const onFocus = () => void refresh();
     window.addEventListener('focus', onFocus);
     return () => {
-      clearInterval(t);
+      stop();
       window.removeEventListener('focus', onFocus);
     };
   }, [refresh]);

@@ -5,6 +5,7 @@
 // - Not in a room or sharing off: goes ahead untouched. Relay unreachable: so does everything unprotected.
 import {findProject, forGemini, getState, loadIdentity, loadRoom, readStdin, send, toProjectPath} from './room.mjs';
 import {stopEdit, stopShell} from './guardrails.mjs';
+import {planStop} from './plan.mjs';
 
 const AUTO_CLAIM_MINUTES = 20;
 
@@ -38,7 +39,7 @@ try {
 const asked = {project, room, me, state};
 if (!file) {
   const isPowerShell = input.tool_name === 'PowerShell' || (forGemini && process.platform === 'win32');
-  const why = await stopShell({...asked, cwd: input.cwd ?? project, command, isPowerShell});
+  const why = planStop({...asked, cwd: input.cwd ?? project, command, isPowerShell}) ?? (await stopShell({...asked, cwd: input.cwd ?? project, command, isPowerShell}));
   if (why) deny(why);
   process.exit(0);
 }
@@ -63,6 +64,8 @@ const blockedBy = c => {
   );
 };
 
+const wait = planStop({...asked, file});
+if (wait) deny(wait);
 if (held) deny(blockedBy(held));
 const stop = await stopEdit({...asked, file});
 if (stop) deny(stop);

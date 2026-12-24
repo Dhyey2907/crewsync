@@ -1,12 +1,14 @@
 // The browser inside CrewSync: shows the project's own running app (localhost only) in an isolated view.
 // The view has no preload, no Node and its own in-memory session, so a page can never reach CrewSync.
-import {ipcMain, nativeTheme, session, WebContentsView, type BrowserWindow, type Session} from 'electron';
+import {ipcMain, nativeTheme, session, WebContentsView, type BrowserWindow, type Session, type WebContents} from 'electron';
 import {randomUUID} from 'node:crypto';
 import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {isLoopback, localAddress, readPageElement, type PageMark} from '@crewsync/shared';
 import {pagePicker, pagePins} from './page-picker';
 import {devicesScript} from './devices';
+import {styleReader, textEditor} from './page-tools';
+import {canon, COLOUR} from './source-edit';
 import {privateFolder, pruneFolder} from './private-folder';
 
 export type BrowserState = {
@@ -18,9 +20,20 @@ export type BrowserState = {
   picking: boolean;
   /** Phone and tablet side by side instead of one page. */
   devices: boolean;
+  /** How fast the internet of this page pretends to be. */
+  speed: Speed;
+  /** Clicking words changes them. */
+  editing: boolean;
   /** Set while a teammate's shared app is shown instead of this laptop's. */
   sharedFrom: string | null;
 };
+export type Speed = 'normal' | 'slow' | 'bad' | 'off';
+const SPEEDS = {slow: {latency: 400, downloadThroughput: 50_000, uploadThroughput: 25_000}, bad: {latency: 1500, downloadThroughput: 8000, uploadThroughput: 4000}, off: {offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1}};
+/** Words changed by clicking them, before they are in any file. */
+export type TextChange = {old: string; text: string; page: string; tag: string};
+export type Styles = {colours: Array<{value: string; names: string[]; role: string; uses: number}>; corners: boolean};
+/** The page as it looks now, with where the mouse is, for the demo video. */
+export type Frame = {jpeg: Uint8Array; width: number; height: number; pointer: {x: number; y: number} | null; clicked: number | null};
 export type NewMark = PageMark & {picture: string};
 type Rect = {x: number; y: number; width: number; height: number};
 
@@ -37,11 +50,13 @@ export class CrewBrowser {
   private rect: Rect | null = null;
   private covered = false;
   private pickRun = 0;
-  private state: BrowserState = {url: null, title: '', loading: false, error: null, canGoBack: false, picking: false, sharedFrom: null, devices: false};
+  private state: BrowserState = {url: null, title: '', loading: false, error: null, canGoBack: false, picking: false, sharedFrom: null, devices: false, speed: 'normal', editing: false};
 
   constructor(
     private win: () => BrowserWindow | null,
     private projectDir: () => string,
+    /** Called with the page of this person's own app, never a teammate's. */
+    private onOwnPage: (wc: WebContents) => void = () => undefined,
   ) {
     ipcMain.handle('crewsync:browser-state', () => this.state);
     ipcMain.handle('crewsync:browser-go', (_e, address: string) => this.go(String(address)));
@@ -60,9 +75,21 @@ export class CrewBrowser {
     ipcMain.on('crewsync:browser-pick', (_e, on: boolean) => this.setPicking(!!on));
     ipcMain.on('crewsync:browser-devices', (_e, on: boolean) => {
       this.setPicking(false);
+      this.setEditing(false);
       this.set({devices: !!on});
       this.view?.webContents.reload(); // back to the plain page, or into the frames once it is there
     });
+    ipcMain.handle('crewsync:browser-frame', () => this.frame());
+    ipcMain.handle('crewsync:browser-picture', () => this.pagePicture());
+    ipcMain.on('crewsync:browser-speed', (_e, raw: unknown) => {
+      const speed = raw === 'slow' || raw === 'bad' || raw === 'off' ? raw : 'normal';
+      if (!this.view || this.source) return;
+      this.set({speed});
+      this.emulate();
+    });
+    ipcMain.on('crewsync:browser-edit', (_e, on: boolean) => this.setEditing(!!on));
+    ipcMain.handle('crewsync:browser-styles', () => (this.source ? null : this.run(`(${styleReader.toString()})(${JSON.stringify(COLOUR.source)}, ${canon.toString()})`)));
+    ipcMain.on('crewsync:browser-tune', (_e, t: unknown) => void this.run(`window.__crewTune?.apply(${JSON.stringify(t ?? null)})`));
     ipcMain.on('crewsync:browser-pins', (_e, pins: Array<{n: number; selector: string; page: string}>) => {
       this.pins = pins;
       void this.drawPins();
@@ -121,7 +148,7 @@ export class CrewBrowser {
       this.win()?.contentView.removeChildView(v);
       v.webContents.close();
     }
-    this.set({url: null, title: '', loading: false, error: null, canGoBack: false, picking: false, sharedFrom: null, devices: false});
+    this.set({url: null, title: '', loading: false, error: null, canGoBack: false, picking: false, sharedFrom: null, devices: false, speed: 'normal', editing: false});
   }
 
   /** May the view show this address as a page or frame? */
@@ -138,6 +165,7 @@ export class CrewBrowser {
     const view = new WebContentsView({webPreferences: {session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, spellcheck: false}});
     view.setBackgroundColor('#ffffff');
     const wc = view.webContents;
+    if (!this.source) this.onOwnPage(wc);
     const stay = (e: {preventDefault: () => void}, url: string, isMainFrame: boolean) => {
       if (this.mayShow(url)) return;
       e.preventDefault();
@@ -154,6 +182,12 @@ export class CrewBrowser {
     const where = () => {
       if (this.view === view) this.set({url: wc.getURL() || this.state.url, title: wc.getTitle(), canGoBack: wc.navigationHistory.canGoBack()});
     };
+    wc.on('before-mouse-event', (_e, m) => {
+      if (this.view !== view) return;
+      if (m.type === 'mouseLeave') this.pointer = null;
+      else if (typeof m.x === 'number') this.pointer = {x: m.x, y: m.y};
+      if (m.type === 'mouseDown') this.clickedAt = Date.now();
+    });
     wc.on('did-start-loading', () => this.view === view && this.set({loading: true}));
     wc.on('did-stop-loading', () => this.view === view && this.set({loading: false}));
     wc.on('did-navigate', () => {
@@ -179,6 +213,7 @@ export class CrewBrowser {
       if (this.state.devices) return void wc.executeJavaScript(devicesScript(nativeTheme.shouldUseDarkColors), true).catch(() => {});
       void this.drawPins();
       if (this.state.picking) void this.pickLoop();
+      if (this.state.editing) void this.editLoop();
     });
     this.win()?.contentView.addChildView(view);
     view.setVisible(false);
@@ -242,6 +277,26 @@ export class CrewBrowser {
   }
 
   /** A picture of the page as it is now, for the picture editor. */
+  private pointer: {x: number; y: number} | null = null;
+  private clickedAt = 0;
+  private async shown() {
+    if (!this.view || !this.state.url || this.state.error || this.source || this.state.devices) return null;
+    const img = await this.view.webContents.capturePage().catch(() => null);
+    return img && !img.isEmpty() ? img : null;
+  }
+  private async frame(): Promise<Frame | null> {
+    const img = await this.shown();
+    const b = this.view?.getBounds();
+    if (!img || !b?.width || !b.height) return null;
+    return {jpeg: img.toJPEG(85), width: b.width, height: b.height, pointer: this.pointer, clicked: this.clickedAt ? Date.now() - this.clickedAt : null};
+  }
+  private async pagePicture(): Promise<string | null> {
+    const img = await this.shown();
+    if (!img) return null;
+    const small = img.getSize().width > 1400 ? img.resize({width: 1400}) : img;
+    return `data:image/jpeg;base64,${small.toJPEG(85).toString('base64')}`;
+  }
+
   async picture(): Promise<Buffer | null> {
     if (!this.view || !this.state.url || this.state.error) return null;
     const img = await this.view.webContents.capturePage().catch(() => null);
@@ -259,8 +314,52 @@ export class CrewBrowser {
     return this.run(`(${pagePins.toString()})(${JSON.stringify(pins)})`);
   }
 
+  private emulate() {
+    // The session's own emulation leaves localhost alone, so this goes through the page's developer tools channel.
+    const d = this.view?.webContents.debugger;
+    const {speed} = this.state;
+    if (!d) return;
+    if (speed === 'normal') return void (d.isAttached() && d.detach());
+    try {
+      if (!d.isAttached()) {
+        d.attach('1.3');
+        // Something else took the channel over: the page is fast again, so don't say otherwise.
+        d.once('detach', () => this.state.speed !== 'normal' && this.set({speed: 'normal'}));
+      }
+    } catch {
+      return this.set({speed: 'normal'});
+    }
+    void Promise.all([d.sendCommand('Network.enable'), d.sendCommand('Network.emulateNetworkConditions', {offline: false, ...SPEEDS[speed]})]).catch(() => this.set({speed: 'normal'}));
+  }
+
+  private editRun = 0;
+  private setEditing(on: boolean) {
+    if (!this.view || this.source || on === this.state.editing) return;
+    if (on) this.setPicking(false);
+    this.set({editing: on});
+    if (on) {
+      this.view.webContents.focus();
+      void this.editLoop();
+    } else {
+      this.editRun++;
+      void this.run('window.__crewText?.stop()');
+    }
+  }
+  private async editLoop() {
+    const run = ++this.editRun;
+    const isOn = () => this.state.editing && run === this.editRun && !!this.view;
+    while (isOn()) {
+      const r = (await this.run(`(${textEditor.toString()})()`)) as (Partial<TextChange> & {stop?: boolean; cancelled?: boolean}) | null;
+      if (!isOn() || !r || r.cancelled) return;
+      if (r.stop) return this.set({editing: false});
+      if ([r.old, r.text, r.page, r.tag].every(s => typeof s === 'string') && r.old!.length <= 2000 && r.text!.length <= 2000)
+        this.win()?.webContents.send('crewsync:browser-text', {old: r.old, text: r.text, page: r.page!.slice(0, 200), tag: r.tag!.slice(0, 30)});
+    }
+  }
+
   private setPicking(on: boolean) {
     if (!this.view || on === this.state.picking) return;
+    if (on) this.setEditing(false);
     this.set({picking: on});
     if (on) {
       this.view.webContents.focus();

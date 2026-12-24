@@ -19,7 +19,7 @@ function useLink(): LinkView | null {
   return v;
 }
 
-export function AppExtras({view, say, onAi}: {view: BrowserState | null; say: (text: string | null) => void; onAi: (text: string) => void}) {
+export function AppExtras({view, say, onAi, tools}: {view: BrowserState | null; say: (text: string | null) => void; onAi: (text: string) => void; tools: Array<{label: string; isDisabled?: boolean; onClick: () => void}>}) {
   const [s] = useLaptopSettings();
   const link = useLink();
   const [isLinkOpen, setIsLinkOpen] = useState(false);
@@ -43,6 +43,7 @@ export function AppExtras({view, say, onAi}: {view: BrowserState | null; say: (t
     ...(s.devices ? [{label: view?.devices ? 'Back to one screen' : 'Phone and tablet side by side', isDisabled: !view?.url || !!view.error, onClick: () => window.crewsync.browser.devices(!view?.devices)}] : []),
     ...(s.lookCheck ? [{label: isChecking ? 'Stop the look check' : 'Look check with my AI', isDisabled: !mine, onClick: () => (isChecking ? window.crewsync.lookCheck.stop() : void check())}] : []),
     ...(s.previewLink ? [{label: 'Public link…', isDisabled: !mine && link?.state === 'off', onClick: () => setIsLinkOpen(true)}] : []),
+    ...tools,
   ];
   if (!items.length) return null;
   return (

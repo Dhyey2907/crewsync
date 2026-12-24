@@ -10,6 +10,13 @@ import type {LinkView} from './public-link';
 import type {LookPage} from './look-prompt';
 import type {ScreenSource} from './calls';
 import type {ProjectMap, Step, Why} from './explore';
+import type {Limits, Watch} from './left-notes';
+import type {FileHit, Unused} from './find';
+import type {LinkReport} from './link-check';
+import type {Frame, Speed, Styles, TextChange} from './browser';
+import type {Template} from './templates';
+import type {TextFound} from './source-edit';
+import type {AppError} from './left-notes';
 import type {PracticeView} from './practice';
 import type {Answer, HistoryView, OldVersion, ProjectsPage} from './project-ipc';
 import type {ProjectsView} from './projects';
@@ -40,7 +47,7 @@ export const crewApi = {
     pickFolder: (): Promise<string | null> => ipcRenderer.invoke('crewsync:projects-folder-pick'),
     setFolder: (dir: string): Promise<Answer> => ipcRenderer.invoke('crewsync:projects-folder-set', dir),
     /** A new folder with this name, opened. With an invite it is in that room from the start. */
-    make: (name: string, invite?: {relay: string; code: string}): Promise<Answer> => ipcRenderer.invoke('crewsync:project-new', name, invite),
+    make: (name: string, invite?: {relay: string; code: string}, template?: string): Promise<Answer> => ipcRenderer.invoke('crewsync:project-new', name, invite, template),
   },
   /** The room's image shelf: fetches what is missing and says which images are here. */
   shelf: {sync: (items: ShelfImage[], people: string[]): Promise<Record<string, {src: string; path: string}>> => ipcRenderer.invoke('crewsync:shelf-sync', items, people)},
@@ -61,6 +68,12 @@ export const crewApi = {
     run: (url: string): Promise<{ok: true; pages: LookPage[]; prompt: string} | {ok: false; error: string}> => ipcRenderer.invoke('crewsync:look-check', url),
     stop: (): Promise<void> => ipcRenderer.invoke('crewsync:look-check-stop'),
   },
+  /** How close my AI's plan limits are, and what my AI asked to wait for. */
+  limits: {
+    get: (): Promise<Limits | null> => ipcRenderer.invoke('crewsync:limits'),
+    onChanged: listen<[Limits | null]>('crewsync:limits-changed'),
+    onWatch: listen<[Watch[]]>('crewsync:watch-asked'),
+  },
   /** Which window to show in a call. */
   calls: {
     sources: (): Promise<ScreenSource[]> => ipcRenderer.invoke('crewsync:call-sources'),
@@ -69,9 +82,43 @@ export const crewApi = {
   /** The Explore page and "Why is this here?". Read on this laptop. */
   explore: {
     map: (): Promise<ProjectMap> => ipcRenderer.invoke('crewsync:map'),
+    /** Words in the project's own files. Secret files and ignored ones are left out. */
+    find: (query: string): Promise<FileHit[]> => ipcRenderer.invoke('crewsync:search-files', query),
+    unused: (): Promise<Unused[]> => ipcRenderer.invoke('crewsync:unused'),
     growth: (): Promise<Step[] | null> => ipcRenderer.invoke('crewsync:growth'),
     why: (path: string, line: number, text: string): Promise<Why> => ipcRenderer.invoke('crewsync:why', path, line, text),
-    saveVideo: (data: Uint8Array, kind: 'mp4' | 'webm'): Promise<Answer & {file?: string}> => ipcRenderer.invoke('crewsync:save-video', data, kind),
+    saveVideo: (data: Uint8Array, kind: 'mp4' | 'webm', what?: 'demo'): Promise<Answer & {file?: string}> => ipcRenderer.invoke('crewsync:save-video', data, kind, what),
+    savePage: (html: string): Promise<Answer & {file?: string}> => ipcRenderer.invoke('crewsync:save-page', html),
+  },
+  templates: {
+    list: (): Promise<Template[]> => ipcRenderer.invoke('crewsync:templates'),
+    save: (name: string): Promise<Answer> => ipcRenderer.invoke('crewsync:template-save', name),
+    add: (): Promise<Answer & {name?: string}> => ipcRenderer.invoke('crewsync:template-add'),
+    share: (name: string): Promise<Answer & {file?: string}> => ipcRenderer.invoke('crewsync:template-share', name),
+    remove: (name: string): Promise<Answer> => ipcRenderer.invoke('crewsync:template-remove', name),
+  },
+  lowPower: {get: (): Promise<boolean> => ipcRenderer.invoke('crewsync:low-power'), onChange: listen<[boolean]>('crewsync:low-power-changed')},
+  /** Tools for my own running app: links, slow internet, changing words and colours. */
+  appTools: {
+    frame: (): Promise<Frame | null> => ipcRenderer.invoke('crewsync:browser-frame'),
+    picture: (): Promise<string | null> => ipcRenderer.invoke('crewsync:browser-picture'),
+    checkLinks: (url: string): Promise<LinkReport> => ipcRenderer.invoke('crewsync:link-check', url),
+    stopLinks: (): Promise<void> => ipcRenderer.invoke('crewsync:link-check-stop'),
+    speed: (s: Speed) => ipcRenderer.send('crewsync:browser-speed', s),
+    edit: (on: boolean) => ipcRenderer.send('crewsync:browser-edit', on),
+    onText: listen<[TextChange]>('crewsync:browser-text'),
+    findText: (old: string): Promise<TextFound> => ipcRenderer.invoke('crewsync:text-find', old),
+    changeText: (old: string, next: string): Promise<Answer & {path?: string}> => ipcRenderer.invoke('crewsync:text-change', old, next),
+    styles: (): Promise<Styles | null> => ipcRenderer.invoke('crewsync:browser-styles'),
+    tune: (t: object | null) => ipcRenderer.send('crewsync:browser-tune', t),
+    /** Which files have these colours; with `really`, they are changed. */
+    colours: (change: Record<string, string>, really: boolean): Promise<{paths: string[]; missing: string[]}> => ipcRenderer.invoke('crewsync:colours-change', change, really),
+  },
+  /** Errors my own running app reports in the browser tab. */
+  appErrors: {
+    get: (): Promise<AppError[]> => ipcRenderer.invoke('crewsync:app-errors'),
+    clear: (): Promise<void> => ipcRenderer.invoke('crewsync:app-errors-clear'),
+    onChange: listen<[AppError[]]>('crewsync:app-errors-changed'),
   },
   /** Practice mode: the AI works on a copy of the project. */
   practice: {

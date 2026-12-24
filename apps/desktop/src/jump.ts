@@ -2,7 +2,7 @@
 // it and marks it for a few seconds.
 import {useEffect, useState, useSyncExternalStore} from 'react';
 
-export type JumpKind = 'chat' | 'poll' | 'note' | 'task' | 'log';
+export type JumpKind = 'chat' | 'poll' | 'note' | 'task' | 'log' | 'told' | 'plan' | 'skill' | 'todo';
 export type Jump = {kind: JumpKind; id: string};
 
 const MARKED_FOR = 4000;

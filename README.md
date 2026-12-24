@@ -53,11 +53,21 @@ only passes messages between you.
 - Voice calls and showing a window, straight between your laptops. A drawing board and an image shelf your AIs can see.
 - Your running app on a phone and a tablet side by side, a look check by your AI, and a public link for someone
   without CrewSync, only while you keep it on.
+- Have a teammate check your AI's plan before it changes anything, hand its work to a friend when your plan limit is
+  near, wait for a task, a file or a person, and keep a quick lane for tiny fixes.
+- Read every change in plain words and have your AI explain it at your level. One search box for chat, notes, tasks,
+  decisions, your own private to-do list and the project's files.
+- A warning in plain words before your AI runs a command that can delete work, files nothing uses any more, and what
+  a change to a file can reach.
+- For your running app: collect its errors, find broken links and pictures, try slow internet, click words to change
+  them, and try other colours and fonts before you keep them.
+- Record a demo video of your app, make a one-file page about the project, start new projects from finished ones, and
+  a low power mode for when you run on battery.
 - See when a teammate goes offline, and read the last turns of their AI chat if they turned backups on.
 
-Two of these use a free outside service, and only when you press the button. A call asks a public helper
+Three of these reach outside services, and only when you press the button. A call asks a public helper
 (`stun.cloudflare.com`) for your own internet address so the laptops can find each other; sound and pictures do not
-pass through it. The first call makes Windows ask whether CrewSync may use the network. A public link goes through `localhost.run`, which carries everything the visitor loads.
+pass through it. The first call makes Windows ask whether CrewSync may use the network. A public link goes through `localhost.run`, which carries everything the visitor loads. The broken link finder asks the sites your app links to whether each address still exists.
 
 Nothing leaves your laptop until you create or join a room, and you choose there whether files are shared. Environment
 files and anything in `.gitignore` are never sent. Text that looks like a key or password is hidden, but

@@ -1,5 +1,5 @@
-// The search box in the top bar: everything in the room, on this laptop only.
-import {useState} from 'react';
+// The search box in the top bar: everything in the room and in the project's files, on this laptop only.
+import {useEffect, useState} from 'react';
 import {VStack, HStack, StackItem} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
 import {Button} from '@astryxdesign/core/Button';
@@ -8,25 +8,42 @@ import {Icon} from '@astryxdesign/core/Icon';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {List, ListItem} from '@astryxdesign/core/List';
 import {MetadataList, MetadataListItem} from '@astryxdesign/core/MetadataList';
-import {MagnifyingGlassIcon} from '@heroicons/react/24/outline';
+import {DocumentTextIcon, MagnifyingGlassIcon} from '@heroicons/react/24/outline';
 import type {Handoff, RoomState} from '@crewsync/shared';
 import {HIT_LIMIT, searchRoom, type Hit, type HitKind} from './search';
 import {CrewAvatar} from './Profile';
 import {usePref} from './chatPrefs';
 import {goTo} from './jump';
+import {goToLine} from './EditorPane';
+import {readTodos} from './MyList';
+import {useLaptopSettings} from './Look';
+import type {FileHit} from '../electron/find';
 
-const kindLabel: Record<HitKind, string> = {chat: 'Chat', poll: 'Vote', note: 'Note', task: 'Board', handoff: 'Handoff', log: "What's happening"};
+const kindLabel: Record<HitKind, string> = {chat: 'Chat', poll: 'Vote', note: 'Note', task: 'Board', handoff: 'Handoff', log: "What's happening", told: 'What changed', plan: 'Plan', skill: 'Skill', todo: 'My list'};
 const day = (t: number) => new Date(t).toLocaleString([], {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
 const outcome = {open: 'Waiting for an answer', accepted: 'Taken over', declined: 'Turned down or closed'};
 
-export default function RoomSearch({state, myId}: {state: RoomState; myId: string}) {
+export default function RoomSearch({state, myId, onOpen}: {state: RoomState; myId: string; onOpen: ((path: string) => void) | undefined}) {
   const isOn = usePref('search');
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [handoff, setHandoff] = useState<Handoff | null>(null);
+  const [laptop] = useLaptopSettings();
+  const [files, setFiles] = useState<FileHit[]>([]);
+  const inFiles = isOpen && !!laptop?.searchFiles;
+  useEffect(() => {
+    setFiles([]);
+    if (!inFiles || query.trim().length < 2) return;
+    let isOld = false;
+    const t = setTimeout(() => void window.crewsync.explore.find(query).then(h => isOld || setFiles(h)), 250);
+    return () => {
+      isOld = true;
+      clearTimeout(t);
+    };
+  }, [inFiles, query]);
   if (!isOn) return null;
   const name = (id: string) => (id === myId ? 'You' : (state.members.find(m => m.id === id)?.name ?? id));
-  const hits = isOpen ? searchRoom(state, myId, query) : [];
+  const hits = isOpen ? searchRoom(state, myId, query, laptop?.todo ? readTodos(state.roomId) : []).filter(h => (h.kind === 'told' ? laptop?.told && laptop.explore : h.kind === 'skill' ? laptop?.skills : true)) : [];
   const choose = (h: Hit) => {
     if (h.kind === 'handoff') {
       // Answered handoffs aren't shown anywhere else in the window, so show it here.
@@ -67,16 +84,16 @@ export default function RoomSearch({state, myId}: {state: RoomState; myId: strin
           </VStack>
         ) : (
           <VStack gap={3}>
-            <Heading level={3}>Search the room</Heading>
-            <TextInput label="Search" isLabelHidden hasAutoFocus value={query} onChange={setQuery} placeholder="Chat, notes, the board, handoffs, what happened" />
+            <Heading level={3}>{laptop?.searchFiles ? 'Search everything' : 'Search the room'}</Heading>
+            <TextInput label="Search" isLabelHidden hasAutoFocus value={query} onChange={setQuery} placeholder={laptop?.searchFiles ? 'Chat, decisions, tasks, what changed, files' : 'Chat, notes, the board, handoffs, what happened'} />
             {!query.trim() ? (
               <Text type="supporting" color="secondary">
                 Searches on this laptop only. Nobody sees what you look for.
               </Text>
-            ) : hits.length === 0 ? (
+            ) : hits.length + files.length === 0 ? (
               <Text color="secondary">Nothing found.</Text>
             ) : (
-              <List density="compact" hasDividers>
+              <List density="compact" hasDividers style={{maxHeight: '55vh', overflowY: 'auto'}}>
                 {hits.map(h => (
                   <ListItem
                     key={`${h.kind}-${h.id}`}
@@ -84,6 +101,15 @@ export default function RoomSearch({state, myId}: {state: RoomState; myId: strin
                     label={h.text}
                     description={`${kindLabel[h.kind]}${h.isPrivate ? ', private' : ''} · ${name(h.by)} · ${day(h.at)}`}
                     onClick={() => choose(h)}
+                  />
+                ))}
+                {files.map(f => (
+                  <ListItem
+                    key={`${f.path}:${f.line}`}
+                    startContent={<Icon icon={DocumentTextIcon} size="sm" color="secondary" />}
+                    label={f.line ? f.text : f.path}
+                    description={f.line ? `File · ${f.path}, line ${f.line}` : 'File'}
+                    onClick={onOpen && (() => (setIsOpen(false), onOpen(f.path), f.line && goToLine(f.path, f.line)))}
                   />
                 ))}
               </List>

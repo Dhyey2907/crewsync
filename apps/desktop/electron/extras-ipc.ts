@@ -4,6 +4,7 @@ import {existsSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {PublicLink} from './public-link';
 import {lookCheck} from './look-check';
+import {linkCheck} from './link-check';
 
 export function setUpExtras(win: () => BrowserWindow | null, projectDir: () => string, homeDir: string) {
   ipcMain.handle('crewsync:drawing-keep', (_e, png: unknown) => {
@@ -26,4 +27,10 @@ export function setUpExtras(win: () => BrowserWindow | null, projectDir: () => s
     return lookCheck(String(url), projectDir(), () => mine !== run).catch((e: Error) => ({ok: false as const, error: `The look check stopped: ${e.message.slice(0, 200)}`}));
   });
   ipcMain.handle('crewsync:look-check-stop', () => void run++);
+  let links = 0;
+  ipcMain.handle('crewsync:link-check', (_e, url: unknown) => {
+    const mine = ++links;
+    return linkCheck(String(url), () => mine !== links).catch((e: Error) => ({ok: false as const, error: `The link check stopped: ${e.message.slice(0, 200)}`}));
+  });
+  ipcMain.handle('crewsync:link-check-stop', () => void links++);
 }
