@@ -26,7 +26,44 @@ function firstLine(file: string) {
   }
 }
 
+/** One line as SharedScreen draws it: after "clear this line" up to the next jump. */
+const DRAWN = /(\x1b\[0m\x1b\[K)([^]*?)(?=\x1b\[\d+;\d+H|$)/g;
+const plain = (s: string) => s.replace(/\x1b\[[\d;?]*[A-Za-z]/g, '').trim();
+const BEFORE_LINES = 400;
+const REPAINT_MS = 2000;
+
+/**
+ * What someone's screen showed before their yes. When their window changes size the whole screen is drawn again,
+ * and old lines would slip into the recording that way. Kept in memory only.
+ */
+class Before {
+  private lines: string[] = [];
+  private size = '';
+  private resizedAt = 0;
+
+  private see(data: string, now: number) {
+    const size = data.match(/^\x1b\[(8;\d+;\d+)t/)?.[1] ?? this.size;
+    if (this.size && size !== this.size) this.resizedAt = now;
+    this.size = size;
+  }
+  remember(data: string, now: number) {
+    this.see(data, now);
+    for (const m of data.matchAll(DRAWN)) {
+      const text = plain(m[2]);
+      if (text) this.lines.push(text);
+    }
+    if (this.lines.length > BEFORE_LINES) this.lines = this.lines.slice(-BEFORE_LINES);
+  }
+  without(data: string, now: number): string {
+    this.see(data, now);
+    if (now - this.resizedAt > REPAINT_MS || !this.lines.length) return data;
+    // A narrower window breaks lines elsewhere, so a part of an old line counts too.
+    return data.replace(DRAWN, (whole, clear: string, text: string) => (plain(text) && this.lines.some(l => l.includes(plain(text)) || (l.length > 11 && plain(text).includes(l))) ? clear : whole));
+  }
+}
+
 export class Replays {
+  private before = new Map<string, Before>();
   private open = new Map<string, Open>();
   private allowed = new Set<string>();
   private on = false;
@@ -65,9 +102,13 @@ export class Replays {
   }
 
   push(who: string, name: string, data: string, now = Date.now()) {
-    if (!this.isRecording(who) || !data) return;
+    if (!data) return;
+    let before = this.before.get(who);
+    if (!before) this.before.set(who, (before = new Before()));
+    if (!this.isRecording(who)) return before.remember(data, now);
     const dir = this.dir();
     if (!dir) return;
+    data = before.without(data, now);
     let o = this.open.get(who);
     if (o && o.bytes >= this.limits.part) {
       this.end(who);

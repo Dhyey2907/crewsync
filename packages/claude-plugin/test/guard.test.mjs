@@ -4,7 +4,7 @@ import {memberKey} from '../../mcp/src/member-key.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {mkdtempSync, mkdirSync, writeFileSync} from 'node:fs';
+import {mkdtempSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -140,4 +140,39 @@ test('the clipboard reminder comes only when a prompt is asked for, and not when
   assert.doesNotMatch(said('fix the header'), /copy_prompt/);
   writeFileSync(join(home, 'laptop-settings.json'), JSON.stringify({copyPrompts: false}));
   assert.doesNotMatch(said('write me a prompt for a logo'), /copy_prompt/);
+});
+
+const hook = name => fileURLToPath(new URL(`../hooks/${name}.mjs`, import.meta.url));
+const roomState = () => fetch(`${RELAY}/rooms/${roomId}/state`).then(r => r.json());
+
+test('the same command failing three times marks the AI as stuck, and working again clears it', async () => {
+  const command = (event, session = 's1') => run(hook('stuck'), ana, {hook_event_name: event, session_id: session, tool_name: 'Bash', cwd: project, tool_input: {command: 'API_KEY=abc123 npm test'}, error: 'Exit code 1'});
+  const stuck = async () => (await roomState()).members.find(m => m.id === `ana-${roomId}`).stuck;
+  run(remind, ana, {hook_event_name: 'UserPromptSubmit', cwd: project, prompt: 'hi'});
+  command('PostToolUseFailure');
+  command('PostToolUseFailure');
+  assert.equal(await stuck(), undefined, 'twice is not stuck');
+  command('PostToolUseFailure');
+  const s = await stuck();
+  assert.match(s.text, /npm test" failed 3 times/);
+  assert.doesNotMatch(s.text, /abc123/, 'a key in the command is covered');
+  command('PostToolUse');
+  assert.equal(await stuck(), undefined);
+});
+
+test('the stuck alarm can be switched off', async () => {
+  writeFileSync(join(ben, 'laptop-settings.json'), JSON.stringify({stuckAlarm: false}));
+  for (let i = 0; i < 4; i++) run(hook('stuck'), ben, {hook_event_name: 'PostToolUseFailure', session_id: 'b', tool_name: 'Bash', cwd: project, tool_input: {command: 'make'}});
+  assert.equal((await roomState()).members.find(m => m.id === `ben-${roomId}`).stuck, undefined);
+});
+
+test('what was asked is remembered with the lines it led to, on this laptop only', () => {
+  const p = setup();
+  run(hook('why'), ana, {hook_event_name: 'UserPromptSubmit', session_id: 'w1', cwd: p, prompt: 'make the button blue, password=hunter22'});
+  run(hook('why'), ana, {hook_event_name: 'PostToolUse', session_id: 'w1', tool_name: 'Edit', cwd: p, tool_input: {file_path: join(p, 'src/a.css'), old_string: 'x', new_string: 'button {\n  color: blue;\n}'}});
+  const [entry] = readFileSync(join(p, '.crewsync', 'why.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  assert.equal(entry.path, 'src/a.css');
+  assert.match(entry.ask, /make the button blue/);
+  assert.doesNotMatch(entry.ask, /hunter22/);
+  assert.ok(entry.lines.includes('color: blue;'));
 });

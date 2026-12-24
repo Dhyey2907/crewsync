@@ -7,6 +7,10 @@ import type {ClientMessage, RoomState, TeamworkSettings} from '@crewsync/shared'
 import PipelinesPanel from './Pipelines';
 import AskPanel from './AskExpert';
 import PromptsPanel from './PromptLibrary';
+import ShelfPanel from './Shelf';
+import SkillsPanel from './Skills';
+import LendPanel from './Lend';
+import {useLaptopSettings} from './Look';
 import {isOn} from './TeamworkSettings';
 import type {ToStart} from './StartTask';
 
@@ -14,10 +18,15 @@ const PAGES = [
   {id: 'pipelines', label: 'Pipelines'},
   {id: 'ask', label: 'Ask the expert'},
   {id: 'prompts', label: 'Prompts'},
+  {id: 'skills', label: 'Skills'},
+  {id: 'shelf', label: 'Images'},
+  {id: 'lend', label: 'Borrow an AI'},
 ] as const;
 type Page = (typeof PAGES)[number]['id'];
 
-export const hasTeamwork = (t: TeamworkSettings | undefined) => PAGES.some(p => isOn(t, p.id));
+type Laptop = {skills: boolean; lending: boolean; shelf: boolean} | null;
+const isShown = (t: TeamworkSettings | undefined, s: Laptop, p: Page) => (p === 'skills' ? !!s?.skills : p === 'shelf' ? !!s?.shelf : p === 'lend' ? !!s?.lending : isOn(t, p));
+export const hasTeamwork = (t: TeamworkSettings | undefined, s: Laptop) => PAGES.some(p => isShown(t, s, p.id));
 
 export default function TeamworkPanel(props: {
   state: RoomState;
@@ -30,7 +39,8 @@ export default function TeamworkPanel(props: {
   onInserted: () => void;
 }) {
   const [picked, setPicked] = useState<Page>('pipelines');
-  const pages = PAGES.filter(p => isOn(props.settings, p.id));
+  const [laptop] = useLaptopSettings();
+  const pages = PAGES.filter(p => isShown(props.settings, laptop, p.id));
   const page = pages.some(p => p.id === picked) ? picked : pages[0]?.id;
   if (!page) return null;
   return (
@@ -44,6 +54,9 @@ export default function TeamworkPanel(props: {
       {page === 'pipelines' && <PipelinesPanel {...props} />}
       {page === 'ask' && <AskPanel {...props} />}
       {page === 'prompts' && <PromptsPanel {...props} />}
+      {page === 'skills' && <SkillsPanel {...props} />}
+      {page === 'shelf' && <ShelfPanel state={props.state} myId={props.myId} canSend={props.canSend} send={props.send} />}
+      {page === 'lend' && <LendPanel {...props} />}
     </VStack>
   );
 }

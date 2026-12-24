@@ -75,6 +75,7 @@ try {
   cat = await open('cat');
 
   // ---- goal ----
+  for (const w of [ana, cat]) if (await btn(w, 'Room').isVisible()) await btn(w, 'Room').click(); // its own page in the new layout
   check('The Room tab shows the goal with 4 of 9 done', (await seenIn(ana.win.getByText('Trip planner ready to show'))) && (await seenIn(ana.win.getByText('4 of 9'))));
   const zoneDiffers = day(now) && tz !== 'America/Los_Angeles';
   check("The goal ends in Los Angeles; this laptop's own time for it is shown", !zoneDiffers || (await seenIn(ana.win.getByText(/4 days left · ends .* your time/))), await ana.win.getByText(/days left/).first().innerText().catch(() => ''));
@@ -153,9 +154,13 @@ try {
   await btn(ana, 'Room').click();
   await wait(400);
   check('Goal nudges off: the line is gone, the goal stays', !(await ana.win.getByText(/of the time has gone/).isVisible()) && (await ana.win.getByText('Trip planner ready to show').first().isVisible()));
+  await btn(ana, 'Room settings').click();
   await ana.win.getByRole('switch', {name: 'Milestones'}).click();
   await wait(300);
+  await btn(ana, 'Room').click();
+  await wait(300);
   check('Milestones off: the line is gone', !(await ana.win.getByText('The bug list is clear').isVisible()));
+  await btn(ana, 'Room settings').click();
   await ana.win.getByRole('switch', {name: 'Milestones'}).click();
   await ana.win.getByRole('switch', {name: 'Milestones'}).scrollIntoViewIfNeeded();
   await ana.win.screenshot({path: `${EV}/g7-switches.png`});
@@ -183,6 +188,7 @@ try {
   await btn(ana, 'Turn off and erase').click();
   await wait(500);
   check('The host turns totals off: they are erased', (await room()).track === undefined);
+  await btn(ana, 'Progress').click();
   check('Everyone sees how to get them back', await seenIn(ana.win.getByRole('button', {name: 'Keep daily totals', exact: true})));
 } catch (e) {
   check(`Stopped: ${e.message.split('\n')[0]}`, false);

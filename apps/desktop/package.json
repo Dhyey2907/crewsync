@@ -1,6 +1,6 @@
 {
   "name": "@crewsync/desktop",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "main": "dist-electron/main.cjs",
@@ -15,7 +15,7 @@
     "dist": "npm run build && electron-builder --win nsis --publish never",
     "dist:mac": "npm run build && electron-builder --mac --publish never",
     "dist:linux": "npm run build && electron-builder --linux --publish never",
-    "themes": "astryx theme build --family src/themes/crew/crewTheme.ts src/themes/crew/crewBlue.ts src/themes/crew/crewGreen.ts src/themes/crew/crewRose.ts src/themes/crew/crewAmber.ts --family-key look-family"
+    "themes": "astryx theme build --family src/themes/crew/crewTheme.ts src/themes/crew/crewBlue.ts src/themes/crew/crewGreen.ts src/themes/crew/crewRose.ts src/themes/crew/crewAmber.ts --family-key look-family && astryx theme build --family src/themes/warm/warmTheme.ts src/themes/warm/warmBlue.ts src/themes/warm/warmGreen.ts src/themes/warm/warmRose.ts src/themes/warm/warmAmber.ts --family-key warm-family"
   },
   "dependencies": {
     "@astryxdesign/core": "^0.7.28",

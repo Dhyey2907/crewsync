@@ -49,6 +49,7 @@ await ana.win.getByText('Connected', {exact: true}).waitFor({timeout: 20000});
 const ben = await join('ben', 'Ben (test)', await invite(ana));
 const cat = await join('cat', 'Cat (test)', await invite(ana));
 await ana.win.getByText('3 online').waitFor({timeout: 20000});
+await ana.win.getByRole('button', {name: 'Room', exact: true}).click(); // the crew's cards
 // The crew card: the name, with the "Host · ..." line under it.
 const badge = ana.win.getByText('Ana (test) (you)', {exact: true}).locator('xpath=..').getByText(/^Host · /);
 check('The person who made the room is the host', await badge.isVisible());

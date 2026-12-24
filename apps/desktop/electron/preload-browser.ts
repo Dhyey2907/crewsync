@@ -21,6 +21,7 @@ export const browserApi = {
   place: (rect: {x: number; y: number; width: number; height: number} | null) => ipcRenderer.send('crewsync:browser-place', rect),
   cover: (isOn: boolean): Promise<string | null> => ipcRenderer.invoke('crewsync:browser-cover', isOn),
   pick: (isOn: boolean) => ipcRenderer.send('crewsync:browser-pick', isOn),
+  devices: (isOn: boolean) => ipcRenderer.send('crewsync:browser-devices', isOn),
   pins: (pins: Array<{n: number; selector: string; page: string}>) => ipcRenderer.send('crewsync:browser-pins', pins),
   onState: on<BrowserState>('crewsync:browser'),
   onMark: on<NewMark>('crewsync:browser-mark'),

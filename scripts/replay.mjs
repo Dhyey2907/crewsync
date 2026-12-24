@@ -8,7 +8,7 @@ const dir = `${home('ana')}/replays/${roomOf('ana').roomId}`;
 const files = () => (existsSync(dir) ? readdirSync(dir) : []);
 const kept = () => files().map(f => readFileSync(`${dir}/${f}`, 'utf8')).join('');
 const shell = async (w, text) => { await w.win.locator('.xterm').first().click(); await w.win.keyboard.type(text); await w.win.keyboard.press('Enter'); await wait(1500); };
-await btn(ben, 'Show terminal').click();
+if (await btn(ben, 'Show terminal').isVisible()) await btn(ben, 'Show terminal').click();
 await wait(2500);
 await shell(ben, 'echo before-any-yes');
 await ana.win.getByRole('button', {name: /^Terminals/}).first().click();

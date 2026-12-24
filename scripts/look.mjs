@@ -53,14 +53,14 @@ check('Light turns the window light', await until(async () => await scheme(ana) 
 check("Ben's window stays dark", await scheme(ben) === 'dark');
 
 // A terminal with every colour, then all screens.
-await btn(ana, 'Show terminal').click();
+if (await btn(ana, 'Show terminal').isVisible()) await btn(ana, 'Show terminal').click();
 await wait(2500);
 await ana.win.locator('.xterm').first().click();
 await ana.win.keyboard.type('30..37 + 90..97 | % { Write-Host -NoNewline "$([char]27)[$($_)m color$_ $([char]27)[0m" }; Write-Host "$([char]27)[38;2;255;220;120m made for dark $([char]27)[0m"');
 await ana.win.keyboard.press('Enter');
 await wait(2000);
 const term = () => ana.win.locator('.xterm').first().evaluate(e => getComputedStyle(e.querySelector('.xterm-viewport') ?? e).backgroundColor + ' ' + getComputedStyle(e.querySelector('.xterm-scrollable-element') ?? e).backgroundColor);
-check('The terminal follows the look', /rgb\(241, 241, 241\)/.test(await term()), await term());
+check('The terminal follows the look', /rgb\((241, 241, 241|251, 250, 247)\)/.test(await term()), await term());
 await ana.win.screenshot({path: `${EV}/look-light-terminal.png`});
 await btn(ana, 'Hide terminal').click();
 

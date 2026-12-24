@@ -1,6 +1,7 @@
 // Browser tab: the project's running app inside CrewSync. "Pick" lets you click parts of the page, write
 // what to change, and send the marks to your own AI, a teammate or the board.
 import {AppShareControls, AppShareNote} from './AppShare';
+import {AppExtras} from './RunningApp';
 import {useEffect, useRef, useState, type CSSProperties} from 'react';
 import {HStack, StackItem, VStack} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
@@ -173,12 +174,13 @@ export default function BrowserPanel(props: {
           size="sm"
           icon={<Icon icon={CursorArrowRaysIcon} size="sm" />}
           isPressed={!!view?.picking}
-          isDisabled={!isOpen}
+          isDisabled={!isOpen || !!view?.devices}
           onPressedChange={on => window.crewsync.browser.pick(on)}
         >
           {view?.picking ? 'Picking' : 'Pick'}
         </ToggleButton>
         <AppShareControls view={view} state={props.state} canShare={props.canSend} say={setNote} />
+        <AppExtras view={view} say={setNote} onAi={props.onAi} />
       </HStack>
       <AppShareNote view={view} state={props.state} />
       {(note || view?.picking) && (

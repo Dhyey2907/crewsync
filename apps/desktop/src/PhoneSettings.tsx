@@ -9,10 +9,12 @@ import {List, ListItem} from '@astryxdesign/core/List';
 import {PHONE_CODE_MINUTES, PHONE_IDLE_DAYS} from '@crewsync/shared';
 import type {PhoneCode, PhonesView} from '../electron/phones';
 import {QrCode} from './QrCode';
+import {useLaptopSettings} from './Look';
 
 const isLocal = (link: string) => /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(link);
 
 export function PhoneSettings({roomId}: {roomId: string}) {
+  const [laptop, change] = useLaptopSettings();
   const [view, setView] = useState<PhonesView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -69,6 +71,14 @@ export function PhoneSettings({roomId}: {roomId: string}) {
         isDisabled={busy}
         onChange={v => void press(v ? 'on' : 'off')}
       />
+      {on && laptop && (
+        <Switch
+          label="Answer my AI's questions from my phone"
+          description="When your AI needs your OK, your own phones show what it wants to do, with Allow once and No. You can still answer on this laptop. Anyone holding your unlocked phone could say yes, so this stays off until you want it."
+          value={laptop.phoneApprove}
+          onChange={v => change({phoneApprove: v})}
+        />
+      )}
       {error && <Text color="secondary">{error}</Text>}
       {on && phones.length > 0 && (
         <List density="compact">

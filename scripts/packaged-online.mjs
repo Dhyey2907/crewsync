@@ -9,7 +9,7 @@ const results = [];
 const check = (name, ok, extra = '') => { results.push(ok); console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${extra ? ` (${extra})` : ''}`); };
 async function open(who) {
   const app = await electron.launch({executablePath: EXE, colorScheme: 'dark',
-    env: {...process.env, CREWSYNC_PROJECT: `${ROOT}/test-folders/pkg/${who}/project`, CREWSYNC_HOME: `${ROOT}/test-folders/pkg/${who}/home`, CREWSYNC_AI_ARGS: '--model claude-opus-5-5'}});
+    env: {...process.env, CREWSYNC_PROJECT: `${ROOT}/test-folders/pkg/${who}/project`, CREWSYNC_HOME: `${ROOT}/test-folders/pkg/${who}/home`, CREWSYNC_AI_ARGS: '--model haiku'}});
   return {app, win: await app.firstWindow()};
 }
 const btn = (w, name) => w.win.getByRole('button', {name, exact: true});
@@ -36,6 +36,7 @@ await btn(ben, 'Send').click();
 await btn(ana, 'Chat').click();
 check('Chat goes through the online relay', await ana.win.getByText('hello from the installed app').waitFor({timeout: 15000}).then(() => true, () => false));
 // Real Claude Code in Ben's terminal, using the MCP server and plugin bundled in the installed app.
+if (await btn(ben, 'Your AI').isVisible()) await btn(ben, 'Your AI').click();
 await btn(ben, 'Start Claude Code').click();
 const term = ben.win.locator('.xterm').last();
 for (let i = 0; i < 60; i++) {

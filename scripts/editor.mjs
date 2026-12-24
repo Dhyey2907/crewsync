@@ -17,11 +17,13 @@ const ben = await join(ana, 'ben', 'Ben (test)');
 const openFile = async (w, f) => {
   // Other panels list file names too: only the Project files panel opens them.
   if (!(await w.win.getByText("Show who's on which file").first().isVisible())) { await btn(w, 'Project files').click(); await w.win.getByText('.env', {exact: true}).first().waitFor(); await wait(300); }
-  await w.win.getByText(f, {exact: true}).first().click();
+  await w.win.getByText(f, {exact: true}).locator('visible=true').first().click().catch(async e => { await w.win.screenshot({path: `${EV}/editor-stuck.png`}); throw e; });
 };
 const ed = (w, f) => w.win.locator(`[aria-label="Editing ${f}"]`);
 const textIn = async (w, f) => (await ed(w, f).locator('.cm-line').allInnerTexts()).map(l => l.replace(/\n$/, '')).join('\n');
-const goTo = async (w, f, line) => { await ed(w, f).locator('.cm-line').nth(line).click(); await w.win.keyboard.press('End'); };
+// The new layout shows one tool at a time at the right.
+const back = async (w, f) => { if (!(await ed(w, f).first().isVisible()) && await btn(w, 'Editor').isVisible()) await btn(w, 'Editor').click(); };
+const goTo = async (w, f, line) => { await back(w, f); await ed(w, f).locator('.cm-line').nth(line).click(); await w.win.keyboard.press('End'); };
 
 await openFile(ana, 'trip.ts');
 check('A click on a file opens it', await until(async () => (await ed(ana, 'trip.ts').count()) && (await textIn(ana, 'trip.ts')).includes('perDay')));

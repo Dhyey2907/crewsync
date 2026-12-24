@@ -6,7 +6,7 @@ import {Text} from '@astryxdesign/core/Text';
 import {Banner} from '@astryxdesign/core/Banner';
 import {Button} from '@astryxdesign/core/Button';
 import {Switch} from '@astryxdesign/core/Switch';
-import {AI_TURNS, aiTurns, type AiReceipt, type ChatMessage, type ClientMessage, type RoomState} from '@crewsync/shared';
+import {AI_TURNS, aiTurns, lendOf, type AiReceipt, type ChatMessage, type ClientMessage, type RoomState} from '@crewsync/shared';
 import {useLaptopSettings} from './Look';
 
 export const AN_HOUR = 12;
@@ -68,7 +68,8 @@ export function useAiMessages(o: {
   dailyLimit?: number;
 }) {
   const {state, myId, canSend, send, say} = o;
-  const isOn = useLaptopSettings()[0]?.aiMessages;
+  const laptop = useLaptopSettings()[0];
+  const isOn = laptop?.aiMessages;
   const roomId = state?.roomId;
   const saved = useSaved(roomId);
   const busy = useRef(false);
@@ -87,7 +88,8 @@ export function useAiMessages(o: {
     [roomId, send],
   );
   // Someone who still has to be answered doesn't hold up the people who may already write.
-  const may = (c: ChatMessage) => !!saved && (saved.always.includes(c.by) || saved.once.includes(c.id));
+  const isLent = (by: string) => !!laptop?.lending && !!myId && !!lendOf(state?.extras, myId, by, Date.now());
+  const may = (c: ChatMessage) => !!saved && (saved.always.includes(c.by) || saved.once.includes(c.id) || isLent(c.by));
   const next = waiting.find(may) ?? waiting.find(c => !c.aiReceipt) ?? waiting[0];
   useEffect(() => {
     if (!state || !next || !roomId || busy.current) return;
@@ -98,7 +100,7 @@ export function useAiMessages(o: {
       return answer(next, 'limit');
     }
     const s = read(roomId);
-    if (!s.always.includes(next.by) && !s.once.includes(next.id)) {
+    if (!s.always.includes(next.by) && !s.once.includes(next.id) && !isLent(next.by)) {
       if (next.aiReceipt !== 'asking') send({type: 'ai_receipt', id: next.id, receipt: 'asking'});
       return;
     }

@@ -59,6 +59,15 @@ export function laptopSwitch(name) {
   }
 }
 
+/** A switch that is off until this person turns it on. */
+export function laptopChoice(name) {
+  try {
+    return JSON.parse(readFileSync(join(resolve(process.env.CREWSYNC_HOME ?? join(homedir(), '.crewsync')), 'laptop-settings.json'), 'utf8'))?.[name] === true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Which AI tool is running this hook. Claude Code is the default; Gemini CLI hooks pass --for=gemini.
  * The two read the same input fields but expect different answers.
@@ -73,9 +82,9 @@ export function toProjectPath(project, file) {
   return rel;
 }
 
-async function call(url, init) {
+async function call(url, init, wait = 3000) {
   const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), 3000);
+  const t = setTimeout(() => ctl.abort(), wait);
   try {
     const res = await fetch(url, {...init, signal: ctl.signal});
     return {status: res.status, body: await res.json().catch(() => null)};
@@ -110,6 +119,16 @@ export async function getState(room, me) {
   const who = me?.id ? `?member=${encodeURIComponent(me.id)}` : '';
   const r = await call(`${room.relay}/rooms/${room.roomId}/state${who}`, me?.id ? {headers: {'x-crewsync-key': memberKey(room.relay)}} : undefined);
   return r.status === 200 ? r.body : null;
+}
+
+/** Puts a question on this person's own phones and waits a while: {allow}, {none} without a phone, or {} for no answer yet. */
+export async function ask(room, me, question) {
+  const r = await call(`${room.relay}/rooms/${room.roomId}/phone-ask`, {
+    method: 'POST',
+    headers: {'content-type': 'application/json', 'x-crewsync-key': memberKey(room.relay)},
+    body: JSON.stringify({memberId: me.id, ...question}),
+  }, 30_000);
+  return r.body ?? {error: `status ${r.status}`};
 }
 
 /** Send one message as `me`; says hello first if the relay doesn't know us yet. */

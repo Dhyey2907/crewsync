@@ -93,7 +93,7 @@ try {
   check('Looking at a file shows its change', await seen(dlg(ana).getByText('At least one person')));
   await shot(ana, 'diff');
   await ana.win.keyboard.press('Escape');
-  const message = ana.win.getByRole('textbox', {name: 'Message'});
+  const message = ana.win.getByRole('textbox', {name: 'Message', exact: true});
   await btn(ana, 'Suggest a message').click();
   await wait(1500);
   const plain = await message.inputValue();
@@ -131,6 +131,7 @@ try {
   // ---- status on cards ----
   await btn(ben, 'Room settings').click();
   await flip(ben, /Show my crew if my work is committed/);
+  await btn(ana, 'Room').click();
   check("Ben's branch shows on his card", await seen(ana.win.getByText(/^login · /), 25000));
 
   // ---- issues ----
@@ -140,7 +141,9 @@ try {
   await ana.win.getByText('GitHub', {exact: true}).first().click();
   check('Issues and pull requests are listed', (await seen(ana.win.getByText('#12 Total is wrong for zero people'))) && (await seen(ana.win.getByText('#5 New login page'))));
   check('The pull request shows who is on it', await seen(ana.win.getByText('Ben (test) is on this branch')));
+  await btn(ana, 'Room').click();
   check("Ben's card names his pull request", await seen(ana.win.getByText(/^login · .*pull request #5/)));
+  await btn(ana, 'Git').click();
   await shot(ana, 'github');
   await btn(ana, 'Read').first().click();
   await shot(ana, 'issue');

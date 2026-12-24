@@ -50,6 +50,8 @@ export function useRoom(config: CrewsyncConfig | null, onRemoved?: (byName: stri
   const socket = useRef<WebSocket | null>(null);
   const terms = useRef(new TermStore()).current;
   const [sharers, setSharers] = useState<string[]>([]);
+  const peerListeners = useRef(new Set<(from: string, payload: unknown) => void>()).current;
+  const peers = useRef({onPeer: (l: (from: string, payload: unknown) => void) => (peerListeners.add(l), () => void peerListeners.delete(l))}).current;
 
   useEffect(() => {
     const config = configRef.current;
@@ -111,7 +113,10 @@ export function useRoom(config: CrewsyncConfig | null, onRemoved?: (byName: stri
             window.crewsync.files.connected();
           }
         }
-        if (msg.type === 'peer') window.crewsync.files.peer(msg.from, msg.payload);
+        if (msg.type === 'peer') {
+          window.crewsync.files.peer(msg.from, msg.payload);
+          for (const l of peerListeners) l(msg.from, msg.payload);
+        }
         if (msg.type === 'photo') receivePhoto(msg);
         if (msg.type === 'error') setLastError(msg.message);
         if (msg.type === 'term') {
@@ -155,5 +160,5 @@ export function useRoom(config: CrewsyncConfig | null, onRemoved?: (byName: stri
     return true;
   }, []);
 
-  return {state, status, send, lastError, terms, sharers};
+  return {state, status, send, lastError, terms, sharers, peers};
 }

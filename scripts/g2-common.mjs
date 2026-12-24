@@ -1,4 +1,6 @@
 // Shared by the group 2 window proofs. Run where Playwright is installed (see docs/parallel-work.md).
+import {createRequire} from 'node:module';
+import {delimiter} from 'node:path';
 import {_electron as electron} from 'playwright';
 import {mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 export const ROOT = process.env.CREWSYNC_ROOT ?? 'C:/dev/crewsync';
@@ -129,3 +131,37 @@ export async function finish(...wins) {
   console.log(`${results.filter(Boolean).length}/${results.length}`);
   process.exit(results.every(Boolean) ? 0 : 1);
 }
+
+/** What an AI gets from one of CrewSync's tools. */
+export async function tool(who, name, args = {}) {
+  const req = createRequire(`${ROOT}/packages/mcp/package.json`);
+  const {Client} = await import(`file:///${req.resolve('@modelcontextprotocol/sdk/client/index.js').replace(/\\/g, '/')}`);
+  const {StdioClientTransport} = await import(`file:///${req.resolve('@modelcontextprotocol/sdk/client/stdio.js').replace(/\\/g, '/')}`);
+  const client = new Client({name: 'check', version: '1'});
+  await client.connect(new StdioClientTransport({command: 'node', args: [`${ROOT}/node_modules/tsx/dist/cli.mjs`, `${ROOT}/packages/mcp/src/cli.ts`], env: {...process.env, CREWSYNC_HOME: `${ROOT}/test-folders/${who}/home`, CREWSYNC_PROJECT: P(who)}}));
+  await wait(1500);
+  const r = await client.callTool({name, arguments: args});
+  await client.close();
+  return r.content.map(c => c.text ?? `[${c.type}]`).join('\n');
+}
+
+// A stand-in for Claude Code: writes down what is typed into it.
+const BIN = `${ROOT}/test-folders/layout-bin`;
+/** The environment that finds the stand-in first. */
+export function standIn() {
+  mkdirSync(BIN, {recursive: true});
+writeFileSync(`${BIN}/fake.mjs`, `import {appendFileSync} from 'node:fs';
+const log = t => appendFileSync(process.env.CREWSYNC_HOME + '/typed.txt', t + '\\n');
+log('START ' + process.cwd() + ' ' + process.argv.slice(2).join(' '));
+console.log('stand-in AI is ready');
+let line = '';
+process.stdin.setRawMode?.(true);
+process.stdin.on('data', d => { for (const c of d.toString()) if (c === '\\r' || c === '\\n') { log('LINE ' + line); console.log('> ' + line); line = ''; } else line += c; });
+`);
+writeFileSync(`${BIN}/claude.cmd`, `@"${process.execPath}" "%~dp0fake.mjs" %*\r\n`);
+const pathName = Object.keys(process.env).find(k => k.toLowerCase() === 'path');
+return {[pathName]: BIN.replace(/\//g, '\\') + delimiter + process.env[pathName]};
+}
+export const typed = who => { try { return readFileSync(`${ROOT}/test-folders/${who}/home/typed.txt`, 'utf8'); } catch { return ''; } };
+/** To one's own AI. The classic layout has its terminal in sight already. */
+export const toAi = async w => { if (await btn(w, 'Your AI').isVisible()) await btn(w, 'Your AI').click(); };

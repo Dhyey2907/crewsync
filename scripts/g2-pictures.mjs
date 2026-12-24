@@ -17,6 +17,7 @@ await btn(ana, 'Browser').click();
 await btn(ana, 'Start the app').click();
 await until(async () => (await inPage(ana, 'document.title')) === 'Trip planner', 30000);
 await wait(1000);
+if (!(await btn(ana, 'Add a picture').isVisible())) for (const w of [ana, ben, cat]) await btn(w, 'Chat').click(); // the new layout has chat on its own page
 await btn(ana, 'Add a picture').click();
 await ana.win.getByRole('menuitem', {name: 'Screenshot of the Browser tab'}).click();
 const canvas = ana.win.getByLabel('Your picture');
@@ -90,10 +91,13 @@ rmSync(`${P('g2-cat')}/.crewsync/pictures`, {recursive: true});
 await ana.app.close();
 await wait(1500);
 const cat2 = await open('g2-cat');
+const toChat = async () => { await btn(cat2, 'Chat').click({timeout: 8000}).catch(() => {}); }; // its own page in the new layout
+await toChat();
 check('someone who was away gets it from whoever has it', await until(() => cat2.win.locator('img[alt="Look at the heading"]').first().evaluate(i => i.naturalWidth > 0), 40000));
 
 await cat2.win.evaluate(() => localStorage.setItem('crewsync.pictures', 'off'));
 await cat2.win.reload();
+await toChat();
 await cat2.win.getByText('Look at the heading').first().waitFor({timeout: 20000});
 check('switched off: no button, no picture, the words stay', !(await btn(cat2, 'Add a picture').count()) && !(await cat2.win.locator('img[alt="Look at the heading"]').count()));
 await finish(ben, cat2);

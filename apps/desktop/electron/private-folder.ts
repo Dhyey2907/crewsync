@@ -10,6 +10,15 @@ export function privateFolder(projectDir: string, name: string): string {
   return dir;
 }
 
+/** The whole .crewsync folder belongs to this laptop (settings, notes about requests): never in Git by accident. */
+export function crewFolder(projectDir: string): string {
+  const dir = join(projectDir, '.crewsync');
+  mkdirSync(dir, {recursive: true});
+  const ignore = join(dir, '.gitignore');
+  if (!existsSync(ignore)) writeFileSync(ignore, '*\n');
+  return dir;
+}
+
 /** Keeps the newest `keep` files. */
 export function pruneFolder(dir: string, keep: number) {
   const files = readdirSync(dir)

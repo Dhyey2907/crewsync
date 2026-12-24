@@ -9,7 +9,7 @@ let ask = '';
 ana.win.on('websocket', ws => ws.on('framesent', f => { ask = /"pair_ask","ask":"([0-9a-f]{32})"/.exec(String(f.payload))?.[1] ?? ask; }));
 await ana.win.reload();
 await ana.win.getByText('Connected', {exact: true}).waitFor({timeout: 20000});
-await btn(ben, 'Show terminal').click(); await wait(2500);
+if (await btn(ben, 'Show terminal').isVisible()) await btn(ben, 'Show terminal').click(); await wait(2500);
 await ben.win.locator('.xterm').first().click();
 await ben.win.keyboard.type('echo hello\r'); await wait(1200);
 await ana.win.getByRole('button', {name: /^Terminals/}).first().click();
@@ -40,6 +40,7 @@ check('Off to start with: Ana is told he takes no requests', await seen(ana, "Be
 check('And Ben is not bothered', !(await ben.win.getByText('wants to type').count()));
 await btn(ben, 'App settings').click();
 await ben.win.getByRole('switch', {name: 'Teammates can ask to type in my terminal'}).click(); await wait(400);
+if (await btn(ben, 'Your AI').isVisible()) await btn(ben, 'Your AI').click(); // his terminal in sight
 
 await askType();
 check('Ben is asked, by name', await seen(ben, 'Ana (test) wants to type in your terminal'));
@@ -87,6 +88,7 @@ await start();
 await ben.app.evaluate(({powerMonitor}) => void powerMonitor.emit('lock-screen'));
 await ended('It ends when Ben locks his laptop', 'after-lock.txt');
 await start();
+await btn(ben, 'App settings').click();
 await ben.win.getByRole('switch', {name: 'Teammates can ask to type in my terminal'}).click();
 await ended('It ends when he turns the switch off', 'after-switch.txt');
 await ben.win.getByRole('switch', {name: 'Teammates can ask to type in my terminal'}).click(); await wait(400);
@@ -95,6 +97,7 @@ await start();
 await ben.win.getByRole('switch', {name: 'Let the room watch my terminal'}).click();
 await ended('It ends when he stops sharing his terminal', 'after-share.txt');
 await ben.win.getByRole('switch', {name: 'Let the room watch my terminal'}).click(); await wait(500);
+if (await btn(ben, 'Your AI').isVisible()) await btn(ben, 'Your AI').click();
 await ben.win.locator('.xterm').first().click(); await ben.win.keyboard.type('echo back\r'); await wait(1200);
 await start();
 await ana.win.context().setOffline(true).catch(() => {});

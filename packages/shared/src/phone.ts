@@ -13,6 +13,7 @@ export const PHONE_CHAT_CHARS = 2000;
 export type PhoneInfo = {id: string; name: string; connectedAt: number; lastSeen: number; online: boolean};
 
 export type PhoneView = {
+  asks?: PhoneAsk[];
   me: string;
   chatGoesTo?: 'Discord' | 'Slack'; // public chat is passed on to the crew's channel
   people: Array<{id: string; name: string; online: boolean; lastSeen: number; host: boolean; role?: string; task: string | null; ai?: {state: string; detail?: string; at: number}}>;
@@ -20,6 +21,9 @@ export type PhoneView = {
   /** Handoffs given to this person: open ones, and the last few they answered. */
   handoffs: Array<{id: string; from: string; task: string; done: string; next: string; status: 'open' | 'accepted' | 'declined'; at: number}>;
 };
+
+/** What this person's own AI wants to do and may not without an OK. Only their own phones see it; never stored. */
+export type PhoneAsk = {id: string; title: string; detail: string; at: number};
 
 /** Built field by field, so anything added to the room later stays off phones until someone decides otherwise. */
 export function phoneView(full: RoomState, memberId: string): PhoneView {
@@ -63,7 +67,7 @@ export function phoneView(full: RoomState, memberId: string): PhoneView {
 }
 
 /** The only things a phone may ask for. */
-export type PhoneMessage = {type: 'chat'; text: string; to?: string} | {type: 'handoff_answer'; id: string; accept: boolean} | {type: 'ping'};
+export type PhoneMessage = {type: 'chat'; text: string; to?: string} | {type: 'handoff_answer'; id: string; accept: boolean} | {type: 'ask_answer'; id: string; allow: boolean} | {type: 'ping'};
 
 /** Checks a phone's message and rebuilds it from known fields only. Null: refuse it. */
 export function parsePhoneMessage(raw: unknown): PhoneMessage | null {
@@ -80,6 +84,10 @@ export function parsePhoneMessage(raw: unknown): PhoneMessage | null {
     if (typeof m.text !== 'string' || !m.text.trim() || m.text.length > PHONE_CHAT_CHARS) return null;
     if (m.to !== undefined && (typeof m.to !== 'string' || !m.to || m.to.length > 64)) return null;
     return {type: 'chat', text: m.text, ...(m.to ? {to: m.to as string} : {})};
+  }
+  if (m.type === 'ask_answer') {
+    if (typeof m.id !== 'string' || m.id.length > 64 || typeof m.allow !== 'boolean') return null;
+    return {type: 'ask_answer', id: m.id, allow: m.allow};
   }
   if (m.type === 'handoff_answer') {
     if (typeof m.id !== 'string' || m.id.length > 64 || typeof m.accept !== 'boolean') return null;

@@ -130,6 +130,29 @@ test('other people in the room cannot manage, read or connect phones as someone 
   assert.equal((await pair(code!)).status, 200);
 });
 
+test("an AI's question reaches only its own person's phone, and only that phone can answer it", async () => {
+  const {app, pair, connect, phones} = setup();
+  const ask = async (body: object) => (await phones.fetch('phone-ask', new Request('https://relay.test/rooms/room-1/phone-ask', {method: 'POST', body: JSON.stringify(body)})))!.json();
+  const q = {memberId: 'a', id: 'q1', title: 'run a command', detail: 'npm install left-pad'};
+  assert.deepEqual(await ask(q), {none: true}, 'no phone, no waiting');
+  await app({do: 'on'});
+  await pair((await app({do: 'code'})).code!);
+  await app({do: 'on', memberId: 'b', key: 'c'.repeat(64)});
+  await pair((await app({do: 'code', memberId: 'b', key: 'c'.repeat(64)})).code!);
+  const mine = connect((await app({do: 'list'})).phones![0].id);
+  const bens = connect((await app({do: 'list', memberId: 'b', key: 'c'.repeat(64)})).phones![0].id);
+  const waiting = ask(q);
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(mine.sent.at(-1)!.view!.asks![0].detail, 'npm install left-pad');
+  assert.equal(bens.sent.filter(m => m.view?.asks?.length).length, 0);
+  await phones.message(bens as never, '{"type":"ask_answer","id":"q1","allow":true}');
+  assert.match(bens.sent.at(-1)!.message!, /answered already/);
+  await phones.message(mine as never, '{"type":"ask_answer","id":"q1","allow":false}');
+  assert.deepEqual(await waiting, {allow: false});
+  assert.equal(mine.sent.at(-1)!.view!.asks!.length, 0);
+  assert.equal((await ask({...q, id: 'q2', detail: 'x'.repeat(1001)})).error, 'bad request');
+});
+
 test('disconnecting, switching off, and leaving the room each cut a phone off at once', async () => {
   const {app, pair, connect, phones, core} = setup();
   const add = async () => {

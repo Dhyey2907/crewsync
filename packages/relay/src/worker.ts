@@ -170,7 +170,7 @@ export class Room implements DurableObject {
     const [, , roomId, kind] = url.pathname.split('/');
     const core = await this.load(roomId);
     const key = req.headers.get('x-crewsync-key');
-    if (kind === 'phones' && req.method === 'POST') {
+    if ((kind === 'phones' || kind === 'phone-ask') && req.method === 'POST') {
       const {memberId} = (await req.clone().json().catch(() => ({}))) as {memberId?: unknown};
       const refused = typeof memberId === 'string' ? await this.keys.refuse(memberId, key) : null;
       if (refused) return json({error: refused}, 403);

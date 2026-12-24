@@ -4,9 +4,11 @@ import {ipcMain, nativeTheme, type BrowserWindow} from 'electron';
 import type {LaptopSettings, LaptopSettingsFile} from './laptop-settings';
 
 /** The page colour of each look, so a new window doesn't flash the wrong one before it draws. */
-export const windowColor = () => (nativeTheme.shouldUseDarkColors ? '#1b1b1b' : '#f1f1f1');
+let warm = true;
+export const windowColor = () => (nativeTheme.shouldUseDarkColors ? (warm ? '#262523' : '#1b1b1b') : warm ? '#FBFAF7' : '#f1f1f1');
 
 export function setUpSettings(settings: LaptopSettingsFile, windows: () => Array<BrowserWindow | null>) {
+  warm = settings.get().layout === 'new';
   const apply = (s: LaptopSettings) => {
     if (nativeTheme.themeSource !== s.mode) nativeTheme.themeSource = s.mode;
     for (const w of windows()) {

@@ -30,6 +30,23 @@ test('nothing is written without both the switch and that person’s yes', () =>
   assert.equal(r.read(rec.id)!.steps.map(s => s.data).join(''), 'four');
 });
 
+test('what was on the screen before the yes stays out, even when the window changes size and draws it all again', () => {
+  const {r} = make();
+  const T = 1_800_000_000_000;
+  const all = () => r.list().flatMap(x => r.read(x.id)!.steps.map(s => s.data)).join('');
+  const draw = (rows: number, ...lines: string[]) => `\x1b[8;${rows};80t\x1b[?1049l` + lines.map((l, i) => `\x1b[${i + 1};1H\x1b[0m\x1b[K${l}`).join('') + `\x1b[${lines.length};3H`;
+  r.setOn(true);
+  r.push('ben', 'Ben', draw(30, '\x1b[31mmy private plan', 'PS>'), T);
+  r.answer('ben', true);
+  r.push('ben', 'Ben', draw(33, '\x1b[31mmy private plan', 'PS>'), T + 1000);
+  r.push('ben', 'Ben', '\x1b[8;33;80t\x1b[2;1H\x1b[0m\x1b[KPS> build ok\x1b[3;1H', T + 1100);
+  assert.ok(!all().includes('private plan'));
+  assert.ok(all().includes('build ok'));
+  // Later, without a change of size, the same words are new output.
+  r.push('ben', 'Ben', '\x1b[8;33;80t\x1b[3;1H\x1b[0m\x1b[Kmy private plan\x1b[4;1H', T + 9000);
+  assert.ok(all().includes('private plan'));
+});
+
 test('a no, a lost connection and the switch each stop it, and the yes has to be given again', () => {
   const {r} = make();
   const text = () => r.list().map(x => r.read(x.id)!.steps.map(s => s.data).join('')).join('|');

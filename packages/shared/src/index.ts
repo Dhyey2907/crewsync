@@ -17,6 +17,7 @@ export * from './guardrails';
 export * from './quality';
 export * from './models';
 export * from './teamwork';
+export * from './extras';
 export * from './room-insight';
 export * from './replay';
 export * from './cursor';

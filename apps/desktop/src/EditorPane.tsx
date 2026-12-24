@@ -1,6 +1,8 @@
 // The code editor: open project files, type, save, and see teammates' cursors and what their AIs change.
 // Saving writes to disk; file sharing takes it from there, by its own rules.
 import {HistoryDialog} from './History';
+import {WhyDialog} from './Why';
+import type {Why} from '../electron/explore';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {basicSetup} from 'codemirror';
 import {indentWithTab} from '@codemirror/commands';
@@ -40,14 +42,16 @@ export function useOpenFiles(): OpenFiles {
 }
 
 /** Where teammates are, as their CrewSync tells it. Someone who goes offline is nowhere. */
-function useCursors(state: RoomState | null) {
-  const [at, setAt] = useState<Record<string, Place>>({});
+/** Where everyone is, kept between pages: a page that opens later shows it at once. */
+let lastPlaces: Record<string, Place> = {};
+export function useCursors(state: RoomState | null) {
+  const [at, setAt] = useState<Record<string, Place>>(lastPlaces);
   useEffect(
     () =>
       window.crewsync.editor.onCursor((from, m) =>
         setAt(all => {
           const {[from]: _, ...rest} = all;
-          return m.path === null ? rest : {...rest, [from]: m};
+          return (lastPlaces = m.path === null ? rest : {...rest, [from]: m});
         }),
       ),
     [],
@@ -56,7 +60,7 @@ function useCursors(state: RoomState | null) {
 }
 
 /** Whoever claimed this file or a folder it is in, if that isn't me. */
-function claimedByOther(state: RoomState | null, path: string, myId: string | undefined) {
+export function claimedByOther(state: RoomState | null, path: string, myId: string | undefined) {
   const p = path.toLowerCase();
   const c = state?.claims.find(c => {
     const mine = c.path.toLowerCase();
@@ -312,6 +316,14 @@ function FileEditor(props: {
     else props.onClose();
   };
   const [isHistory, setIsHistory] = useState(false);
+  const [laptop] = useLaptopSettings();
+  const [reason, setReason] = useState<(Why & {line: number; text: string}) | null>(null);
+  const askWhy = async () => {
+    const v = view.current;
+    if (!v) return;
+    const line = v.state.doc.lineAt(v.state.selection.main.head);
+    setReason({...(await window.crewsync.explore.why(path, line.number, line.text)), line: line.number, text: line.text});
+  };
   return (
     <VStack gap={0} style={{height: '100%', minHeight: 0, display: props.isHidden ? 'none' : 'flex'}}>
       <HStack gap={2} vAlign="center" paddingInline={4} paddingBlock={2}>
@@ -329,6 +341,7 @@ function FileEditor(props: {
             onClick={() => props.send({type: 'claim', paths: [path], reason: 'editing it in CrewSync', minutes: 30})}
           />
         )}
+        {laptop?.why && <Button label="Why is this here?" size="sm" variant="ghost" tooltip="For the line your cursor is on" onClick={() => void askWhy()} />}
         <Button label="History" size="sm" variant="ghost" onClick={() => setIsHistory(true)} />
         <Button
           label="Save a copy…"
@@ -395,6 +408,7 @@ function FileEditor(props: {
         </HStack>
       )}
       <StackItem size="fill" ref={host} style={{minHeight: 0, minWidth: 0, overflow: 'hidden', display: error ? 'none' : undefined}} />
+      <WhyDialog reason={reason} path={path} state={props.state} myId={props.myId} send={props.send} onClose={() => setReason(null)} />
       <HistoryDialog isOpen={isHistory} path={path} onClose={() => setIsHistory(false)} />
       <Dialog isOpen={askClose} onOpenChange={setAskClose} width={440} padding={6}>
         <VStack gap={4}>

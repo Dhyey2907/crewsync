@@ -164,6 +164,22 @@ const JS = String.raw`
     }) : [el('p', 'quiet', 'Nobody has handed you anything.')]);
   }
 
+  function drawAsks() {
+    put($('asks'), (view.asks || []).map(function (a) {
+      var c = el('div', 'card');
+      c.append(el('div', 'name', 'Your AI asks: ' + a.title));
+      c.append(el('p', 'pre', a.detail));
+      var r = el('div', 'row');
+      [['Allow once', true], ['No', false]].forEach(function (b) {
+        var x = el('button', b[1] ? 'main' : '', b[0]);
+        x.addEventListener('click', function () { if (send({type: 'ask_answer', id: a.id, allow: b[1]})) x.disabled = true; });
+        r.append(x);
+      });
+      c.append(r);
+      return c;
+    }));
+  }
+
   function draw() {
     if (!view) return;
     $('connect').hidden = true;
@@ -172,7 +188,7 @@ const JS = String.raw`
       $('tab-' + t).setAttribute('aria-current', String(t === tab));
       $(t === 'crew' ? 'people' : t).hidden = t !== tab;
     });
-    drawPeople(); drawHandoffs(); drawChat();
+    drawAsks(); drawPeople(); drawHandoffs(); drawChat();
   }
 
   function open(first) {
@@ -269,6 +285,7 @@ const HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <header><h1>CrewSync</h1><button id="bye">Disconnect</button></header>
 <nav aria-label="Views"><button id="tab-crew">Crew</button><button id="tab-chat">Chat</button><button id="tab-handoffs">Handoffs</button></nav>
 <div id="note" role="status" hidden></div>
+<div id="asks" aria-live="polite"></div>
 <section id="people" aria-label="Crew"></section>
 <section id="chat" aria-label="Chat" hidden><div id="messages"></div>
 <form id="say"><div><label for="to">To</label><select id="to"></select></div>

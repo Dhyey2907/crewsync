@@ -11,6 +11,8 @@ const P = who => `${ROOT}/test-folders/aa-${who}/project`;
 const H = who => `${ROOT}/test-folders/aa-${who}/home`;
 mkdirSync(EV, {recursive: true});
 for (const w of ['ana', 'ben']) { rmSync(`${ROOT}/test-folders/aa-${w}`, {recursive: true, force: true}); mkdirSync(P(w), {recursive: true}); mkdirSync(H(w), {recursive: true}); }
+// A plugin of this laptop's own that asks its own questions; it has no place in this check.
+for (const w of ['ana', 'ben']) { mkdirSync(`${P(w)}/.claude`, {recursive: true}); writeFileSync(`${P(w)}/.claude/settings.json`, JSON.stringify({enabledPlugins: {'context-mode@context-mode': false}})); }
 writeFileSync(`${P('ben')}/server.txt`, 'The dev server listens on port 4817.\n');
 writeFileSync(`${P('ben')}/pages.txt`, 'The admin page is at /backstage-kettle.\n');
 const w = {};

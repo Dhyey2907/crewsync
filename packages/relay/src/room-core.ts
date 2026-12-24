@@ -19,6 +19,7 @@ import {handleProfile, Photos} from './profile';
 import {countActivity, countFinished, countHandoff, countUsage, forgetUsage, handleTracking, rememberTask, worked} from './tracking';
 import {setGitStatus} from './git-status';
 import {forgetMember, guardrails} from './guardrails';
+import {endLends, handleExtras} from './extras';
 import {captureLeaving, handleTeamwork, syncPipelines} from './teamwork';
 
 /** What handle() returns: replies to send, who this connection now belongs to, and anyone to disconnect. */
@@ -72,6 +73,7 @@ export class RoomCore {
    * hosting passes to whoever has been in it longest, preferring people online.
    */
   private drop(id: string, now: number) {
+    endLends(this.state, id);
     const m = this.member(id)!;
     captureLeaving(this.state, m, 'left', now);
     Object.assign(m, {hasLeft: true, online: false, task: null, files: [], lastSeen: now});
@@ -504,6 +506,22 @@ export class RoomCore {
         const refused = handleTeamwork(this.state, me, msg, now, this.tools);
         return {replies: [refused ? {to: 'sender', msg: {type: 'error', message: refused}} : this.snapshot()], memberId};
       }
+      case 'skill_save':
+      case 'shelf_add':
+      case 'shelf_remove':
+      case 'skill_remove':
+      case 'lend_start':
+      case 'lend_stop':
+      case 'ai_stuck':
+      case 'ai_unstuck':
+      case 'tour_save':
+      case 'tour_clear':
+      case 'draw_add':
+      case 'draw_undo':
+      case 'draw_clear': {
+        const refused = handleExtras(this.state, me, msg, now, this.tools, this.isHost(memberId));
+        return {replies: [refused ? {to: 'sender', msg: {type: 'error', message: refused}} : this.snapshot()], memberId};
+      }
       case 'peer': {
         // File sharing between laptops: passed along as is, never stored or logged.
         if (msg.to) {
@@ -552,6 +570,7 @@ export class RoomCore {
     me.online = false;
     me.lastSeen = now;
     delete me.ai;
+    delete me.stuck;
     this.log(memberId, 'went offline', now);
     return [this.snapshot()];
   }

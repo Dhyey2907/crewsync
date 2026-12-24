@@ -13,6 +13,7 @@ import {parseGitStatus, type GitStatus, type GitStatusMessage} from './git-statu
 import {parseGuardrailMessage, type AccessRequest, type AccessResult, type GuardrailMessage, type ProtectedPath, type RoomRules, type UndoRequest} from './guardrails';
 import type {QualityPayload} from './quality';
 import {isModel, type ModelName} from './models';
+import {parseExtras, type CallMessage, type ExtrasMessage, type ExtrasState} from './extras';
 import {parseTeamwork, type TeamworkMessage, type TeamworkState} from './teamwork';
 
 export const PROTOCOL_VERSION = 1;
@@ -42,6 +43,7 @@ export type Member = {
   role?: string; // Frontend, Backend, Tests…: their AI is told, and the board offers them matching tasks first
   /** What this person's AI is doing right now, reported by its hooks. */
   ai?: AiState;
+  stuck?: {text: string; at: number}; // their AI keeps failing at the same thing
   usage?: {costUSD?: number; tokens: number; at: number};
   status?: string; // a few words this person wrote, like "back at 6"
   photo?: string; // the version of their photo; the picture is asked for with get_photo
@@ -175,6 +177,7 @@ export type RoomState = {
   protected?: ProtectedPath[]; // AIs may change these only after the host says OK
   access?: AccessRequest[]; // AIs asking to change something protected, newest last
   undos?: UndoRequest[]; // people asking each other to undo an AI's change, newest last
+  extras?: ExtrasState; // shared skills, lent AIs, the project tour, the drawing board
   teamwork?: TeamworkState; // pipelines, expert questions, shared prompts, what people left unfinished
 };
 
@@ -232,6 +235,7 @@ export type ClientMessage =
   | {type: 'ai_state'; state: AiStateName | 'off'; detail?: string} // off: stop showing this AI's state
   | {type: 'handoff'; to: string; task: string; done: string; next: string; files: string[]; model?: ModelName}
   | TeamworkMessage
+  | ExtrasMessage
   | {type: 'handoff_answer'; id: string; accept: boolean}
   | {type: 'term'; data: string} // a chunk of this person's terminal output, already redacted
   | {type: 'term_stop'} // this person stopped sharing their terminal
@@ -424,7 +428,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case 'ping':
       return {type: 'ping'};
     default:
-      return parseTrackingMessage(m) ?? parseTeamwork(m);
+      return parseTrackingMessage(m) ?? parseTeamwork(m) ?? parseExtras(m);
   }
 }
 
@@ -484,6 +488,7 @@ export const FILE_SIZE_LIMIT = 2_000_000;
 export type FileEntry = {path: string; hash: string; size: number};
 
 export type PeerPayload =
+  | CallMessage
   | import('./replay').ReplayMessage
   | import('./cursor').CursorMessage
   | import('./pair').PairMessage

@@ -2,7 +2,7 @@
 // the room keeps only the token's hash, apart from the room state, so it is never sent to anyone.
 // Turning phones on, making codes and disconnecting need a key that the person's own app made up
 // (hash kept here too): room members can see each other's member ids, so an id alone proves nothing.
-import {isValidInviteCode, isValidRoomId, normalizeInviteCode, parsePhoneMessage, PHONE_CODE_MINUTES, PHONE_IDLE_DAYS, PHONE_LIMIT, phoneName, phoneView, type PhoneInfo, type RoomState, type ServerMessage} from '@crewsync/shared';
+import {isValidInviteCode, isValidRoomId, normalizeInviteCode, parsePhoneMessage, PHONE_CODE_MINUTES, PHONE_IDLE_DAYS, PHONE_LIMIT, phoneName, type PhoneAsk, phoneView, type PhoneInfo, type RoomState, type ServerMessage} from '@crewsync/shared';
 import type {Handled, RoomCore} from './room-core';
 import {phoneAsset} from './phone-page';
 
@@ -10,6 +10,8 @@ type PhoneRecord = {id: string; member: string; name: string; hash: string; conn
 type PhoneBook = {owners: Record<string, string>; phones: PhoneRecord[]};
 type PhoneAttachment = {memberId: null; roomId: string; phone: string};
 
+const ASK_WAIT = 20_000; // one request waits this long, then the laptop asks again
+const ASK_QUIET = 40_000; // the laptop stopped asking: answered there, or closed
 const COOKIE = 'crewsync_phone';
 const DAY = 24 * 3600_000;
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -37,7 +39,7 @@ const roomStub = (env: Env, roomId: string) => env.ROOMS.get(env.ROOMS.idFromNam
 
 /** Everything under /phone, and the app's /rooms/:id/phones. Null: not about phones. */
 export async function phoneRoute(req: Request, url: URL, env: Env): Promise<Response | null> {
-  const manage = url.pathname.match(/^\/rooms\/([^/]+)\/phones$/);
+  const manage = url.pathname.match(/^\/rooms\/([^/]+)\/phone(?:s|-ask)$/);
   if (manage) {
     if (req.method !== 'POST' || !isValidRoomId(manage[1])) return json({error: 'not found'}, 404);
     return roomStub(env, manage[1]).fetch(req);
@@ -98,6 +100,8 @@ type Host = {ctx: DurableObjectState; env: Env; core: () => RoomCore; after: (h:
 export class Phones {
   private book: PhoneBook | null = null;
   private recent = new Map<string, number[]>();
+  /** Questions waiting for an answer from their person's phone. In memory only: gone when the AI stops asking. */
+  private asks = new Map<string, PhoneAsk & {member: string; seen: number; allow?: boolean; wake?: () => void}>();
 
   constructor(private host: Host) {}
 
@@ -133,6 +137,47 @@ export class Phones {
     }
   }
 
+  private asksOf(member: string): PhoneAsk[] {
+    for (const [id, a] of this.asks) if (a.seen < Date.now() - ASK_QUIET) this.asks.delete(id);
+    return [...this.asks.values()].filter(a => a.member === member && a.allow === undefined).map(({id, title, detail, at}) => ({id, title, detail, at}));
+  }
+  private refresh(member: string) {
+    for (const p of this.book?.phones ?? []) if (p.member === member) for (const ws of this.sockets(p.id)) this.show(ws, {type: 'state', state: this.host.core().state});
+  }
+
+  /** The person's own laptop asks (their member key was checked), and waits here a while for the phone. */
+  private async ask(req: Request, book: PhoneBook): Promise<Response> {
+    const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const ok = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
+    if (!ok(b.memberId, 64) || !ok(b.id, 64) || !b.id) return json({error: 'bad request'}, 400);
+    const me = b.memberId;
+    if (!book.phones.some(p => p.member === me)) return json({none: true});
+    let a = this.asks.get(b.id);
+    if (a && a.member !== me) return json({error: 'bad request'}, 400);
+    if (b.done) {
+      this.asks.delete(b.id);
+      this.refresh(me);
+      return json({ok: true});
+    }
+    if (!a) {
+      if (!ok(b.title, 120) || !ok(b.detail, 1000) || this.asksOf(me).length >= 5) return json({error: 'bad request'}, 400);
+      a = {id: b.id, title: b.title, detail: b.detail, at: Date.now(), member: me, seen: Date.now()};
+      this.asks.set(a.id, a);
+      this.refresh(me);
+    }
+    a.seen = Date.now();
+    if (a.allow === undefined) {
+      await new Promise<void>(resolve => {
+        const t = setTimeout(resolve, ASK_WAIT);
+        a!.wake = () => (clearTimeout(t), resolve());
+      });
+      a.seen = Date.now();
+    }
+    if (a.allow === undefined) return json({});
+    this.asks.delete(a.id);
+    return json({allow: a.allow});
+  }
+
   /** Runs whenever the room is saved: people who left or were removed lose their phones, for good. */
   async sweep() {
     const book = await this.load();
@@ -145,10 +190,11 @@ export class Phones {
 
   /** Requests about phones that reached the room. Null: not about phones. */
   async fetch(kind: string, req: Request): Promise<Response | null> {
-    if (!['phones', 'phone-add', 'phone-ws', 'phone-forget'].includes(kind)) return null;
+    if (!['phones', 'phone-ask', 'phone-add', 'phone-ws', 'phone-forget'].includes(kind)) return null;
     await this.sweep();
     const book = await this.load();
     if (kind === 'phones') return this.manage(req, book);
+    if (kind === 'phone-ask') return this.ask(req, book);
     if (kind === 'phone-add') {
       const {member, name} = (await req.json()) as {member: string; name: string};
       if (!book.owners[member]) return json({error: 'Phones were switched off. Switch them on in CrewSync.'}, 403);
@@ -228,7 +274,7 @@ export class Phones {
         // After the relay slept, the book may not be loaded yet: load it, then send.
         if (!this.book) return void this.load().then(() => this.show(ws, msg));
         if (!phone || !this.host.core().isMember(phone.member)) return ws.close(4003, 'phone disconnected');
-        ws.send(JSON.stringify({type: 'view', view: phoneView(msg.state as RoomState, phone.member)}));
+        ws.send(JSON.stringify({type: 'view', view: {...phoneView(msg.state as RoomState, phone.member), asks: this.asksOf(phone.member)}}));
       } else if (msg.type === 'error' || msg.type === 'pong') {
         ws.send(JSON.stringify(msg));
       }
@@ -252,6 +298,13 @@ export class Phones {
     if (now - phone.lastSeen > 60_000) {
       phone.lastSeen = now;
       await this.save();
+    }
+    if (msg.type === 'ask_answer') {
+      const a = this.asks.get(msg.id);
+      if (!a || a.member !== phone.member || a.allow !== undefined) return this.show(ws, {type: 'error', message: 'That was answered already'});
+      a.allow = msg.allow;
+      a.wake?.();
+      return this.refresh(phone.member);
     }
     const done = this.host.core().handle(phone.member, msg, now);
     const refused = done.replies.find(r => r.to === 'sender' && r.msg.type === 'error');

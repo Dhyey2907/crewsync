@@ -35,6 +35,7 @@ try {
   check('Rules reach the AI', /French/.test(reminded('ben')));
   await flip(ben, 'My AI follows the room rules');
   check('Rules switched off: the AI no longer gets them', !/French/.test(reminded('ben')));
+  if (await ana.btn('Room').isVisible()) await ana.btn('Room').click(); // the new layout has the log on the Room page
   check('And the crew sees it', await ana.sees(/switched off the room rules for their AI/));
   await until(() => get('ben', '.crewsync/project-brain.md'));
   check('The brain reaches a starting AI', /Lisbon/.test(started('ben')));

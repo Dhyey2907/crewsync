@@ -1,11 +1,12 @@
 // The browser inside CrewSync: shows the project's own running app (localhost only) in an isolated view.
 // The view has no preload, no Node and its own in-memory session, so a page can never reach CrewSync.
-import {ipcMain, session, WebContentsView, type BrowserWindow, type Session} from 'electron';
+import {ipcMain, nativeTheme, session, WebContentsView, type BrowserWindow, type Session} from 'electron';
 import {randomUUID} from 'node:crypto';
 import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {isLoopback, localAddress, readPageElement, type PageMark} from '@crewsync/shared';
 import {pagePicker, pagePins} from './page-picker';
+import {devicesScript} from './devices';
 import {privateFolder, pruneFolder} from './private-folder';
 
 export type BrowserState = {
@@ -15,6 +16,8 @@ export type BrowserState = {
   error: string | null;
   canGoBack: boolean;
   picking: boolean;
+  /** Phone and tablet side by side instead of one page. */
+  devices: boolean;
   /** Set while a teammate's shared app is shown instead of this laptop's. */
   sharedFrom: string | null;
 };
@@ -34,7 +37,7 @@ export class CrewBrowser {
   private rect: Rect | null = null;
   private covered = false;
   private pickRun = 0;
-  private state: BrowserState = {url: null, title: '', loading: false, error: null, canGoBack: false, picking: false, sharedFrom: null};
+  private state: BrowserState = {url: null, title: '', loading: false, error: null, canGoBack: false, picking: false, sharedFrom: null, devices: false};
 
   constructor(
     private win: () => BrowserWindow | null,
@@ -55,6 +58,11 @@ export class CrewBrowser {
     });
     ipcMain.handle('crewsync:browser-cover', (_e, on: boolean) => this.cover(!!on));
     ipcMain.on('crewsync:browser-pick', (_e, on: boolean) => this.setPicking(!!on));
+    ipcMain.on('crewsync:browser-devices', (_e, on: boolean) => {
+      this.setPicking(false);
+      this.set({devices: !!on});
+      this.view?.webContents.reload(); // back to the plain page, or into the frames once it is there
+    });
     ipcMain.on('crewsync:browser-pins', (_e, pins: Array<{n: number; selector: string; page: string}>) => {
       this.pins = pins;
       void this.drawPins();
@@ -113,7 +121,7 @@ export class CrewBrowser {
       this.win()?.contentView.removeChildView(v);
       v.webContents.close();
     }
-    this.set({url: null, title: '', loading: false, error: null, canGoBack: false, picking: false, sharedFrom: null});
+    this.set({url: null, title: '', loading: false, error: null, canGoBack: false, picking: false, sharedFrom: null, devices: false});
   }
 
   /** May the view show this address as a page or frame? */
@@ -168,6 +176,7 @@ export class CrewBrowser {
     // A new document has none of our scripts: draw the pins again, and go on picking.
     wc.on('dom-ready', () => {
       if (this.view !== view) return;
+      if (this.state.devices) return void wc.executeJavaScript(devicesScript(nativeTheme.shouldUseDarkColors), true).catch(() => {});
       void this.drawPins();
       if (this.state.picking) void this.pickLoop();
     });

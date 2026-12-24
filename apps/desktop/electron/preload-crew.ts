@@ -5,6 +5,12 @@ import type {Draft, Opened, Saved} from './editor';
 import type {LaptopSettings} from './laptop-settings';
 import type {PairView} from './pair';
 import type {Version} from './history';
+import type {ShelfImage} from '@crewsync/shared';
+import type {LinkView} from './public-link';
+import type {LookPage} from './look-prompt';
+import type {ScreenSource} from './calls';
+import type {ProjectMap, Step, Why} from './explore';
+import type {PracticeView} from './practice';
 import type {Answer, HistoryView, OldVersion, ProjectsPage} from './project-ipc';
 import type {ProjectsView} from './projects';
 import type {Recording, Replay} from './replay';
@@ -35,6 +41,46 @@ export const crewApi = {
     setFolder: (dir: string): Promise<Answer> => ipcRenderer.invoke('crewsync:projects-folder-set', dir),
     /** A new folder with this name, opened. With an invite it is in that room from the start. */
     make: (name: string, invite?: {relay: string; code: string}): Promise<Answer> => ipcRenderer.invoke('crewsync:project-new', name, invite),
+  },
+  /** The room's image shelf: fetches what is missing and says which images are here. */
+  shelf: {sync: (items: ShelfImage[], people: string[]): Promise<Record<string, {src: string; path: string}>> => ipcRenderer.invoke('crewsync:shelf-sync', items, people)},
+  /** The picture of the drawing board this laptop's AI can look at; null when the board is empty. */
+  drawing: {keep: (png: Uint8Array | null): Promise<void> => ipcRenderer.invoke('crewsync:drawing-keep', png)},
+  /** A public address for the running app, only after a click. */
+  publicLink: {
+    get: (): Promise<LinkView> => ipcRenderer.invoke('crewsync:public-link-get'),
+    start: (url: string): Promise<Answer> => ipcRenderer.invoke('crewsync:public-link-start', url),
+    stop: (): Promise<void> => ipcRenderer.invoke('crewsync:public-link-stop'),
+    onChange: (cb: (v: LinkView) => void) => {
+      const h = (_: unknown, v: LinkView) => cb(v);
+      ipcRenderer.on('crewsync:public-link', h);
+      return () => void ipcRenderer.off('crewsync:public-link', h);
+    },
+  },
+  lookCheck: {
+    run: (url: string): Promise<{ok: true; pages: LookPage[]; prompt: string} | {ok: false; error: string}> => ipcRenderer.invoke('crewsync:look-check', url),
+    stop: (): Promise<void> => ipcRenderer.invoke('crewsync:look-check-stop'),
+  },
+  /** Which window to show in a call. */
+  calls: {
+    sources: (): Promise<ScreenSource[]> => ipcRenderer.invoke('crewsync:call-sources'),
+    choose: (id: string): Promise<boolean> => ipcRenderer.invoke('crewsync:call-choose', id),
+  },
+  /** The Explore page and "Why is this here?". Read on this laptop. */
+  explore: {
+    map: (): Promise<ProjectMap> => ipcRenderer.invoke('crewsync:map'),
+    growth: (): Promise<Step[] | null> => ipcRenderer.invoke('crewsync:growth'),
+    why: (path: string, line: number, text: string): Promise<Why> => ipcRenderer.invoke('crewsync:why', path, line, text),
+    saveVideo: (data: Uint8Array, kind: 'mp4' | 'webm'): Promise<Answer & {file?: string}> => ipcRenderer.invoke('crewsync:save-video', data, kind),
+  },
+  /** Practice mode: the AI works on a copy of the project. */
+  practice: {
+    view: (): Promise<PracticeView> => ipcRenderer.invoke('crewsync:practice'),
+    start: (): Promise<Answer> => ipcRenderer.invoke('crewsync:practice-start'),
+    startAi: (id: string, folder: string): Promise<Answer> => ipcRenderer.invoke('crewsync:practice-ai', id, folder),
+    patch: (path: string): Promise<string | null> => ipcRenderer.invoke('crewsync:practice-patch', path),
+    accept: (paths: string[]): Promise<Answer & {count?: number}> => ipcRenderer.invoke('crewsync:practice-accept', paths),
+    stop: (): Promise<Answer> => ipcRenderer.invoke('crewsync:practice-stop'),
   },
   /** Older versions of files, and copies outside the project. */
   saved: {

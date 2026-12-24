@@ -534,3 +534,18 @@ type check and all tests after every merge. What each group does, its switches a
 
 - The online relay must be redeployed first; a 0.3.0 app shows a message for an AI as a plain chat message.
 - Messages and tasks go to the AI in the first terminal, not to one started in an extra terminal.
+
+## 0.5.0: a calmer window, and seventeen more ideas (2026-12-24)
+
+- **New window.** A list on the left, your AI's terminal in the middle with a message box under it, tools on the
+  right, warm greys. The classic tabs are one switch away in App settings.
+- **AI and safety.** Shared skills, lending your AI, an alarm when an AI is stuck, practice mode, answering your AI's
+  permission question from your phone (off to start with).
+- **Seeing the project.** Explore: map, files that break often, tour, timelapse. "Why is this here?" in the editor.
+- **Together.** Voice calls, showing a window, a drawing board, an image shelf.
+- **Your running app.** Phone and tablet side by side, look check, public link.
+- **Not a chat of our own.** The plan had one on top of Claude Code's streaming mode. Anthropic's terms are not a
+  clear yes for that, so the terminal stays in the middle.
+
+**Proof:** `scripts/layout.mjs`, `extras-ai.mjs`, `extras-see.mjs`, `extras-together.mjs`, and all older window
+checks on both layouts.

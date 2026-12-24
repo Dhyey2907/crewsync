@@ -43,7 +43,21 @@ only passes messages between you.
 - Pipelines between AIs, questions to a teammate's AI, and a choice of model for each task.
 - A code editor with live cursors, light mode, a small window in the tray, and all your projects on one page.
 - The room on your phone, and room news in Discord or Slack.
+- Your AI's terminal in the middle with a message box under it, everything else in a list on the left. The classic
+  layout with tabs is one switch away in **App settings**.
+- Teach every AI in the room how you do something with shared skills, lend your AI to a friend for a while, and get
+  told when an AI keeps failing at the same command.
+- Practice mode: your AI works on a copy of the project, and you decide what comes back.
+- Explore: a map of which files use each other and who is in them, files that break often, a short tour for a new
+  friend, and a timelapse of the project you can save as a video. In the editor, ask why a line is there.
+- Voice calls and showing a window, straight between your laptops. A drawing board and an image shelf your AIs can see.
+- Your running app on a phone and a tablet side by side, a look check by your AI, and a public link for someone
+  without CrewSync, only while you keep it on.
 - See when a teammate goes offline, and read the last turns of their AI chat if they turned backups on.
+
+Two of these use a free outside service, and only when you press the button. A call asks a public helper
+(`stun.cloudflare.com`) for your own internet address so the laptops can find each other; sound and pictures do not
+pass through it. The first call makes Windows ask whether CrewSync may use the network. A public link goes through `localhost.run`, which carries everything the visitor loads.
 
 Nothing leaves your laptop until you create or join a room, and you choose there whether files are shared. Environment
 files and anything in `.gitignore` are never sent. Text that looks like a key or password is hidden, but

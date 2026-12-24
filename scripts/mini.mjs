@@ -10,7 +10,7 @@ const vis = () => main(({BrowserWindow}) => { const o = {}; for (const w of Brow
 const big = (what) => ana.app.evaluate(({BrowserWindow}, what) => { BrowserWindow.getAllWindows().find(w => !w.webContents.getURL().endsWith('#mini'))[what](); }, what);
 
 check('No small window while CrewSync is open', !(await vis()).mini?.shown);
-await btn(ana, 'Show terminal').click();
+if (await btn(ana, 'Show terminal').isVisible()) await btn(ana, 'Show terminal').click();
 await wait(2500);
 await ana.win.locator('.xterm').first().click();
 await ana.win.keyboard.type('1..60 | % { Add-Content ticks.txt $_; Start-Sleep -Milliseconds 500 }\r');

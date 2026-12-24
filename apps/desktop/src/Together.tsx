@@ -8,7 +8,8 @@ import {TextInput} from '@astryxdesign/core/TextInput';
 import {Dialog} from '@astryxdesign/core/Dialog';
 import {Banner} from '@astryxdesign/core/Banner';
 import {List, ListItem} from '@astryxdesign/core/List';
-import {followModel, isFromIssue, issuePrompt, type ClientMessage, type ModelName, type Member, type RoomState} from '@crewsync/shared';
+import {useLaptopSettings} from './Look';
+import {followModel, isFromIssue, issuePrompt, lendOf, type ClientMessage, type ModelName, type Member, type RoomState} from '@crewsync/shared';
 
 const time = (t: number) => new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
 
@@ -210,11 +211,17 @@ export function useAutoWork(
   ranOn?: (m: ModelName | null) => void,
 ) {
   const busy = useRef(false);
+  const canLend = !!useLaptopSettings()[0]?.lending;
   useEffect(() => {
-    if (!state || !myId || !room?.autoWork || !canSend || busy.current) return;
+    if (!state || !myId || !room || !canSend || busy.current) return;
     const key = autoKey(room.roomId);
     const saved = JSON.parse(localStorage.getItem(key) ?? '{"done":[],"times":[]}') as {done: string[]; times: number[]};
-    const h = (state.handoffs ?? []).find(x => x.to === myId && x.status === 'open' && x.at >= (room.autoWorkSince ?? 0) && !saved.done.includes(x.id));
+    // Taken over by itself: with auto-work on, or while this AI is lent to whoever handed it over.
+    const isMine = (x: {from: string; at: number}) => {
+      const l = canLend && lendOf(state.extras, myId, x.from, Date.now());
+      return (!!room.autoWork && x.at >= (room.autoWorkSince ?? 0)) || (!!l && x.at >= l.at);
+    };
+    const h = (state.handoffs ?? []).find(x => x.to === myId && x.status === 'open' && isMine(x) && !saved.done.includes(x.id));
     if (!h) return;
     const hourAgo = Date.now() - 3600_000;
     saved.times = saved.times.filter(t => t > hourAgo);
@@ -252,7 +259,7 @@ export function useAutoWork(
       if (r.ok && !r.note) ranOn?.(model);
       say(r.ok ? `${from} handed you "${h.task}". Your AI took it over and started.${r.note ? ` ${r.note}` : ''}` : `${from} handed you "${h.task}", but your AI couldn't be started: ${r.error}`);
     });
-  }, [state, myId, room?.autoWork, room?.autoWorkSince, room?.autoWorkLimit, room?.roomId, canSend, send, say, spentToday]);
+  }, [state, myId, room?.autoWork, room?.autoWorkSince, room?.autoWorkLimit, room?.roomId, canSend, send, say, spentToday, canLend]);
 }
 
 // ---- your AI waiting for you ----

@@ -16,7 +16,7 @@ import {Button} from '@astryxdesign/core/Button';
 import {MetadataList, MetadataListItem} from '@astryxdesign/core/MetadataList';
 import {List, ListItem} from '@astryxdesign/core/List';
 import {Icon} from '@astryxdesign/core/Icon';
-import {ArrowsRightLeftIcon, ChevronDownIcon, ChevronUpIcon} from '@heroicons/react/24/outline';
+import {ArrowsRightLeftIcon, BeakerIcon, MapIcon, PencilIcon, ChevronDownIcon, ChevronUpIcon} from '@heroicons/react/24/outline';
 import {Avatar} from '@astryxdesign/core/Avatar';
 import {StatusDot} from '@astryxdesign/core/StatusDot';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
@@ -35,6 +35,7 @@ import {
   AdjustmentsHorizontalIcon, PlusIcon,
   Cog6ToothIcon,
   CommandLineIcon,
+  ChartBarIcon, GlobeAltIcon, HeartIcon, PuzzlePieceIcon, SparklesIcon, ViewColumnsIcon, WindowIcon, XMarkIcon,
 } from '@heroicons/react/24/outline';
 import type {CrewsyncConfig} from '../electron/preload';
 import {useRoom, type RoomStatus} from './useRoom';
@@ -74,7 +75,17 @@ import {CatchUpCard, LeavingCards, useAway} from './CatchUp';
 import {useExpertAnswers, useSideSpend} from './AskExpert';
 import {boardPrompt, StartTaskDialog, useCosts, type ToStart} from './StartTask';
 import {Switch} from '@astryxdesign/core/Switch';
-import {LookSettings, useLaptopSettings} from './Look';
+import {LookSettings, shownLayout, useLaptopSettings} from './Look';
+import {AiExtraSettings, SeeSettings, TogetherSettings} from './ExtraSettings';
+import ExplorePage from './Explore';
+import {useShelf} from './Shelf';
+import DrawingPage, {useDrawingPicture} from './Drawing';
+import {PublicLinkSign} from './RunningApp';
+import {CallBar, CallButton, useCall} from './CallBar';
+import PracticePanel from './PracticePanel';
+import {LendAndStuckNotices} from './Lend';
+import MessageBox, {MessageBoxSettings} from './MessageBox';
+import Sidebar, {type NavRow} from './Sidebar';
 import type {Terminal as XTerm} from '@xterm/xterm';
 import {SharedScreen} from './sharedScreen';
 import {CloseDialog, TraySettings, useSummary} from './Mini';
@@ -101,10 +112,22 @@ const styles: Record<string, CSSProperties> = {
   terminalPanel: {flexShrink: 0, overflow: 'hidden'},
   tabListPadding: {paddingTop: 'var(--spacing-2)', paddingInlineStart: 'var(--spacing-2)'},
   center: {overflow: 'auto', minHeight: 0},
+  whole: {flexShrink: 0, whiteSpace: 'nowrap'},
+  wholeDock: {flex: '1 1 0', minHeight: 0, overflow: 'hidden', paddingInline: 'var(--spacing-3)'},
+  page: {overflow: 'hidden', background: 'var(--color-background-body)', scrollbarColor: 'var(--color-border-emphasized) transparent'},
+  sidebar: {flexShrink: 0, background: 'var(--color-background-muted)', borderInlineEnd: '1px solid var(--color-border)'},
+  middle: {flex: '1 1 0', minWidth: 0, height: '100%'},
+  /** One readable column, like a page. */
+  column: {width: '100%', maxWidth: 780, marginInline: 'auto'},
+  attention: {maxHeight: '45%', overflow: 'auto', flexShrink: 0},
+  rightPane: {flexShrink: 0, height: '100%', minWidth: 0, overflow: 'hidden'},
   sideScroll: {overflow: 'auto', minHeight: 0, display: 'flex', flexDirection: 'column'},
 };
 
-type View = 'git' | 'project' | 'files' | 'notes' | 'claims' | 'chat' | 'sharing' | 'app' | 'rules' | 'back';
+/** Tools that take the middle in the new layout; the others open at the right. */
+const IN_THE_MIDDLE = ['chat', 'app', 'sharing'] as const;
+
+type View = 'git' | 'project' | 'files' | 'notes' | 'claims' | 'chat' | 'sharing' | 'app' | 'rules' | 'back' | 'practice';
 
 /** While sharing is on, sends what changed on your terminal's screen to the room, with secrets covered. */
 function useTerminalSharing(isOn: boolean, send: (m: ClientMessage) => boolean) {
@@ -231,7 +254,7 @@ function CrewCards(props: {state: RoomState; members: Member[]; myId: string | u
         const clash = m.id !== props.myId && props.myId ? clashes(props.state, props.myId, myFiles).filter(c => c.who === m.id) : [];
         const doing = !ai && m.online ? latestDoing(props.state, m.id, now) : null;
         return (
-          <Card key={m.id} variant={colorFor(m.id)} padding={4}>
+          <Card key={m.id} variant={shownLayout() === 'new' ? 'default' : colorFor(m.id)} padding={4}>
             <VStack gap={3}>
               <HStack gap={3} vAlign="center">
                 <CrewAvatar id={m.id} name={m.name} size="lg" tooltip={false} status={<StatusDot variant={m.online ? 'success' : 'neutral'} label={seen(m, now)} />} />
@@ -320,7 +343,7 @@ const statusVariant: Record<RoomStatus, 'success' | 'warning' | 'error' | 'neutr
 export default function Workspace() {
   const [config, setConfig] = useState<CrewsyncConfig | null>(null);
   const [removedNote, setRemovedNote] = useState<string | null>(null);
-  const {state, status, send, lastError, terms, sharers} = useRoom(config, byName => {
+  const {state, status, send, lastError, terms, sharers, peers} = useRoom(config, byName => {
     setRemovedNote(`${byName} removed you from the room. To come back you need a new invite.`);
     void window.crewsync.config().then(setConfig);
   });
@@ -336,9 +359,20 @@ export default function Workspace() {
   useMentionNotices(state, config?.identity?.id);
   useCrewPhotos(state, status === 'connected', send);
   const share = useTerminalSharing(shareTerminal && status === 'connected', send);
-  const [view, setView] = useState<View>('chat');
+  // The new layout: one place in the middle, and at most one tool at the right of it.
+  const isNew = shownLayout() === 'new';
+  const [view, setViewNow] = useState<View>('chat');
+  const [right, setRight] = useState<View | 'browser' | 'editor' | null>(null);
   const [chatTo, setChatTo] = useState('');
-  const [centerTab, setCenterTab] = useState('room');
+  const [centerTab, setCenterNow] = useState(isNew ? 'ai' : 'room');
+  const setCenterTab = useCallback((tab: string) => (isNew && (tab === 'browser' || tab === 'editor') ? setRight(tab) : setCenterNow(tab)), [isNew]);
+  const setView = useCallback(
+    (v: View) => {
+      setViewNow(v);
+      if (isNew) (IN_THE_MIDDLE as readonly string[]).includes(v) ? setCenterNow(v) : setRight(v);
+    },
+    [isNew],
+  );
   const [termTab, setTermTab] = useState('mine');
   const dock = useTerminals(setTermTab);
   const [projectsOpen, setProjectsOpen] = useState(false);
@@ -373,6 +407,8 @@ export default function Workspace() {
   }, [previewOn]);
   useEffect(() => reload(), [reload]);
 
+  const notesWidth = useResizable({defaultSize: 420, minSize: 300, maxSize: 1000});
+  const wideWidth = useResizable({defaultSize: 640, minSize: 360, maxSize: 1400}); // your app and your files need more room
   const startPanel = useResizable({defaultSize: 340, minSize: 260, maxSize: 420, collapsible: true, collapsedSize: 0});
   const bottomPanel = useResizable({defaultSize: 300, minSize: 120, maxSize: Infinity, direction: 'vertical', collapsible: true, collapsedSize: 40, defaultIsCollapsed: true});
   // Something asked to show one item (a pin, a notice, a search result): open the panel that has it.
@@ -398,7 +434,8 @@ export default function Workspace() {
   const [sideSpend, addSideSpend] = useSideSpend();
   const projects = useProjects();
   const openFiles = useOpenFiles();
-  const editorOn = !!useLaptopSettings()[0]?.editor;
+  const [laptop] = useLaptopSettings();
+  const editorOn = !!laptop?.editor;
   const spentHere = useSpendToday(state, config?.identity?.id) + sideSpend;
   const spentToday = spentHere + projects.spentElsewhere; // the daily limit is for the person, not per project
   const tw = config?.room?.teamwork;
@@ -447,14 +484,19 @@ export default function Workspace() {
     {id: 'git', label: 'Git', icon: CodeBracketIcon},
     {id: 'rules', label: 'Rules', icon: ShieldCheckIcon},
     {id: 'back', label: 'Undo and look back', icon: ClockIcon},
+    ...(laptop?.practice ? [{id: 'practice' as const, label: 'Practice', icon: BeakerIcon}] : []),
   ];
 
-  const viewTitle = view === 'sharing' ? 'Room settings' : view === 'app' ? 'App settings' : activity.find(a => a.id === view)?.label;
-  const side = (
+  const titleOf = (v: View) => (v === 'sharing' ? 'Room settings' : v === 'app' ? 'App settings' : activity.find(a => a.id === v)?.label);
+  const sideFor = (view: View) => (
     <VStack gap={4} style={styles.sidePanel}>
-      <Heading level={4} accessibilityLevel={2}>
-        {viewTitle}
-      </Heading>
+      {isNew && (IN_THE_MIDDLE as readonly string[]).includes(view) ? (
+        <VisuallyHidden as="h2">{titleOf(view)}</VisuallyHidden> // the bar above already says it
+      ) : (
+        <Heading level={4} accessibilityLevel={2}>
+          {titleOf(view)}
+        </Heading>
+      )}
       <StackItem size="fill" style={styles.sideScroll}>
         {view === 'git' && <GitPanel state={state} canSend={status === 'connected'} send={send} />}
         {view === 'project' && (
@@ -471,6 +513,7 @@ export default function Workspace() {
             }
           />
         )}
+        {view === 'practice' && laptop?.practice && <PracticePanel state={state} myId={me?.id} canOpen={dock.canAdd} openTerminal={() => (bottomPanel.expand(), dock.add('Practice'))} />}
         {view === 'files' && <FilesPanel view={files.view} refresh={files.refresh} state={state} inRoom={!!config?.room} onChanged={reload} />}
         {view === 'notes' && <NotesPanel state={state} canSend={status === 'connected'} send={send} lastError={lastError} />}
         {view === 'claims' && <ClaimsPanel state={state} myId={me?.id} canSend={status === 'connected'} send={send} />}
@@ -482,7 +525,17 @@ export default function Workspace() {
             <Text color="secondary">For CrewSync on this laptop, in every project.</Text>
             <SettingsSection id="laptop" title="Look and window" about="Colours, small window, tray">
               <LookSettings />
+              {isNew && <MessageBoxSettings />}
               <TraySettings />
+            </SettingsSection>
+            <SettingsSection id="extra-ai" title="AI helpers" about="Skills, borrowing an AI, stuck alarm, practice mode">
+              <AiExtraSettings />
+            </SettingsSection>
+            <SettingsSection id="extra-see" title="Seeing the project" about="Explore, why is this here">
+              <SeeSettings />
+            </SettingsSection>
+            <SettingsSection id="extra-together" title="Calls, drawing and previews" about="Voice, screens, drawing board, image shelf, preview link">
+              <TogetherSettings />
             </SettingsSection>
             <SettingsSection id="saving" title="Projects and saving" about="Where projects go, autosave, older versions">
               <SavingSettings />
@@ -547,7 +600,463 @@ export default function Workspace() {
     </VStack>
   );
 
+  // Without a room, or while paused, there is something to do first: the Room page says what.
+  const page = isNew && centerTab === 'ai' && (status === 'no-room' || status === 'paused') ? 'room' : centerTab;
+  const isAiPage = isNew && page === 'ai';
+  const isEditorShown = editorOn && openFiles.files.length > 0 && (isNew ? right === 'editor' : centerTab === 'editor');
+  const isDockShut = !isAiPage && bottomPanel.isCollapsed;
+  // The pieces both layouts are put together from.
+  useDrawingPicture(state);
+  useShelf(state, me?.id);
+  const call = useCall({state, status, myId: me?.id, send, peers});
+  // A tool open at the right leaves little room for the terminal's own line.
+  const isTight = isNew && !!right;
+  const topActions = (
+    <>
+            <AppShareSign status={status} state={state} />
+            <PublicLinkSign />
+            <UpdateButton />
+            <CloseDialog />
+            <PairRequest view={pair} />
+            {state && me && members.length > 0 && (
+              <HStack gap={2} vAlign="center">
+                <CallButton use={call} canSend={status === 'connected'} hasOthers={members.length > 1} />
+                <RoomSearch state={state} myId={me.id} />
+                <SplitWorkButton state={state} myId={me.id} canSend={status === 'connected'} send={send} />
+                <HandoffButton state={state} myId={me.id} canSend={status === 'connected'} send={send} />
+                <InviteButton isDisabled={status !== 'connected' || (!!state.hostOnlyInvites && state.host !== me.id)} />
+              </HStack>
+            )}
+    </>
+  );
+  const dialogs = (
+    <>
+            {state && me && status !== 'no-room' && <PendingTemplate state={state} myId={me.id} canSend={status === 'connected'} send={send} />}
+          {config && <InviteLinkDialog config={config} onJoined={reload} />}
+          <StartTaskDialog
+            task={toStart}
+            onClose={() => setToStart(null)}
+            state={state}
+            myId={me?.id}
+            allowed={tw?.models}
+            showCost={isOn(tw, 'costs')}
+            costs={costs}
+            onStart={(prompt, model) => {
+              const ai = state?.members.find(m => m.id === me?.id)?.ai;
+              void window.crewsync.feedAi('mine', prompt, {model, isFree: ai?.state === 'idle'}).then(r => {
+                if (r.ok && !r.note) ranOn(model);
+                autoSay(r.ok ? (r.note ?? 'Your AI started on it') : `Couldn't start your AI: ${r.error}`);
+              });
+            }}
+          />
+    </>
+  );
+  const guardNotices = (
+    <>
+                        {config?.room && <GuardrailNotices state={state} myId={me?.id} canSend={status === 'connected'} send={send} guard={guard} onReadRules={() => setView('rules')} onSay={setAiMessage} />}
+                        <CallBar use={call} state={state} canSend={status === 'connected'} />
+                        {state && me && <LendAndStuckNotices state={state} myId={me.id} canSend={status === 'connected'} send={send} />}
+                        {state && <AiMessageAsk ask={aiAsk} state={state} />}
+                              {aiWaiting && (
+                                <VStack paddingInline={4} paddingBlockStart={4}>
+                                  <Banner
+                                    status="warning"
+                                    title="Your AI is waiting for your OK"
+                                    description={aiWaiting}
+                                    collapsible={false}
+                                    endContent={<Button label="Show terminal" size="sm" variant="primary" onClick={() => bottomPanel.expand()} />}
+                                  />
+                                </VStack>
+                              )}
+    </>
+  );
+  const notices = state && (
+    <>
+                              <IncomingNotice view={files.view} state={state} onOpen={() => setView('files')} />
+                              <QualityNotices q={quality} state={state} onOpen={() => setCenterTab('health')} />
+                              {me && awaySince && isOn(tw, 'catchUp') && <CatchUpCard state={state} myId={me.id} since={awaySince} onClose={closeCatchUp} />}
+                              {me && isOn(tw, 'leaving') && <LeavingCards state={state} myId={me.id} canSend={status === 'connected'} send={send} onStart={setToStart} />}
+                              <BackupNotices state={state} myId={me?.id} />
+                              <ReplayAsks view={replay} />
+    </>
+  );
+  const inbox = state && (
+    <>
+                              {me && <HandoffInbox state={state} myId={me.id} canSend={status === 'connected'} send={send} onStart={h => {
+                                const from = state.members.find(m => m.id === h.from)?.name ?? 'A teammate';
+                                setToStart({title: h.task, about: h.next, prompt: autoWorkPrompt(h, from), model: h.model, suggestedBy: from});
+                              }} />}
+    </>
+  );
+  const editorPane = (
+    <>
+                        {editorOn && openFiles.files.length > 0 && (
+                          <StackItem size="fill" style={{minHeight: 0, display: isEditorShown ? undefined : 'none'}}>
+                            <EditorPane
+                              open={openFiles}
+                              isHidden={!isEditorShown}
+                              state={state}
+                              myId={me?.id}
+                              canSend={status === 'connected'}
+                              filesShared={config?.room?.files === true}
+                              send={send}
+                              colorOf={id => `var(--color-icon-${colorFor(id)})`}
+                            />
+                          </StackItem>
+                        )}
+    </>
+  );
+  const browserPane = (
+                            <BrowserPanel
+                              state={state}
+                              myId={me?.id}
+                              canSend={status === 'connected'}
+                              send={send}
+                              previewUrl={previewUrl}
+                              isPreviewOn={previewOn && !previewUrl}
+                              onPreview={startPreview}
+                              onAi={text => (setTermTab('mine'), autoSay(text))}
+                            />
+  );
+  const centre = (
+                        <StackItem size="fill" style={{...styles.center, ...(!isNew && isEditorShown ? {display: 'none'} : {})}}>
+                          {centerTab === 'terminals' ? (
+                            <VStack gap={0}>
+                              <WatchGrid state={state} sharers={sharers} terms={terms} pair={pair} />
+                              <ReplayPanel view={replay} inRoom={!!config?.room} />
+                            </VStack>
+                          ) : centerTab === 'browser' && browserOn() ? (
+                            browserPane
+                          ) : centerTab === 'progress' && state && me && status !== 'no-room' ? (
+                            <ProgressPanel state={state} myId={me.id} canSend={status === 'connected'} send={send} />
+                          ) : centerTab === 'health' && state && me && status !== 'no-room' ? (
+                            <HealthTab q={quality} state={state} myId={me.id} canSend={status === 'connected'} autoWorkLimit={config?.room?.autoWorkLimit} onChanged={reload} />
+                          ) : centerTab === 'drawing' && laptop?.drawing ? (
+                            <DrawingPage state={state} myId={me?.id} canSend={status === 'connected'} send={send} onAi={text => (setTermTab('mine'), autoSay(text))} />
+                          ) : centerTab === 'explore' && laptop?.explore ? (
+                            <ExplorePage state={state} myId={me?.id} canSend={status === 'connected'} send={send} onOpen={editorOn ? p => (openFiles.open(p), setCenterTab('editor')) : undefined} onAi={text => (setTermTab('mine'), autoSay(text))} />
+                          ) : centerTab === 'teamwork' && hasTeamwork(tw, laptop) && state && me && status !== 'no-room' ? (
+                            <TeamworkPanel state={state} myId={me.id} settings={tw} canSend={status === 'connected'} send={send} lastError={lastError} onStart={setToStart} onInserted={() => autoSay("It's in your AI's input box. Read it and press Enter to send it.")} />
+                          ) : centerTab === 'board' && state && me && status !== 'no-room' ? (
+                            <VStack gap={0}>
+                              {config?.room && (
+                                <HStack paddingInline={4} paddingBlockStart={4}>
+                                  <Switch
+                                    label="Keep my AI on board tasks"
+                                    description="When your AI is free, it takes the next task that suits your role and starts on it. At most 5 an hour, within your daily limit."
+                                    value={autoNext}
+                                    onChange={v => {
+                                      setAutoNextOn(config.room!.roomId, v);
+                                      setAutoNext(v);
+                                    }}
+                                  />
+                                </HStack>
+                              )}
+                              <HStack paddingInline={4} paddingBlockStart={4}>
+                                <KickoffButton state={state} myId={me.id} canSend={status === 'connected'} send={send} />
+                              </HStack>
+                              <BoardPanel state={state} myId={me.id} canSend={status === 'connected'} send={send} onStart={t => setToStart({title: t.title, about: t.detail, prompt: boardPrompt(t), model: t.model, suggestedBy: state.members.find(m => m.id === t.by)?.name})} />
+                            </VStack>
+                          ) : status === 'no-room' && config ? (
+                            <VStack gap={0}>
+                              {removedNote && (
+                                <VStack padding={4}>
+                                  <Banner status="warning" title={removedNote} collapsible={false} />
+                                </VStack>
+                              )}
+                              <JoinOrCreate
+                                config={config}
+                                onDone={() => {
+                                  setRemovedNote(null);
+                                  reload();
+                                }}
+                              />
+                            </VStack>
+                          ) : status === 'paused' ? (
+                            <VStack padding={4}>
+                              <Banner
+                                status="info"
+                                title="Sharing is paused for this project"
+                                description="Nothing is sent and the room sees you as away. Your AI's CrewSync tools are off too."
+                                collapsible={false}
+                                endContent={<Button label="Resume sharing" size="sm" variant="primary" onClick={() => void window.crewsync.setSharing(true).then(reload)} />}
+                              />
+                            </VStack>
+                          ) : state && members.length ? (
+                            <VStack gap={0}>
+                              {notices}
+                              {me && (
+                                <VStack gap={3} paddingInline={4} paddingBlockStart={state.goal || state.milestones?.length ? 4 : 0}>
+                                  <MilestoneBanner key={state.roomId} state={state} />
+                                  <GoalCard state={state} myId={me.id} canSend={status === 'connected'} send={send} isQuiet />
+                                </VStack>
+                              )}
+                              {inbox}
+                              <VStack gap={2} paddingInline={4} paddingBlockStart={4}>
+                                <HStack gap={3} vAlign="center">
+                                  <Heading level={3} accessibilityLevel={2}>
+                                    Your crew
+                                  </Heading>
+                                  <StackItem size="fill" />
+                                  {me && <InviteRule state={state} myId={me.id} canSend={status === 'connected'} send={send} />}
+                                </HStack>
+                                <CrewCards
+                                  state={state}
+                                  members={members}
+                                  myId={me?.id}
+                                  menu={m =>
+                                    me ? (
+                                      <PersonMenu
+                                        member={m}
+                                        state={state}
+                                        myId={me.id}
+                                        canSend={status === 'connected'}
+                                        send={send}
+                                        onMessage={id => {
+                                          setChatTo(id);
+                                          setView('chat');
+                                        }}
+                                      />
+                                    ) : null
+                                  }
+                                />
+                              </VStack>
+                              <LiveFeed state={state} myId={me?.id} onLookBack={() => setView('back')} />
+                            </VStack>
+                          ) : (
+                            <EmptyState
+                              icon={<Icon icon={CommandLineIcon} size="lg" />}
+                              title={status === 'no-room' ? 'This project is not in a room yet' : `Room ${config?.room?.roomId ?? ''}`}
+                              description={
+                                status === 'no-room'
+                                  ? 'Add .crewsync/room.json to the project folder to join a room. Invites arrive in milestone 6.'
+                                  : 'Waiting for the room.'
+                              }
+                            />
+                          )}
+                        </StackItem>
+  );
+  const termDock = (
+                        <Stack direction="vertical" height={isDockShut || isAiPage ? undefined : bottomPanel.size} style={isAiPage ? styles.wholeDock : styles.terminalPanel}>
+                            <HStack gap={2} vAlign="center" paddingInlineEnd={3} paddingInlineStart={2}>
+                              {!isAiPage && (
+                              <Button
+                                label={isDockShut ? 'Show terminal' : 'Hide terminal'}
+                                isIconOnly
+                                size="sm"
+                                variant="ghost"
+                                icon={<Icon icon={isDockShut ? ChevronUpIcon : ChevronDownIcon} size="sm" />}
+                                onClick={() => (isDockShut ? bottomPanel.expand() : bottomPanel.collapse())}
+                              />
+                              )}
+                              <StackItem size="fill">
+                                <TabList value={termTab} onChange={setTermTab} size="sm" hasDivider={false} style={styles.tabListPadding}>
+                                  <Tab label={`${me?.name ?? 'You'} · terminal`} value="mine" />
+                                  {dock.extra.map(t => (
+                                    <Tab key={t.id} label={t.name} value={t.id} />
+                                  ))}
+                                  {previewOn && <Tab label={previewUrl ? `Preview · ${previewUrl}` : 'Preview'} value="preview" />}
+                                </TabList>
+                              </StackItem>
+                              {dock.canAdd && (
+                                <Button
+                                  label="New terminal"
+                                  tooltip="New terminal"
+                                  isIconOnly
+                                  size="sm"
+                                  variant="ghost"
+                                  icon={<Icon icon={PlusIcon} size="sm" />}
+                                  onClick={() => {
+                                    bottomPanel.expand();
+                                    dock.add();
+                                  }}
+                                />
+                              )}
+                              {dock.dialogs}
+                              {aiMessage && !isTight && <Text type="supporting" color="secondary">{aiMessage}</Text>}
+                              <HStack gap={1.5} vAlign="center" style={styles.whole}>
+                                <StatusDot variant={shareTerminal && status === 'connected' && (termTab === 'mine' || termTab === 'preview') ? 'success' : 'neutral'} label="" />
+                                <Text type="supporting" color="secondary">
+                                  {shareTerminal && status === 'connected' && (termTab === 'mine' || termTab === 'preview') ? (isTight ? 'Watched' : 'Your crew can watch') : isTight ? 'Private' : 'Only you can see this'}
+                                </Text>
+                                <ReplayKeepers view={replay} />
+                              </HStack>
+                              {(() => {
+                                const installed = (config?.agents ?? []).filter(a => a.installed);
+                                const start = (a: {id: string; name: string}) => {
+                                  bottomPanel.expand();
+                                  void window.crewsync.startAi(termTab === 'preview' ? 'mine' : termTab, a.id).then(r => setAiMessage(r.ok ? `${a.name} started in your terminal` : (r.error ?? 'Could not start')));
+                                };
+                                const more = [
+                                  ...installed.slice(1).map(a => ({label: `Start ${a.name}`, isDisabled: !config?.room, onClick: () => start(a)})),
+                                  ...(dock.extra.length ? [{label: dock.isSplit ? 'Show one at a time' : 'Show side by side', onClick: dock.toggleSplit}] : []),
+                                  ...(termTab.startsWith('extra-')
+                                    ? [
+                                        {label: 'Rename this terminal', onClick: () => dock.rename(termTab)},
+                                        {label: 'Close this terminal', onClick: () => void dock.close(termTab)},
+                                      ]
+                                    : []),
+                                  {
+                                    label: 'Preview the app',
+                                    isDisabled: previewOn,
+                                    onClick: startPreview,
+                                  },
+                                ];
+                                return (
+                                  <>
+                                    {installed[0] && (
+                                      <Button
+                                        label={`Start ${installed[0].name}`}
+                                        size="sm"
+                                        style={styles.whole}
+                                        variant={isNew ? 'secondary' : 'primary'}
+                                        icon={<Icon icon={CommandLineIcon} size="sm" />}
+                                        isDisabled={!config?.room}
+                                        onClick={() => start(installed[0])}
+                                      />
+                                    )}
+                                    <MoreMenu label="More terminal actions" size="sm" items={more} alignment="end" />
+                                  </>
+                                );
+                              })()}
+                            </HStack>
+                            {aiMessage && isTight && <Text type="supporting" color="secondary">{aiMessage}</Text>}
+                            {config && (
+                              <Stack direction="horizontal" gap={2} style={{flex: 1, minHeight: 0, minWidth: 0, display: isDockShut ? 'none' : undefined}}>
+                                <Terminal id="mine" onOutput={share} isHidden={isDockShut || (termTab !== 'mine' && !dock.isSplit)} />
+                                {dock.extra.map((t, i) => (
+                                  <Terminal key={t.id} id={t.id} isHidden={isDockShut || (termTab !== t.id && !(dock.isSplit && !termTab.startsWith('extra-') && i === dock.extra.length - 1))} />
+                                ))}
+                                {previewOn && <Terminal id="preview" isHidden={isDockShut || termTab !== 'preview'} />}
+                              </Stack>
+                            )}
+                        </Stack>
+  );
+
   if (config && !config.identity) return <WelcomeName onDone={reload} />;
+
+  if (isNew) {
+    const todo = (state?.board ?? []).filter(t => t.status === 'todo').length;
+    const inRoom = !!state && !!me && status !== 'no-room';
+    const places: NavRow[] = [
+      {id: 'ai', label: 'Your AI', icon: SparklesIcon},
+      {id: 'room', label: 'Room', icon: UserGroupIcon},
+      {id: 'chat', label: 'Chat', icon: ChatBubbleLeftRightIcon},
+      {id: 'board', label: 'Board', icon: ViewColumnsIcon, count: todo},
+      {id: 'progress', label: 'Progress', icon: ChartBarIcon},
+      ...(hasTeamwork(tw, laptop) ? [{id: 'teamwork', label: 'Teamwork', icon: PuzzlePieceIcon}] : []),
+      ...(laptop?.drawing ? [{id: 'drawing', label: 'Drawing', icon: PencilIcon}] : []),
+      ...(laptop?.explore ? [{id: 'explore', label: 'Explore', icon: MapIcon}] : []),
+      {id: 'terminals', label: 'Terminals', icon: WindowIcon, count: sharers.length},
+      {id: 'health', label: 'Project health', icon: HeartIcon, count: quality.waiting},
+    ];
+    const tools: NavRow[] = [
+      ...(editorOn && openFiles.files.length > 0 ? [{id: 'editor', label: 'Editor', icon: DocumentTextIcon}] : []),
+      ...(browserOn() ? [{id: 'browser', label: 'Browser', icon: GlobeAltIcon}] : []),
+      ...activity.filter(a => a.id !== 'chat'),
+    ];
+    const settings: NavRow[] = [
+      {id: 'app', label: 'App settings', icon: Cog6ToothIcon},
+      {id: 'sharing', label: 'Room settings', icon: AdjustmentsHorizontalIcon},
+    ];
+    // The editor closes with its last file, and the browser when it is turned off.
+    const shownRight = (right === 'editor' && !isEditorShown) || (right === 'browser' && !browserOn()) ? null : right;
+    const open = (id: string) => {
+      if (id === page) return;
+      if ([...places, ...settings].some(p => p.id === id)) return (IN_THE_MIDDLE as readonly string[]).includes(id) ? setView(id as View) : setCenterTab(id);
+      if (id === 'editor' || id === 'browser') setRight(id);
+      else setView(id as View);
+    };
+    const rightPanel = shownRight === 'browser' || shownRight === 'editor' ? wideWidth : notesWidth;
+    const isMiddleView = (IN_THE_MIDDLE as readonly string[]).includes(page);
+    const here = config?.projectDir.toLowerCase();
+    return (
+      <>
+        <VisuallyHidden as="h1">CrewSync</VisuallyHidden>
+        {dialogs}
+        {config && <ProjectsPage isOpen={projectsOpen} onClose={() => setProjectsOpen(false)} relay={config.room?.relay ?? config.defaultRelay} />}
+        <Stack direction="horizontal" height="100vh" style={styles.page}>
+          <Stack direction="vertical" height="100%" style={styles.sidebar}>
+          <Sidebar
+            top={<ProjectMenu name={projectName} projects={projects} onOpen={() => setProjectsOpen(true)} />}
+            places={places}
+            tools={tools}
+            settings={settings}
+            isOpen={id => id === page || id === shownRight}
+            onGo={open}
+            projects={projects.open.filter(p => !p.here && p.dir.toLowerCase() !== here).map(p => ({dir: p.dir, name: p.summary.project, needsYou: p.summary.needsYou.length > 0, unread: p.summary.unread}))}
+            onProject={dir => void window.crewsync.projects.open(dir)}
+            state={state}
+            members={members}
+            myId={me?.id}
+            onPerson={() => setCenterTab('room')}
+            status={
+              <HStack gap={1.5} vAlign="center" paddingInline={2} paddingBlock={1}>
+                <StatusDot variant={statusVariant[status]} label={statusText[status]} />
+                <Text type="supporting" color="secondary">
+                  {statusText[status]}
+                </Text>
+                {config?.room && (
+                  <Text type="supporting" color="secondary">
+                    {online} of {members.length} online
+                  </Text>
+                )}
+              </HStack>
+            }
+          />
+          </Stack>
+          <Stack direction="vertical" role="main" style={styles.middle}>
+            <HStack gap={2} vAlign="center" wrap="wrap" paddingInline={4} paddingBlock={2}>
+              <Text weight="semibold" maxLines={1} style={styles.whole}>
+                {[...places, ...settings].find(p => p.id === page)?.label}
+              </Text>
+              <StackItem size="fill" />
+              {topActions}
+            </HStack>
+            {config?.room && guardNotices}
+            <PairBar view={pair} onShow={() => setCenterTab('terminals')} />
+            {isAiPage ? (
+              <Stack direction="vertical" style={styles.attention}>
+                {inRoom && notices}
+                {inRoom && inbox}
+              </Stack>
+            ) : (
+              <StackItem size="fill" style={styles.center}>
+                <Stack direction="vertical" height={isMiddleView ? '100%' : undefined} style={isMiddleView ? styles.column : undefined}>
+                  {isMiddleView ? sideFor(page as View) : centre}
+                </Stack>
+              </StackItem>
+            )}
+            {!isAiPage && !isDockShut && <ResizeHandle direction="vertical" hasDivider isReversed isAlwaysVisible={false} resizable={bottomPanel.props} label="Resize terminal" />}
+            {isDockShut && <Divider />}
+            {termDock}
+            {isAiPage && laptop?.messageBox !== false && (
+              <Stack direction="vertical" paddingInline={4} paddingBlock={3} style={styles.column}>
+                <MessageBox state={state} myId={me?.id} canSend={status === 'connected'} send={send} say={setAiMessage} terminal={termTab === 'preview' ? 'mine' : termTab} />
+              </Stack>
+            )}
+          </Stack>
+          {shownRight && <ResizeHandle direction="horizontal" hasDivider isReversed isAlwaysVisible={false} resizable={rightPanel.props} label="Resize side panel" />}
+          <Stack direction="vertical" width={rightPanel.size} style={{...styles.rightPane, ...(shownRight ? {} : {display: 'none'})}}>
+            <HStack hAlign="end" paddingInline={2} paddingBlockStart={2}>
+              <Button label="Close side panel" tooltip="Close side panel" isIconOnly size="sm" variant="ghost" icon={<Icon icon={XMarkIcon} size="sm" />} onClick={() => setRight(null)} />
+            </HStack>
+            {editorPane}
+            {shownRight === 'browser' && (
+              <StackItem size="fill" style={styles.center}>
+                {browserPane}
+              </StackItem>
+            )}
+            {shownRight && shownRight !== 'browser' && shownRight !== 'editor' && (
+              <StackItem size="fill" style={styles.center}>
+                {sideFor(shownRight)}
+              </StackItem>
+            )}
+          </Stack>
+        </Stack>
+      </>
+    );
+  }
 
   return (
     <Layout
@@ -580,40 +1089,13 @@ export default function Workspace() {
               </AvatarGroup>
             )}
             <StackItem size="fill" />
-            <AppShareSign status={status} state={state} />
-            <UpdateButton />
-            <CloseDialog />
-            <PairRequest view={pair} />
-            {state && me && members.length > 0 && (
-              <HStack gap={2} vAlign="center">
-                <RoomSearch state={state} myId={me.id} />
-                <SplitWorkButton state={state} myId={me.id} canSend={status === 'connected'} send={send} />
-                <HandoffButton state={state} myId={me.id} canSend={status === 'connected'} send={send} />
-                <InviteButton isDisabled={status !== 'connected' || (!!state.hostOnlyInvites && state.host !== me.id)} />
-              </HStack>
-            )}
+            {topActions}
           </HStack>
         </LayoutHeader>
       }
       footer={
         <LayoutFooter hasDivider padding={1}>
-          {config && <InviteLinkDialog config={config} onJoined={reload} />}
-          <StartTaskDialog
-            task={toStart}
-            onClose={() => setToStart(null)}
-            state={state}
-            myId={me?.id}
-            allowed={tw?.models}
-            showCost={isOn(tw, 'costs')}
-            costs={costs}
-            onStart={(prompt, model) => {
-              const ai = state?.members.find(m => m.id === me?.id)?.ai;
-              void window.crewsync.feedAi('mine', prompt, {model, isFree: ai?.state === 'idle'}).then(r => {
-                if (r.ok && !r.note) ranOn(model);
-                autoSay(r.ok ? (r.note ?? 'Your AI started on it') : `Couldn't start your AI: ${r.error}`);
-              });
-            }}
-          />
+          {dialogs}
           <HStack gap={4} vAlign="center" paddingInline={2}>
             <HStack gap={1.5} vAlign="center">
               <StatusDot variant={statusVariant[status]} label={statusText[status]} />
@@ -666,7 +1148,7 @@ export default function Workspace() {
                 <Divider orientation="vertical" />
                 {!startPanel.isCollapsed && (
                   <LayoutPanel width={startPanel.size} hasDivider={false} padding={0}>
-                    {side}
+                    {sideFor(view)}
                   </LayoutPanel>
                 )}
                 <ResizeHandle direction="horizontal" hasDivider isAlwaysVisible={false} resizable={startPanel.props} label="Resize side panel" />
@@ -679,7 +1161,7 @@ export default function Workspace() {
                   content={
                     <LayoutContent padding={0}>
                       <Stack direction="vertical" style={styles.fill}>
-                        {config?.room && <GuardrailNotices state={state} myId={me?.id} canSend={status === 'connected'} send={send} guard={guard} onReadRules={() => setView('rules')} onSay={setAiMessage} />}
+                        {guardNotices}
                         <TabList value={centerTab === 'editor' && !openFiles.files.length ? 'room' : centerTab} onChange={setCenterTab} size="sm" hasDivider style={styles.tabListPadding}>
                           <Tab label="Room" value="room" />
                           <Tab
@@ -692,262 +1174,21 @@ export default function Workspace() {
                           />
                           {browserOn() && <Tab label="Browser" value="browser" />}
                           <Tab label="Progress" value="progress" />
-                          {hasTeamwork(tw) && <Tab label="Teamwork" value="teamwork" />}
+                          {hasTeamwork(tw, laptop) && <Tab label="Teamwork" value="teamwork" />}
+                          {laptop?.drawing && <Tab label="Drawing" value="drawing" />}
+                          {laptop?.explore && <Tab label="Explore" value="explore" />}
                           <Tab label="Terminals" value="terminals" endContent={sharers.length ? <Badge label={String(sharers.length)} /> : undefined} />
                           <Tab label="Project health" value="health" endContent={quality.waiting ? <Badge label={String(quality.waiting)} /> : undefined} />
                           {editorOn && openFiles.files.length > 0 && <Tab label="Editor" value="editor" />}
                         </TabList>
                         <PairBar view={pair} onShow={() => setCenterTab('terminals')} />
-                        {editorOn && openFiles.files.length > 0 && (
-                          <StackItem size="fill" style={{minHeight: 0, display: centerTab === 'editor' ? undefined : 'none'}}>
-                            <EditorPane
-                              open={openFiles}
-                              isHidden={centerTab !== 'editor'}
-                              state={state}
-                              myId={me?.id}
-                              canSend={status === 'connected'}
-                              filesShared={config?.room?.files === true}
-                              send={send}
-                              colorOf={id => `var(--color-icon-${colorFor(id)})`}
-                            />
-                          </StackItem>
-                        )}
-                        <StackItem size="fill" style={{...styles.center, ...(centerTab === 'editor' && editorOn && openFiles.files.length > 0 ? {display: 'none'} : {})}}>
-                          {centerTab === 'terminals' ? (
-                            <VStack gap={0}>
-                              <WatchGrid state={state} sharers={sharers} terms={terms} pair={pair} />
-                              <ReplayPanel view={replay} inRoom={!!config?.room} />
-                            </VStack>
-                          ) : centerTab === 'browser' && browserOn() ? (
-                            <BrowserPanel
-                              state={state}
-                              myId={me?.id}
-                              canSend={status === 'connected'}
-                              send={send}
-                              previewUrl={previewUrl}
-                              isPreviewOn={previewOn && !previewUrl}
-                              onPreview={startPreview}
-                              onAi={text => (setTermTab('mine'), autoSay(text))}
-                            />
-                          ) : centerTab === 'progress' && state && me && status !== 'no-room' ? (
-                            <ProgressPanel state={state} myId={me.id} canSend={status === 'connected'} send={send} />
-                          ) : centerTab === 'health' && state && me && status !== 'no-room' ? (
-                            <HealthTab q={quality} state={state} myId={me.id} canSend={status === 'connected'} autoWorkLimit={config?.room?.autoWorkLimit} onChanged={reload} />
-                          ) : centerTab === 'teamwork' && hasTeamwork(tw) && state && me && status !== 'no-room' ? (
-                            <TeamworkPanel state={state} myId={me.id} settings={tw} canSend={status === 'connected'} send={send} lastError={lastError} onStart={setToStart} onInserted={() => autoSay("It's in your AI's input box. Read it and press Enter to send it.")} />
-                          ) : centerTab === 'board' && state && me && status !== 'no-room' ? (
-                            <VStack gap={0}>
-                              {config?.room && (
-                                <HStack paddingInline={4} paddingBlockStart={4}>
-                                  <Switch
-                                    label="Keep my AI on board tasks"
-                                    description="When your AI is free, it takes the next task that suits your role and starts on it. At most 5 an hour, within your daily limit."
-                                    value={autoNext}
-                                    onChange={v => {
-                                      setAutoNextOn(config.room!.roomId, v);
-                                      setAutoNext(v);
-                                    }}
-                                  />
-                                </HStack>
-                              )}
-                              <HStack paddingInline={4} paddingBlockStart={4}>
-                                <KickoffButton state={state} myId={me.id} canSend={status === 'connected'} send={send} />
-                              </HStack>
-                              <BoardPanel state={state} myId={me.id} canSend={status === 'connected'} send={send} onStart={t => setToStart({title: t.title, about: t.detail, prompt: boardPrompt(t), model: t.model, suggestedBy: state.members.find(m => m.id === t.by)?.name})} />
-                            </VStack>
-                          ) : status === 'no-room' && config ? (
-                            <VStack gap={0}>
-                              {removedNote && (
-                                <VStack padding={4}>
-                                  <Banner status="warning" title={removedNote} collapsible={false} />
-                                </VStack>
-                              )}
-                              <JoinOrCreate
-                                config={config}
-                                onDone={() => {
-                                  setRemovedNote(null);
-                                  reload();
-                                }}
-                              />
-                            </VStack>
-                          ) : status === 'paused' ? (
-                            <VStack padding={4}>
-                              <Banner
-                                status="info"
-                                title="Sharing is paused for this project"
-                                description="Nothing is sent and the room sees you as away. Your AI's CrewSync tools are off too."
-                                collapsible={false}
-                                endContent={<Button label="Resume sharing" size="sm" variant="primary" onClick={() => void window.crewsync.setSharing(true).then(reload)} />}
-                              />
-                            </VStack>
-                          ) : state && members.length ? (
-                            <VStack gap={0}>
-                              <AiMessageAsk ask={aiAsk} state={state} />
-                              <IncomingNotice view={files.view} state={state} onOpen={() => setView('files')} />
-                              <QualityNotices q={quality} state={state} onOpen={() => setCenterTab('health')} />
-                              {me && awaySince && isOn(tw, 'catchUp') && <CatchUpCard state={state} myId={me.id} since={awaySince} onClose={closeCatchUp} />}
-                              {me && isOn(tw, 'leaving') && <LeavingCards state={state} myId={me.id} canSend={status === 'connected'} send={send} onStart={setToStart} />}
-                              <BackupNotices state={state} myId={me?.id} />
-                              <ReplayAsks view={replay} />
-                              {aiWaiting && (
-                                <VStack paddingInline={4} paddingBlockStart={4}>
-                                  <Banner
-                                    status="warning"
-                                    title="Your AI is waiting for your OK"
-                                    description={aiWaiting}
-                                    collapsible={false}
-                                    endContent={<Button label="Show terminal" size="sm" variant="primary" onClick={() => bottomPanel.expand()} />}
-                                  />
-                                </VStack>
-                              )}
-                              {me && (
-                                <VStack gap={3} paddingInline={4} paddingBlockStart={state.goal || state.milestones?.length ? 4 : 0}>
-                                  <MilestoneBanner key={state.roomId} state={state} />
-                                  <GoalCard state={state} myId={me.id} canSend={status === 'connected'} send={send} isQuiet />
-                                  <PendingTemplate state={state} myId={me.id} canSend={status === 'connected'} send={send} />
-                                </VStack>
-                              )}
-                              {me && <HandoffInbox state={state} myId={me.id} canSend={status === 'connected'} send={send} onStart={h => {
-                                const from = state.members.find(m => m.id === h.from)?.name ?? 'A teammate';
-                                setToStart({title: h.task, about: h.next, prompt: autoWorkPrompt(h, from), model: h.model, suggestedBy: from});
-                              }} />}
-                              <VStack gap={2} paddingInline={4} paddingBlockStart={4}>
-                                <HStack gap={3} vAlign="center">
-                                  <Heading level={3} accessibilityLevel={2}>
-                                    Your crew
-                                  </Heading>
-                                  <StackItem size="fill" />
-                                  {me && <InviteRule state={state} myId={me.id} canSend={status === 'connected'} send={send} />}
-                                </HStack>
-                                <CrewCards
-                                  state={state}
-                                  members={members}
-                                  myId={me?.id}
-                                  menu={m =>
-                                    me ? (
-                                      <PersonMenu
-                                        member={m}
-                                        state={state}
-                                        myId={me.id}
-                                        canSend={status === 'connected'}
-                                        send={send}
-                                        onMessage={id => {
-                                          setChatTo(id);
-                                          setView('chat');
-                                        }}
-                                      />
-                                    ) : null
-                                  }
-                                />
-                              </VStack>
-                              <LiveFeed state={state} myId={me?.id} onLookBack={() => setView('back')} />
-                            </VStack>
-                          ) : (
-                            <EmptyState
-                              icon={<Icon icon={CommandLineIcon} size="lg" />}
-                              title={status === 'no-room' ? 'This project is not in a room yet' : `Room ${config?.room?.roomId ?? ''}`}
-                              description={
-                                status === 'no-room'
-                                  ? 'Add .crewsync/room.json to the project folder to join a room. Invites arrive in milestone 6.'
-                                  : 'Waiting for the room.'
-                              }
-                            />
-                          )}
-                        </StackItem>
+                        {editorPane}
+                        {centre}
                         {!bottomPanel.isCollapsed && (
                           <ResizeHandle direction="vertical" hasDivider isReversed isAlwaysVisible={false} resizable={bottomPanel.props} label="Resize terminal" />
                         )}
                         {bottomPanel.isCollapsed && <Divider />}
-                        <Stack direction="vertical" height={bottomPanel.isCollapsed ? undefined : bottomPanel.size} style={styles.terminalPanel}>
-                            <HStack gap={2} vAlign="center" paddingInlineEnd={3} paddingInlineStart={2}>
-                              <Button
-                                label={bottomPanel.isCollapsed ? 'Show terminal' : 'Hide terminal'}
-                                isIconOnly
-                                size="sm"
-                                variant="ghost"
-                                icon={<Icon icon={bottomPanel.isCollapsed ? ChevronUpIcon : ChevronDownIcon} size="sm" />}
-                                onClick={() => (bottomPanel.isCollapsed ? bottomPanel.expand() : bottomPanel.collapse())}
-                              />
-                              <StackItem size="fill">
-                                <TabList value={termTab} onChange={setTermTab} size="sm" hasDivider={false} style={styles.tabListPadding}>
-                                  <Tab label={`${me?.name ?? 'You'} · terminal`} value="mine" />
-                                  {dock.extra.map(t => (
-                                    <Tab key={t.id} label={t.name} value={t.id} />
-                                  ))}
-                                  {previewOn && <Tab label={previewUrl ? `Preview · ${previewUrl}` : 'Preview'} value="preview" />}
-                                </TabList>
-                              </StackItem>
-                              {dock.canAdd && (
-                                <Button
-                                  label="New terminal"
-                                  tooltip="New terminal"
-                                  isIconOnly
-                                  size="sm"
-                                  variant="ghost"
-                                  icon={<Icon icon={PlusIcon} size="sm" />}
-                                  onClick={() => {
-                                    bottomPanel.expand();
-                                    dock.add();
-                                  }}
-                                />
-                              )}
-                              {dock.dialogs}
-                              {aiMessage && <Text type="supporting" color="secondary">{aiMessage}</Text>}
-                              <HStack gap={1.5} vAlign="center">
-                                <StatusDot variant={shareTerminal && status === 'connected' && (termTab === 'mine' || termTab === 'preview') ? 'success' : 'neutral'} label="" />
-                                <Text type="supporting" color="secondary">
-                                  {shareTerminal && status === 'connected' && (termTab === 'mine' || termTab === 'preview') ? 'Your crew can watch' : 'Only you can see this'}
-                                </Text>
-                                <ReplayKeepers view={replay} />
-                              </HStack>
-                              {(() => {
-                                const installed = (config?.agents ?? []).filter(a => a.installed);
-                                const start = (a: {id: string; name: string}) => {
-                                  bottomPanel.expand();
-                                  void window.crewsync.startAi(termTab === 'preview' ? 'mine' : termTab, a.id).then(r => setAiMessage(r.ok ? `${a.name} started in your terminal` : (r.error ?? 'Could not start')));
-                                };
-                                const more = [
-                                  ...installed.slice(1).map(a => ({label: `Start ${a.name}`, isDisabled: !config?.room, onClick: () => start(a)})),
-                                  ...(dock.extra.length ? [{label: dock.isSplit ? 'Show one at a time' : 'Show side by side', onClick: dock.toggleSplit}] : []),
-                                  ...(termTab.startsWith('extra-')
-                                    ? [
-                                        {label: 'Rename this terminal', onClick: () => dock.rename(termTab)},
-                                        {label: 'Close this terminal', onClick: () => void dock.close(termTab)},
-                                      ]
-                                    : []),
-                                  {
-                                    label: 'Preview the app',
-                                    isDisabled: previewOn,
-                                    onClick: startPreview,
-                                  },
-                                ];
-                                return (
-                                  <>
-                                    {installed[0] && (
-                                      <Button
-                                        label={`Start ${installed[0].name}`}
-                                        size="sm"
-                                        variant="primary"
-                                        icon={<Icon icon={CommandLineIcon} size="sm" />}
-                                        isDisabled={!config?.room}
-                                        onClick={() => start(installed[0])}
-                                      />
-                                    )}
-                                    <MoreMenu label="More terminal actions" size="sm" items={more} alignment="end" />
-                                  </>
-                                );
-                              })()}
-                            </HStack>
-                            {config && (
-                              <Stack direction="horizontal" gap={2} style={{flex: 1, minHeight: 0, minWidth: 0, display: bottomPanel.isCollapsed ? 'none' : undefined}}>
-                                <Terminal id="mine" onOutput={share} isHidden={bottomPanel.isCollapsed || (termTab !== 'mine' && !dock.isSplit)} />
-                                {dock.extra.map((t, i) => (
-                                  <Terminal key={t.id} id={t.id} isHidden={bottomPanel.isCollapsed || (termTab !== t.id && !(dock.isSplit && !termTab.startsWith('extra-') && i === dock.extra.length - 1))} />
-                                ))}
-                                {previewOn && <Terminal id="preview" isHidden={bottomPanel.isCollapsed || termTab !== 'preview'} />}
-                              </Stack>
-                            )}
-                        </Stack>
+                        {termDock}
                       </Stack>
                     </LayoutContent>
                   }

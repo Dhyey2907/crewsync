@@ -30,11 +30,12 @@ export function useTerminals(show: (id: string) => void) {
     extra,
     isSplit: isSplit && extra.length > 0,
     canAdd: isOn && extra.length < MOST - 1,
-    add: () => {
+    add: (name?: string) => {
       const n = count + 1;
       setCount(n);
-      setExtra(l => [...l, {id: `extra-${n}`, name: `Terminal ${n}`}]);
+      setExtra(l => [...l, {id: `extra-${n}`, name: name ?? `Terminal ${n}`}]);
       show(`extra-${n}`);
+      return `extra-${n}`;
     },
     toggleSplit: () => setIsSplit(s => !s),
     /** Nothing running: closes at once. Otherwise it asks. */

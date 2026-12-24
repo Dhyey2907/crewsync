@@ -128,6 +128,7 @@ await phone.getByRole('button', {name: 'Handoffs (1)'}).click();
 await phone.getByRole('button', {name: 'Take it over'}).waitFor();
 await phone.screenshot({path: `${EV}/phone-4-handoff.png`});
 await phone.getByRole('button', {name: 'Take it over'}).click();
+await ana.win.getByRole('button', {name: 'Room', exact: true}).click();
 check('Taking a handoff over on the phone', await seen(phone, 'You took this over') && await seen(ana.win, 'took over "Finish the map"'));
 
 // Fewer rights: the connection refuses everything else, even when asked directly.
@@ -153,6 +154,7 @@ check('Knowing Ana\'s member id is not enough to connect a phone as her', asAna.
 // Reload keeps the connection; Disconnect in the app ends it at once.
 await phone.reload();
 check('The phone stays connected after a reload', await seen(phone, 'Ana (test) (you)'));
+await btn(ana, 'Room settings').click();
 await ana.win.getByRole('button', {name: 'Disconnect', exact: true}).scrollIntoViewIfNeeded();
 await ana.win.screenshot({path: `${EV}/phone-settings.png`});
 await btn(ana, 'Disconnect').click();

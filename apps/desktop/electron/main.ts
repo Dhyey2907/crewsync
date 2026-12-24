@@ -20,6 +20,9 @@ import {codesignInfo, firstPrompt, isIdle, npmTool, pickShell, quote, selfTestLi
 import {CrewBrowser} from './browser';
 import {setUpAppShare} from './app-share-window';
 import {setUpPictures} from './pictures-window';
+import {crewFolder} from './private-folder';
+import {setUpCalls} from './calls';
+import {setUpExtras} from './extras-ipc';
 import {registerGit} from './git-ipc';
 import {setupGuardrails, type GuardrailSettings} from './guardrails';
 import {startQuality} from './quality';
@@ -175,7 +178,7 @@ const mcpServer: {command: string; args: string[]; env: Record<string, string>} 
   ? {command: process.execPath, args: [join(process.resourcesPath, 'mcp.mjs')], env: {ELECTRON_RUN_AS_NODE: '1'}}
   : {command: 'node', args: [join(repoRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs'), join(repoRoot, 'packages', 'mcp', 'src', 'cli.ts')], env: {}};
 
-const CREWSYNC_TOOLS = ['room_status', 'set_task', 'add_note', 'read_notes', 'claim_files', 'release_files', 'hand_off', 'accept_handoff', 'ask_log', 'chat_read', 'chat_post', 'message_ai', 'copy_prompt', 'board', 'take_task', 'finish_task', 'add_to_board']
+const CREWSYNC_TOOLS = ['image_shelf', 'room_status', 'set_task', 'add_note', 'read_notes', 'claim_files', 'release_files', 'hand_off', 'accept_handoff', 'ask_log', 'chat_read', 'chat_post', 'message_ai', 'copy_prompt', 'board', 'take_task', 'finish_task', 'add_to_board', 'share_skill', 'read_skills', 'write_tour', 'see_drawing']
   .map(t => `mcp__crewsync__${t}`)
   .join(',');
 
@@ -183,8 +186,7 @@ const psQuote = (s: string) => quote(theShell.kind, s);
 
 /** Writes the MCP config Claude Code needs to reach this room, and returns its path. */
 function writeClaudeMcp(): string {
-  const dir = join(projectDir, '.crewsync');
-  mkdirSync(dir, {recursive: true});
+  const dir = crewFolder(projectDir);
   const mcpFile = join(dir, 'claude-mcp.json');
   writeFileSync(
     mcpFile,
@@ -291,6 +293,8 @@ let win: BrowserWindow | null = null;
 const crewBrowser = new CrewBrowser(() => win, () => projectDir);
 setUpAppShare(() => win, () => projectDir, crewBrowser);
 setUpPictures(() => win, () => projectDir, crewBrowser);
+setUpCalls(() => win);
+setUpExtras(() => win, () => projectDir, crewsyncHome);
 let crew: Crew | null = null; // tray and small crew window
 
 function loadPage(w: BrowserWindow, hash = '') {
@@ -348,7 +352,7 @@ const DEFAULT_RELAY = process.env.CREWSYNC_RELAY ?? (app.isPackaged ? 'https://c
 type RoomSettings = {relay: string; roomId: string; sharing: boolean; files?: boolean; aiBackup?: boolean; aiStatus?: boolean; autoWork?: boolean; autoWorkSince?: number; autoWorkLimit?: number; teamwork?: TeamworkSettings} & GuardrailSettings;
 
 function writeRoom(room: RoomSettings) {
-  mkdirSync(join(projectDir, '.crewsync'), {recursive: true});
+  crewFolder(projectDir);
   writeFileSync(roomFile(), JSON.stringify(room, null, 2));
   syncFiles();
   guardrails.sync();
@@ -627,6 +631,17 @@ ipcMain.handle('crewsync:ai-start', (_e, id: string, agent: string) => {
   return {ok: true, command: cmd};
 });
 
+// Practice mode: the person's own AI, in the copy. No room tools there, so nothing it does reaches the crew.
+ipcMain.handle('crewsync:practice-ai', async (_e, id: string, folder: string) => {
+  for (let i = 0; i < 50 && !terminals.has(id); i++) await new Promise(r => setTimeout(r, 100));
+  const term = terminals.get(id);
+  if (!term) return {ok: false, error: 'The practice terminal did not start'};
+  if (!folder.startsWith(join(crewsyncHome, 'practice')) || !existsSync(folder)) return {ok: false, error: 'There is no practice copy'};
+  term.write(`cd ${psQuote(folder)}\r`);
+  term.write(`claude${process.env.CREWSYNC_AI_ARGS ? ` ${process.env.CREWSYNC_AI_ARGS}` : ''}\r`);
+  return {ok: true};
+});
+
 // One-click preview: run the project's dev (or start) script in the given terminal and open the
 // local address it prints in the browser.
 ipcMain.handle('crewsync:preview-start', (_e, id: string) => {
@@ -733,6 +748,7 @@ app.whenReady().then(async () => {
       restartIn(dir);
     },
     replace: (label, path, data) => void fileEngine().replace(label, [{path, data}]),
+    replaceAll: (label, files) => void fileEngine().replace(label, files),
   });
   ipcMain.handle('crewsync:pty-idle', (_e, id: string) => !terminals.has(id) || shellIsIdle(id));
   startQuality({

@@ -75,6 +75,9 @@ const say = async (w, text, to) => {
 const row = (w, text) => w.win.getByRole('listitem').filter({hasText: text}).first();
 const act = async (w, text, item) => { await row(w, text).getByRole('button', {name: 'Message actions'}).click(); await w.win.getByRole('menuitem', {name: item, exact: true}).click(); };
 
+// The new layout has chat on its own page.
+for (const w of [ana, ben, cat]) if (!(await composer(w).isVisible())) await btn(w, 'Chat').click();
+
 // ---- reactions and threads ----
 await say(ana, 'Shall we use the new map?');
 await sees(ben, 'Shall we use the new map?');
@@ -161,6 +164,8 @@ const exif = Buffer.from('Exif\0\0MM\0*\0\0\0\x08\0\0 GPS 51.5007N HOME-ADDRESS'
 const withPlace = Buffer.concat([plain.subarray(0, 2), Buffer.from([0xff, 0xe1, (exif.length + 2) >> 8, (exif.length + 2) & 255]), exif, plain.subarray(2)]);
 writeFileSync(`${T}/holiday.jpg`, withPlace);
 writeFileSync(`${T}/not-a-photo.png`, 'just some text');
+const pages = await btn(ana, 'Your AI').isVisible(); // the new layout: chat and the crew's cards are two pages
+if (pages) await btn(ana, 'Room').click();
 await btn(ana, 'Photo and status').click();
 const p = ana.win.getByRole('dialog');
 await p.locator('input[type=file]').setInputFiles(`${T}/not-a-photo.png`);
@@ -171,8 +176,11 @@ await until(async () => (await p.locator('img').count()) > 0);
 await shot(ana, 'profile');
 await btn(ana, 'Save').click();
 const anaPhoto = async w => w.win.locator('img[src^="data:image/jpeg"]').count();
-check("Ben and Cat see Ana's photo", (await until(async () => (await anaPhoto(ben)) >= 2)) && (await until(async () => (await anaPhoto(cat)) >= 1)));
-check('Her status is on her card and in chat', await until(async () => (await ben.win.getByText('Back at 6').count()) >= 2));
+check("Ben and Cat see Ana's photo", (await until(async () => (await anaPhoto(ben)) >= (pages ? 1 : 2))) && (await until(async () => (await anaPhoto(cat)) >= 1)));
+const inChat = await until(async () => (await ben.win.getByText('Back at 6').count()) >= (pages ? 1 : 2));
+if (pages) await btn(ben, 'Room').click();
+check('Her status is on her card and in chat', inChat && await until(async () => (await ben.win.getByText('Back at 6').count()) >= 1));
+if (pages) await btn(ben, 'Chat').click();
 check('The newest message stays in view when a status appears under it', await until(() => row(ben, '@Ben one more thing').evaluate(e => { const r = e.getBoundingClientRect(); for (let b = e.parentElement; b; b = b.parentElement) if (getComputedStyle(b).overflowY === 'auto') return r.bottom <= b.getBoundingClientRect().bottom + 1; return false; })));
 const got = (await post('ben', {type: 'get_photo', member: id('ana')})).replies[0];
 const bytes = Buffer.from(got.data, 'base64');

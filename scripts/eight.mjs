@@ -52,7 +52,7 @@ const btn = (w, name) => w.win.getByRole('button', {name, exact: true});
 const sees = (w, text, ms = 9000) => w.win.getByText(text).first().waitFor({timeout: ms}).then(() => true, () => false);
 const shot = (w, name) => w.win.screenshot({path: `${EV}/eight-${name}.png`}).catch(e => console.log(`no picture ${name}: ${e.message.split('\n')[0]}`));
 const typed = w => { try { return readFileSync(`${w.home}/typed.txt`, 'utf8'); } catch { return ''; } };
-const chat = async (w, text) => { await w.win.getByRole('textbox', {name: 'Message the room'}).fill(text); await btn(w, 'Send').click(); };
+const chat = async (w, text) => { if (!(await w.win.getByRole('textbox', {name: 'Message the room'}).isVisible())) await btn(w, 'Chat').click(); await w.win.getByRole('textbox', {name: 'Message the room'}).fill(text); await btn(w, 'Send').click(); };
 
 // ---- first start, and a folder for each project ----
 const ana = await open('ana', `${T}/ana/work/site`);
@@ -139,6 +139,8 @@ await saveTo(`${T}/copy.txt`);
 await btn(ana, 'Save a copy…').click();
 check('A copy can go anywhere', await until(() => readFileSync(`${T}/copy.txt`, 'utf8') === 'one\n'));
 await saveTo(`${T}/site.zip`);
+// In the new layout the open file took the place of the project files.
+if (!(await btn(ana, 'Save as zip…').isVisible())) await btn(ana, 'Project files').click();
 await btn(ana, 'Save as zip…').click();
 await until(() => existsSync(`${T}/site.zip`));
 await wait(500);

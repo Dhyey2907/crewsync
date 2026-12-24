@@ -20,6 +20,9 @@ export type Answer = {ok: boolean; error?: string};
 export type OldVersion = {text: string | null; patch: string};
 export type HistoryView = {isOn: boolean; files: HistoryFile[]};
 
+import {Practice} from './practice';
+import {growth, projectMap, why, type Why} from './explore';
+
 type Options = {
   home: string;
   projectDir: () => string;
@@ -33,6 +36,7 @@ type Options = {
   moved: (folder: string) => void;
   /** Put a file back, after a restore point. With file sharing on it goes to the crew like any edit. */
   replace: (label: string, path: string, data: Buffer) => void;
+  replaceAll: (label: string, files: Array<{path: string; data: Buffer | null}>) => void;
 };
 
 /** What may be kept or packed: no secrets, nothing from .gitignore, none of CrewSync's or Git's own folders. */
@@ -200,6 +204,51 @@ export function setUpProjects(o: Options) {
     }
   });
   ipcMain.handle('crewsync:history-clear', () => history.clear());
+
+  // ---- exploring ----
+
+  ipcMain.handle('crewsync:map', () => projectMap(root, rules.files(8000), p => rules.allows(p)));
+  ipcMain.handle('crewsync:growth', () => growth(root, p => rules.allows(p)));
+  ipcMain.handle('crewsync:why', (_e, path: unknown, line: unknown, text: unknown): Promise<Why> =>
+    isSafeSharedPath(String(path)) && Number.isInteger(line) ? why(root, String(path), Number(line), String(text)) : Promise.resolve({isSaved: false}),
+  );
+  ipcMain.handle('crewsync:save-video', async (_e, data: unknown, kind: unknown): Promise<Answer & {file?: string}> => {
+    if (!(data instanceof Uint8Array) || !data.length) return {ok: false, error: 'The video came out empty'};
+    const ext = kind === 'mp4' ? 'mp4' : 'webm';
+    const r = await dialog.showSaveDialog({defaultPath: `${basename(root)} timelapse.${ext}`, filters: [{name: 'Video', extensions: [ext]}]});
+    if (r.canceled || !r.filePath) return {ok: false};
+    try {
+      writeFileSync(r.filePath, data);
+      return {ok: true, file: r.filePath};
+    } catch (e) {
+      return {ok: false, error: `Could not save it: ${(e as Error).message}`};
+    }
+  });
+
+  // ---- practice mode ----
+
+  const practice = new Practice(root, join(o.home, 'practice', projectKey(root)), (dir, most) => new Rules(dir).files(most), files => {
+    for (const f of files) history.keep(f.path);
+    o.replaceAll('Before accepting practice work', files);
+  });
+  ipcMain.handle('crewsync:practice', () => practice.view());
+  ipcMain.handle('crewsync:practice-start', () => practice.start());
+  ipcMain.handle('crewsync:practice-patch', (_e, path: unknown) => practice.patch(String(path)));
+  ipcMain.handle('crewsync:practice-accept', (_e, paths: unknown): Answer & {count?: number} => {
+    try {
+      return {ok: true, count: practice.accept(Array.isArray(paths) ? paths.map(String) : [])};
+    } catch (e) {
+      return {ok: false, error: `Could not take it over: ${(e as Error).message}`};
+    }
+  });
+  ipcMain.handle('crewsync:practice-stop', (): Answer => {
+    try {
+      practice.stop();
+      return {ok: true};
+    } catch {
+      return {ok: false, error: 'The copy is still in use. Close the practice terminal first, then try again.'};
+    }
+  });
 
   // ---- copies ----
 
