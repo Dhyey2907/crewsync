@@ -87,8 +87,15 @@ export default function ShelfPanel({state, myId, canSend, send}: Props) {
     if (send({type: 'shelf_add', id: r.id, name: name.trim()})) setChosen(null);
   };
   return (
-    <VStack gap={4}>
-      <Text color="secondary">Logos, icons and pictures for the project. Every AI in the room can look at them and use them.</Text>
+    <VStack
+      gap={4}
+      onDragOver={e => canSend && e.preventDefault()}
+      onDrop={e => {
+        e.preventDefault();
+        if (canSend && items.length < SHELF_LIMIT) void pick(e.dataTransfer.files[0]);
+      }}
+    >
+      <Text color="secondary">Logos, icons and pictures for the project. Every AI in the room can look at them and use them. Drop one here to add it.</Text>
       <input ref={input} type="file" accept="image/*" hidden aria-label="Image file" onChange={e => (void pick(e.target.files?.[0]), (e.target.value = ''))} />
       {chosen ? (
         <HStack gap={3} vAlign="end" wrap="wrap">

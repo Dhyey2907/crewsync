@@ -14,6 +14,7 @@ import {parseGuardrailMessage, type AccessRequest, type AccessResult, type Guard
 import type {QualityPayload} from './quality';
 import {isModel, type ModelName} from './models';
 import {parseExtras, type CallMessage, type ExtrasMessage, type ExtrasState} from './extras';
+import {SYSTEMS, type System} from './laptop';
 import {parseTeamwork, type TeamworkMessage, type TeamworkState} from './teamwork';
 
 export const PROTOCOL_VERSION = 1;
@@ -38,6 +39,7 @@ export type Member = {
   files: string[]; // project-relative paths the AI is working on
   online: boolean;
   lastSeen: number; // ms since epoch
+  system?: System; // Mac, Windows or Linux; missing for older versions of CrewSync
   hasLeft?: boolean; // left the room; kept only so their name shows in the history
   /** What this person's AI has used in its current session, as the AI tool reports it. */
   role?: string; // Frontend, Backend, Tests…: their AI is told, and the board offers them matching tasks first
@@ -51,6 +53,9 @@ export type Member = {
 };
 
 /** A task or a bug on the room's board. */
+/** picture: one of the room's pictures, on the laptop of whoever finished the task. */
+export type Proof = {text?: string; picture?: string};
+
 export type BoardTask = {
   id: string;
   title: string;
@@ -66,7 +71,10 @@ export type BoardTask = {
   model?: ModelName; // a suggestion: whoever takes it decides
   result?: string; // what came out of it, in the words of whoever finished it
   pipe?: string; // the pipeline this is a step of
+  proof?: Proof; // how whoever finished it knows that it works
   small?: boolean; // a tiny fix: goes to whichever AI takes small fixes and is free
+  fixes?: string; // repairs this finished task, which was not right after all
+  agent?: string; // the AI that finished it
 };
 
 export const ROLES = ['Frontend', 'Backend', 'Tests', 'Design', 'Docs'] as const;
@@ -201,6 +209,17 @@ export function normalizeInviteCode(code: string): string {
   return code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^(.{4})(.{3})(.{3})$/, '$1-$2-$3');
 }
 
+/**
+ * The code while it is being typed: the dashes come by themselves. A pasted invite link works too.
+ * `before` is what was there, so a dash that was just deleted doesn't come straight back.
+ */
+export function typedInviteCode(text: string, before = ''): string {
+  const link = text.match(/\/join\/([A-Za-z0-9-]+)/) ?? text.match(/[?&]code=([A-Za-z0-9-]+)/);
+  const raw = (link ? link[1] : text).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+  const code = [raw.slice(0, 4), raw.slice(4, 7), raw.slice(7)].filter(Boolean).join('-');
+  return (raw.length === 4 || raw.length === 7) && text.length > before.length ? `${code}-` : code;
+}
+
 /** The link people click: a small page on the relay that opens CrewSync with the code. */
 export const inviteLink = (relay: string, code: string) => `${relay.replace(/\/+$/, '')}/join/${code}`;
 
@@ -227,7 +246,7 @@ export function parseAppLink(link: string): {code: string; relay: string} | null
 // ---- client -> relay ----
 
 export type ClientMessage =
-  | {type: 'hello'; version: number; member: Pick<Member, 'id' | 'name' | 'agent'>; key?: string} // key: proves it is them, never passed on
+  | {type: 'hello'; version: number; member: Pick<Member, 'id' | 'name' | 'agent' | 'system'>; key?: string} // key: proves it is them, never passed on
   | {type: 'set_task'; task: string | null; files: string[]}
   | {type: 'claim'; paths: string[]; reason: string; minutes: number}
   | {type: 'release'; paths: string[]}
@@ -252,9 +271,9 @@ export type ClientMessage =
   | TrackingMessage
   | {type: 'leave'} // stop being in this room: claims released, handoffs closed, reconnects refused
   | {type: 'remove_member'; member: string} // host only: take someone out of the room
-  | {type: 'board_add'; title: string; detail?: string; kind: 'task' | 'bug'; role?: string; issue?: IssueRef; model?: ModelName; small?: boolean}
+  | {type: 'board_add'; title: string; detail?: string; kind: 'task' | 'bug'; role?: string; issue?: IssueRef; model?: ModelName; small?: boolean; fixes?: string}
   | {type: 'board_take'; id?: string} // no id: the next free task, matching this person's role first, bugs first
-  | {type: 'board_done'; id: string; result?: string}
+  | {type: 'board_done'; id: string; result?: string; proof?: Proof}
   | {type: 'board_drop'; id: string} // give a task back: it is free again
   | {type: 'board_remove'; id: string} // whoever added it, or the host
   | {type: 'set_role'; role: string | null; member?: string} // your own role; the host may set anyone's
@@ -284,6 +303,15 @@ export type ServerMessage =
 /** Most terminal output sent in one message, and kept per person for latecomers. */
 export const TERM_CHUNK_LIMIT = 16_000;
 export const TERM_BUFFER_LIMIT = 32_000;
+/** Every message of a shared terminal starts with its size. */
+const TERM_START = /\x1b\[8;\d+;\d+t/;
+/** The end of what a terminal sent, starting at a whole message: cut in the middle, it would draw rubbish. */
+export function terminalEnd(data: string, limit = TERM_BUFFER_LIMIT): string {
+  if (data.length <= limit) return data;
+  const end = data.slice(-limit);
+  const at = end.search(TERM_START);
+  return at > 0 ? end.slice(at) : end;
+}
 
 export const LOG_LIMIT = 200;
 export const MAX_CLAIM_MINUTES = 240;
@@ -313,7 +341,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case 'hello': {
       const mem = m.member as Record<string, unknown> | undefined;
       if (!mem || !str(mem.id, 64) || !str(mem.name, 60) || !str(mem.agent, 30)) return null;
-      return {type: 'hello', version: Number(m.version) || 0, member: {id: mem.id as string, name: mem.name as string, agent: mem.agent as AgentKind}, ...(typeof m.key === 'string' && /^[0-9a-f]{64}$/.test(m.key) ? {key: m.key} : {})};
+      return {type: 'hello', version: Number(m.version) || 0, member: {id: mem.id as string, name: mem.name as string, agent: mem.agent as AgentKind, ...((SYSTEMS as readonly unknown[]).includes(mem.system) ? {system: mem.system as System} : {})}, ...(typeof m.key === 'string' && /^[0-9a-f]{64}$/.test(m.key) ? {key: m.key} : {})};
     }
     case 'set_task':
       if (!(m.task === null || str(m.task)) || !strArr(m.files)) return null;
@@ -393,13 +421,13 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       if (m.kind !== 'task' && m.kind !== 'bug') return null;
       if (m.role !== undefined && !str(m.role, 40)) return null;
       if (parseIssueRef(m.issue) === null) return null;
-      return {type: 'board_add', title: (m.title as string).trim(), kind: m.kind, ...(typeof m.detail === 'string' && m.detail.trim() ? {detail: m.detail.trim()} : {}), ...(typeof m.role === 'string' && m.role ? {role: m.role} : {}), ...(m.issue ? {issue: parseIssueRef(m.issue)!} : {}), ...(isModel(m.model) ? {model: m.model} : {}), ...(m.small === true ? {small: true} : {})};
+      return {type: 'board_add', title: (m.title as string).trim(), kind: m.kind, ...(typeof m.detail === 'string' && m.detail.trim() ? {detail: m.detail.trim()} : {}), ...(typeof m.role === 'string' && m.role ? {role: m.role} : {}), ...(m.issue ? {issue: parseIssueRef(m.issue)!} : {}), ...(isModel(m.model) ? {model: m.model} : {}), ...(m.small === true ? {small: true} : {}), ...(typeof m.fixes === 'string' && str(m.fixes, 64) ? {fixes: m.fixes} : {})};
     case 'board_take':
       if (m.id !== undefined && !str(m.id, 64)) return null;
       return {type: 'board_take', ...(typeof m.id === 'string' ? {id: m.id} : {})};
     case 'board_done':
       if (m.result !== undefined && !str(m.result, 2000)) return null;
-      return str(m.id, 64) ? {type: 'board_done', id: m.id as string, ...(typeof m.result === 'string' && m.result.trim() ? {result: m.result.trim()} : {})} : null;
+      return str(m.id, 64) ? {type: 'board_done', id: m.id as string, ...cleanProof(m.proof), ...(typeof m.result === 'string' && m.result.trim() ? {result: m.result.trim()} : {})} : null;
     case 'board_drop':
     case 'board_remove':
       return str(m.id, 64) ? {type: m.type, id: m.id as string} : null;
@@ -512,4 +540,12 @@ export function isSafeSharedPath(p: string): boolean {
   const n = normalizePath(p);
   if (n.startsWith('/') || /^[A-Za-z]:/.test(n)) return false;
   return !n.split('/').some(part => part === '..' || part === '');
+}
+
+/** Proof that arrived in a message, or nothing: a task can always be finished without. */
+function cleanProof(raw: unknown): {proof?: Proof} {
+  const p = (raw ?? {}) as Record<string, unknown>;
+  const text = typeof p.text === 'string' ? p.text.trim().slice(0, 1000) : '';
+  const picture = typeof p.picture === 'string' && /^[0-9a-f]{32}$/.test(p.picture) ? p.picture : '';
+  return text || picture ? {proof: {...(text ? {text} : {}), ...(picture ? {picture} : {})}} : {};
 }

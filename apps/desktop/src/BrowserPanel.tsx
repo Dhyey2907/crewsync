@@ -1,9 +1,11 @@
 // Browser tab: the project's running app inside CrewSync. "Pick" lets you click parts of the page, write
 // what to change, and send the marks to your own AI, a teammate or the board.
 import {AppShareControls, AppShareNote} from './AppShare';
+import ServerList, {PortClash, type Servers} from './Servers';
 import {AppExtras} from './RunningApp';
 import AppErrors from './AppErrors';
 import {useAppTools} from './AppTools';
+import {useBeforeAfter} from './BeforeAfter';
 import {useEffect, useRef, useState, type CSSProperties} from 'react';
 import {HStack, StackItem, VStack} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
@@ -14,10 +16,10 @@ import {TextArea} from '@astryxdesign/core/TextArea';
 import {CheckboxInput} from '@astryxdesign/core/CheckboxInput';
 import {DropdownMenu} from '@astryxdesign/core/DropdownMenu';
 import {Divider} from '@astryxdesign/core/Divider';
-import {EmptyState} from '@astryxdesign/core/EmptyState';
+import {Dialog} from '@astryxdesign/core/Dialog';
 import {Icon} from '@astryxdesign/core/Icon';
 import {Switch} from '@astryxdesign/core/Switch';
-import {ArrowLeftIcon, ArrowPathIcon, CursorArrowRaysIcon, GlobeAltIcon} from '@heroicons/react/24/outline';
+import {ArrowLeftIcon, ArrowPathIcon, CursorArrowRaysIcon, ServerStackIcon} from '@heroicons/react/24/outline';
 import {marksForOthers, marksPrompt, type ClientMessage, type RoomState} from '@crewsync/shared';
 import type {BrowserState, NewMark} from '../electron/browser';
 
@@ -94,8 +96,7 @@ export default function BrowserPanel(props: {
   send: (m: ClientMessage) => boolean;
   /** The address the preview found, if it runs. */
   previewUrl: string | null;
-  isPreviewOn: boolean;
-  onPreview: () => void;
+  servers: Servers;
   /** The AI was given something: show the terminal. */
   onAi: (text: string) => void;
 }) {
@@ -103,10 +104,12 @@ export default function BrowserPanel(props: {
   const page = useRef<HTMLDivElement | null>(null);
   const still = usePlacement(page);
   const [address, setAddress] = useState('');
+  const [isListOpen, setIsListOpen] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [marks, setMarksState] = useState<Marked[]>(keptMarks);
   const [isSending, setIsSending] = useState(false);
   const tools = useAppTools({view, state: props.state, canSend: props.canSend, send: props.send, onAi: props.onAi, say: setNote});
+  const looks = useBeforeAfter({view, ai: props.state?.members.find(m => m.id === props.myId)?.ai?.state, say: setNote});
   const setMarks = (f: (m: Marked[]) => Marked[]) => {
     keptMarks = f(keptMarks);
     setMarksState(keptMarks);
@@ -170,7 +173,7 @@ export default function BrowserPanel(props: {
         <Button label="Back" tooltip="Back" isIconOnly size="sm" variant="ghost" icon={<Icon icon={ArrowLeftIcon} size="sm" />} isDisabled={!view?.canGoBack} onClick={() => window.crewsync.browser.nav('back')} />
         <Button label="Reload" tooltip="Reload" isIconOnly size="sm" variant="ghost" icon={<Icon icon={ArrowPathIcon} size="sm" />} isDisabled={!view?.url} onClick={() => window.crewsync.browser.nav('reload')} />
         <StackItem size="fill">
-          <TextInput label="Address" isLabelHidden size="sm" value={address} onChange={setAddress} onEnter={() => void go(address)} placeholder="localhost:5173" />
+          <TextInput label="Address" isLabelHidden size="sm" value={address} onChange={setAddress} onEnter={() => void go(address)} placeholder="Type a URL" />
         </StackItem>
         <ToggleButton
           label={view?.picking ? 'Picking' : 'Pick'}
@@ -182,9 +185,27 @@ export default function BrowserPanel(props: {
         >
           {view?.picking ? 'Picking' : 'Pick'}
         </ToggleButton>
+        <Button
+          label="Dev servers"
+          tooltip="Dev servers"
+          isIconOnly
+          size="sm"
+          variant="ghost"
+          icon={<Icon icon={ServerStackIcon} size="sm" />}
+          isDisabled={!isOpen}
+          onClick={() => setIsListOpen(true)}
+        />
+        <PortClash servers={props.servers} />
+        <Dialog isOpen={isListOpen} onOpenChange={setIsListOpen} width={480} padding={5}>
+          <VStack gap={4}>
+            <Heading level={3}>Dev servers</Heading>
+            {isListOpen && <ServerList servers={props.servers} onDone={() => setIsListOpen(false)} />}
+          </VStack>
+        </Dialog>
         <AppShareControls view={view} state={props.state} canShare={props.canSend} say={setNote} />
         <AppErrors state={props.state} canSend={props.canSend} send={props.send} onAi={props.onAi} say={setNote} />
-        <AppExtras view={view} say={setNote} onAi={props.onAi} tools={tools.items} />
+        <AppExtras view={view} say={setNote} onAi={props.onAi} tools={[...looks.items, ...tools.items]} />
+        {looks.dialog}
         {tools.dialog}
       </HStack>
       <AppShareNote view={view} state={props.state} />
@@ -202,16 +223,15 @@ export default function BrowserPanel(props: {
             {isOpen ? (
               still && <img src={still} alt="" style={styles.still} />
             ) : (
-              <EmptyState
-                icon={<Icon icon={GlobeAltIcon} size="lg" />}
-                title={view?.error ?? 'See your app here'}
-                description={
-                  view?.error
-                    ? `${view.url ?? ''}. Start the app, then reload.`
-                    : "Start the project's app, or type its address above. Then use Pick to point at what should change and send it to your AI."
-                }
-                actions={<Button label={props.isPreviewOn ? 'The app is starting…' : 'Start the app'} variant="primary" isDisabled={props.isPreviewOn} onClick={props.onPreview} />}
-              />
+              <VStack height="100%" gap={4} padding={5} vAlign="center" hAlign="center" style={{overflow: 'auto'}}>
+                {view?.error && (
+                  <VStack gap={1} hAlign="center">
+                    <Heading level={3}>{view.error}</Heading>
+                    <Text color="secondary">{view.url ?? ''}</Text>
+                  </VStack>
+                )}
+                <ServerList servers={props.servers} />
+              </VStack>
             )}
           </StackItem>
           {tools.panel && (

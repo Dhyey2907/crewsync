@@ -63,7 +63,7 @@ await ana.win.keyboard.type('Set-Content typed.txt "by Ana"\r', {delay: 25});
 check('What she types runs on his laptop', await until(() => made('typed.txt') && readFileSync(`${project('ben')}/typed.txt`, 'utf8').trim() === 'by Ana'));
 check('And only there', !existsSync(`${project('ana')}/typed.txt`));
 await ana.win.keyboard.type('oops'); await ana.win.keyboard.press('Control+c'); await ana.win.keyboard.press('ArrowUp'); await wait(600);
-check('Arrow keys and Ctrl+C work', /typed\.txt/.test((await ben.win.locator('.xterm-rows').first().innerText()).split('\n').filter(l => l.trim()).at(-1)));
+check('Arrow keys and Ctrl+C work', !!(await until(async () => /typed\.txt/.test((await ben.win.locator('.xterm-rows').first().innerText()).split('\n').filter(l => l.trim()).at(-1)))));
 await ana.win.keyboard.press('Control+c');
 await ana.win.screenshot({path: `${EV}/pair-guest.png`});
 const sign = 'Ana (test) can type in your terminal';

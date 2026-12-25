@@ -7,6 +7,8 @@ import {mkdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
+import {claudeProgram} from '../programs';
+
 export type AiAnswer = {ok: boolean; text?: string; error?: string; costUSD?: number};
 
 /** Extra arguments the tests set, without anything that would widen what Claude may do. */
@@ -24,7 +26,8 @@ export function askNoTools(prompt: string, env: Record<string, string>, timeoutM
   return new Promise(resolve => {
     const cwd = join(tmpdir(), 'crewsync-ai');
     mkdirSync(cwd, {recursive: true});
-    const child = spawn('claude', noToolArgs(process.env.CREWSYNC_AI_ARGS), {cwd, env, windowsHide: true});
+    const program = claudeProgram();
+    const child = spawn(program[0], [...program.slice(1), ...noToolArgs(process.env.CREWSYNC_AI_ARGS)], {cwd, env, windowsHide: true});
     let out = '';
     let err = '';
     child.stdout.on('data', d => (out += d));

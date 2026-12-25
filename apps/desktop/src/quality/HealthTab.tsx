@@ -16,6 +16,7 @@ import type {CheckRun, CheckScript, Member, RoomState} from '@crewsync/shared';
 import type {PersonQuality} from '../../electron/quality';
 import {clashText, type Quality} from './useQuality';
 import {ReceivedSnapshots, SendSnapshotButton} from './Snapshots';
+import {ClashSection, SameSetup, TrySection, type Tools} from '../ahead/Ahead';
 
 type Tone = 'success' | 'error' | 'warning' | 'neutral';
 const LABEL = {build: 'Build', test: 'Tests'} as const;
@@ -66,7 +67,7 @@ function PersonHealth({m, isMe, p, askedAt}: {m: Member; isMe: boolean; p: Perso
   );
 }
 
-export default function HealthTab(props: {q: Quality; state: RoomState; myId: string; canSend: boolean; autoWorkLimit?: number; onChanged: () => void}) {
+export default function HealthTab(props: {q: Quality; state: RoomState; myId: string; canSend: boolean; autoWorkLimit?: number; onChanged: () => void; tools: Omit<Tools, 'others' | 'canSend'>}) {
   const {q, state, myId, canSend, autoWorkLimit, onChanged} = props;
   const v = q.view;
   // "No answer" shows a few seconds after asking, so look again then.
@@ -80,6 +81,7 @@ export default function HealthTab(props: {q: Quality; state: RoomState; myId: st
   const s = v.settings;
   const people = state.members.filter(m => !m.hasLeft).sort((a, b) => Number(b.id === myId) - Number(a.id === myId));
   const others = people.filter(m => m.id !== myId);
+  const tools: Tools = {...props.tools, others, canSend};
   const name = (id: string) => people.find(m => m.id === id)?.name ?? 'a teammate';
   const commands = [v.commands.build && `build: ${v.commands.build}`, v.commands.test && `test: ${v.commands.test}`].filter(Boolean).join('\n');
   const busy = !!v.me.run && !v.me.run.done;
@@ -126,9 +128,15 @@ export default function HealthTab(props: {q: Quality; state: RoomState; myId: st
       </VStack>
 
       <Divider />
+      <TrySection t={tools} />
+
+      <Divider />
+      <ClashSection t={tools} />
+
+      <Divider />
       <VStack gap={3}>
         <Heading level={3} accessibilityLevel={2}>
-          Packages
+          Packages and settings
         </Heading>
         <Switch
           label="Warn about package clashes"
@@ -150,6 +158,7 @@ export default function HealthTab(props: {q: Quality; state: RoomState; myId: st
             ))}
           </List>
         )}
+        <SameSetup t={tools} />
       </VStack>
 
       <Divider />

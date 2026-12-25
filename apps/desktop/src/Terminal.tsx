@@ -9,7 +9,7 @@ import {followLook, terminalLook} from './termLook';
 
 
 export const xtermOptions = () => ({
-  fontFamily: 'Cascadia Mono, Consolas, monospace',
+  fontFamily: '"Cascadia Mono", Consolas, Menlo, "SF Mono", "DejaVu Sans Mono", monospace',
   fontSize: 13,
   ...terminalLook(), // the app's colours, light or dark
   allowProposedApi: false,
@@ -54,12 +54,25 @@ export default function Terminal({id, onOutput, isHidden}: {id: string; onOutput
       if (!r.ok) setError(r.error ?? 'The terminal could not start');
     });
     const input = term.onData(d => window.crewsync.pty.write(id, d));
+    // Once the dragging stops: every new size makes the program draw its whole screen again, for teammates too.
+    let settle: ReturnType<typeof setTimeout> | undefined;
+    let size = '';
     const ro = new ResizeObserver(() => {
-      fit.fit();
-      window.crewsync.pty.resize(id, term.cols, term.rows);
+      clearTimeout(settle);
+      settle = setTimeout(() => {
+        const box = host.current;
+        // Folded away or just opening: a terminal a few letters wide would wreck what is on it.
+        if (!box || box.clientWidth < 160 || box.clientHeight < 40) return;
+        fit.fit();
+        const now = `${term.cols}x${term.rows}`;
+        if (now === size) return;
+        size = now;
+        window.crewsync.pty.resize(id, term.cols, term.rows);
+      }, 80);
     });
     ro.observe(host.current as HTMLElement);
     return () => {
+      clearTimeout(settle);
       ro.disconnect();
       terminalText.delete(id);
       input.dispose();

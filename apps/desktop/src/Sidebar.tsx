@@ -5,7 +5,7 @@ import {Badge} from '@astryxdesign/core/Badge';
 import {HStack, VStack} from '@astryxdesign/core/Layout';
 import {StatusDot} from '@astryxdesign/core/StatusDot';
 import {Text} from '@astryxdesign/core/Text';
-import type {Member, RoomState} from '@crewsync/shared';
+import {systemName, type Member, type RoomState} from '@crewsync/shared';
 import {CrewAvatar} from './Profile';
 import {aiLine} from './Together';
 
@@ -36,7 +36,7 @@ export default function Sidebar(props: {
 }) {
   const now = Date.now();
   const row = (r: NavRow) => (
-    <SideNavItem key={r.id} size="sm" label={r.label} icon={r.icon} isSelected={props.isOpen(r.id)} onClick={() => props.onGo(r.id)} endContent={r.count ? <Badge label={String(r.count)} /> : undefined} />
+    <SideNavItem key={r.id} data-tour={r.id} size="sm" label={r.label} icon={r.icon} isSelected={props.isOpen(r.id)} onClick={() => props.onGo(r.id)} endContent={r.count ? <Badge label={String(r.count)} /> : undefined} />
   );
   return (
     <SideNav
@@ -77,7 +77,7 @@ export default function Sidebar(props: {
               endContent={
                 <HStack gap={1.5} vAlign="center">
                   <Text type="supporting" color="secondary">
-                    {crewWord(m, now)}
+                    {[m.id === props.myId ? null : systemName(m.system), crewWord(m, now)].filter(Boolean).join(' · ')}
                   </Text>
                   <StatusDot variant={!m.online ? 'neutral' : crewWord(m, now) === 'needs an OK' ? 'warning' : 'success'} label={m.online ? 'online' : 'offline'} />
                 </HStack>

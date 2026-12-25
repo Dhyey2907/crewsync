@@ -16,7 +16,7 @@ import type {TermStore} from './useRoom';
 import {useLaptopSettings} from './Look';
 import {xtermOptions} from './Terminal';
 import {followLook} from './termLook';
-import {followSize} from './theirSize';
+import {followSize, THEIR_BOX} from './theirSize';
 
 export function usePair(): PairView {
   const [v, setV] = useState<PairView>({request: null, guest: null, mine: null, last: null});
@@ -184,7 +184,7 @@ export function PairTerminal({from, store}: {from: string; store: TermStore}) {
       term.dispose();
     };
   }, [from, store]);
-  return <StackItem size="fill" ref={host} style={{minHeight: 0, minWidth: 0, overflow: 'auto', paddingInline: 'var(--spacing-2)'}} />;
+  return <StackItem size="fill" ref={host} style={THEIR_BOX} />;
 }
 
 export function PairSettings() {

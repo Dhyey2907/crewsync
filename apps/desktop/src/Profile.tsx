@@ -56,7 +56,7 @@ export function MyProfileButton({member: me, canSend, send}: {member: Member; ca
   const hasPhoto = photo !== undefined ? photo !== null : !!me.photo;
   return (
     <>
-      <Button label="Photo and status" size="sm" variant="ghost" isDisabled={!canSend} onClick={open}>
+      <Button label="Photo and status" size="sm" variant="ghost" isDisabled={!canSend} style={{flexShrink: 0}} onClick={open}>
         Edit
       </Button>
       <Dialog isOpen={isOpen} onOpenChange={setIsOpen} width={460} padding={6} purpose="form">

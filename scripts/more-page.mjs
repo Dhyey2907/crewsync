@@ -22,7 +22,7 @@ const type = (text, end) => ana.app.evaluate(async ({webContents}, {text, end}) 
 }, {text, end});
 const css = (sel, p) => inPage(ana, `getComputedStyle(document.querySelector(${JSON.stringify(sel)})).getPropertyValue('${p}')`);
 await btn(ana, 'Browser').or(ana.win.getByRole('tab', {name: 'Browser'})).first().click();
-await btn(ana, 'Start the app').click();
+await btn(ana, 'Start project').click();
 check('The app runs', await until(() => inPage(ana, 'document.title'), 25000));
 
 // ---- words ----

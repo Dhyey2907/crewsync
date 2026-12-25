@@ -17,11 +17,14 @@ export type CallView = {
   sounds: Record<string, MediaStream>;
   myScreen: MediaStream | null;
 };
-type Link = {pc: RTCPeerConnection; isOffering: boolean; ignores: boolean; candidates: RTCIceCandidateInit[]; screen: RTCRtpSender | null; timer?: ReturnType<typeof setTimeout>};
+type Link = {text: RTCDataChannel; pc: RTCPeerConnection; isOffering: boolean; ignores: boolean; candidates: RTCIceCandidateInit[]; screen: RTCRtpSender | null; timer?: ReturnType<typeof setTimeout>};
 type Media = {mic: () => Promise<MediaStream>; screen: () => Promise<MediaStream>};
 
 export class Call {
   view: CallView = {isIn: false, isMuted: false, noMic: null, others: [], links: {}, screens: {}, sounds: {}, myScreen: null};
+  /** Words for or from the others in the call, straight between the laptops. */
+  onText: ((from: string, text: string) => void) | null = null;
+  onReached: ((id: string) => void) | null = null;
   private links = new Map<string, Link>();
   private inCall = new Set<string>();
   private mic: MediaStream | null = null;
@@ -37,6 +40,13 @@ export class Call {
   private set(v: Partial<CallView>) {
     this.view = {...this.view, ...v, others: [...this.inCall]};
     this.changed(this.view);
+  }
+
+  get microphone() {
+    return this.mic;
+  }
+  tell(text: string, to?: string) {
+    for (const [id, l] of this.links) if ((!to || to === id) && l.text.readyState === 'open') l.text.send(text);
   }
 
   /** The room connection is up (again). */
@@ -184,7 +194,10 @@ export class Call {
     const old = this.links.get(id);
     if (old) return old;
     const pc = new RTCPeerConnection({iceServers: [{urls: HELPER}]});
-    const l: Link = {pc, isOffering: false, ignores: false, candidates: [], screen: null};
+    const words = pc.createDataChannel('words', {negotiated: true, id: 1});
+    words.onopen = () => this.links.get(id)?.text === words && this.onReached?.(id);
+    words.onmessage = e => typeof e.data === 'string' && e.data.length < 10_000 && this.links.get(id)?.text === words && this.onText?.(id, e.data);
+    const l: Link = {text: words, pc, isOffering: false, ignores: false, candidates: [], screen: null};
     this.links.set(id, l);
     const isCurrent = () => this.links.get(id) === l;
     pc.onnegotiationneeded = async () => {

@@ -35,6 +35,9 @@ if (me) {
     waiting += rulesText(state, guardSettings(project));
     if (laptopChoice('planCheck') && state?.members?.some(m => m.id !== me.id && !m.hasLeft) && !String(input.prompt).startsWith('CrewSync:'))
       waiting += ' This person wants plans checked first: if this prompt asks for something new to be built or changed, call crewsync post_plan with your plan and end your turn before you change any file. The answer is typed to you.';
+    const systems = (state?.members ?? []).filter(m => m.system && !m.hasLeft);
+    if (new Set(systems.map(m => m.system)).size > 1)
+      waiting += ` People here use different computers (${systems.map(m => `${m.name}: ${{mac: 'Mac', windows: 'Windows', linux: 'Linux'}[m.system]}`).join(', ')}): give each of them commands and paths for their system, and keep what you commit working on all of them.`;
     if (role) waiting += ` Your role in this crew: ${role}. Prefer work that fits it.`;
     const open = (state?.handoffs ?? []).filter(h => h.to === me.id && h.status === 'open');
     if (open.length) {

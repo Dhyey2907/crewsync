@@ -6,7 +6,7 @@
 // as plain "put this line there" commands. Nothing of the original output is passed on.
 import type {IBuffer, IBufferCell, IMarker, Terminal} from '@xterm/xterm';
 
-import {SECRET_NAME} from '@crewsync/shared';
+import {SECRET_NAME, TERM_BUFFER_LIMIT} from '@crewsync/shared';
 const PATTERNS: RegExp[] = [
   // From the first letter on: while it is being typed, half a password is already too much.
   new RegExp(String.raw`(?<=${SECRET_NAME}["'\`]?[ \t]{0,3}(?:=>|:=|[:=])[ \t]{0,3})(?:"[^"\n]*"?|'[^'\n]*'?|\S+)`, 'gi'),
@@ -124,6 +124,8 @@ export class SharedScreen {
   private mark: {marker: IMarker; line: number} | null = null;
   /** Everything above this was there before sharing began, and stays private. */
   private begin: IMarker | null = null;
+  /** The lines that were on the screen then, one mark each: a line stays private until something new is written on it. */
+  private earlier: IMarker[] = [];
 
   constructor(
     readonly term: Terminal,
@@ -137,12 +139,25 @@ export class SharedScreen {
     coveredLines(term, buf, top, top + term.rows).forEach((l, i) => this.of(buf).lines.set(top + i, l));
     this.normal.top = term.buffer.normal.baseY;
     this.size = this.sizeNow();
-    this.wasAlternate = buf.type === 'alternate';
-    if (buf.type === 'normal') {
-      this.begin = term.registerMarker(1) ?? null;
-      this.setMark(0);
-    }
+    this.isHiding = this.wasAlternate = buf.type === 'alternate';
+    if (buf.type === 'normal') this.keepPrivate(buf);
+    else this.isShellHidden = true;
   }
+
+  /** What is on the screen now was there before sharing began. */
+  private keepPrivate(buf: IBuffer) {
+    const {term} = this;
+    const top = buf.baseY;
+    this.begin = term.registerMarker(1) ?? null;
+    for (let row = 0; row < term.rows; row++) {
+      if (!buf.getLine(top + row)?.translateToString(true)) continue;
+      const m = term.registerMarker(row - buf.cursorY);
+      if (m) this.earlier.push(m);
+    }
+    this.setMark(0);
+  }
+  /** Sharing began in a full-screen program: the shell behind it comes back when that closes. */
+  private isShellHidden = false;
 
   private of(buf: IBuffer) {
     return buf.type === 'alternate' ? this.alternate : this.normal;
@@ -157,14 +172,41 @@ export class SharedScreen {
     this.mark = marker ? {marker, line: buf.baseY + buf.cursorY + offset} : null;
   }
 
-  /** The messages that bring teammates up to date. Each one can be read without the ones before it. */
+  /**
+   * The messages that bring teammates up to date. Now and then the whole screen goes along: the room keeps only
+   * the last part, and someone who comes in later would otherwise see holes where nothing changed for a while.
+   */
   update(): string[] {
+    const out = this.changes();
+    for (const d of out) this.since += d.length;
+    // On a full-screen program that was already open when sharing began, that would show what stays private.
+    if (this.since < Math.max(8000, TERM_BUFFER_LIMIT - 4000 - this.whole) || this.isHiding) return out;
+    this.redraw = true;
+    const all = this.changes();
+    this.redraw = false;
+    this.whole = this.since = all.reduce((n, d) => n + d.length, 0);
+    return [...out, ...all];
+  }
+  private since = 0;
+  private whole = 0;
+  private redraw = false;
+  private isHiding = false;
+
+  private changes(): string[] {
     const {term} = this;
     const buf = term.buffer.active;
     const isAlternate = buf.type === 'alternate';
     const sent = this.of(buf);
     const resized = this.size !== this.sizeNow();
     this.size = this.sizeNow();
+    if (!isAlternate) this.isHiding = false;
+    if (!isAlternate && this.isShellHidden) {
+      this.isShellHidden = false;
+      const top = buf.baseY;
+      coveredLines(term, buf, top, top + term.rows).forEach((l, i) => sent.lines.set(top + i, l));
+      sent.top = top;
+      this.keepPrivate(buf);
+    }
     if (isAlternate && !this.wasAlternate) sent.lines.clear();
     this.wasAlternate = isAlternate;
 
@@ -173,12 +215,23 @@ export class SharedScreen {
     if (!isAlternate && this.mark) offset = this.mark.marker.line >= 0 ? this.mark.line - this.mark.marker.line : sent.top + term.rows; // all known lines are gone
     const top = buf.baseY + offset;
     // After a resize the old numbers mean nothing: draw the screen again as it is now.
-    const isNew = resized || top < sent.top;
+    const isNew = resized || this.redraw || top < sent.top;
     if (isNew) {
       sent.lines.clear();
       sent.top = top;
     }
-    const isPrivate = (n: number) => !isAlternate && !!this.begin && this.begin.line >= 0 && n - offset < this.begin.line;
+    const isAbove = (n: number) => !isAlternate && !!this.begin && this.begin.line >= 0 && n - offset < this.begin.line;
+    this.earlier = this.earlier.filter(m => m.line >= 0);
+    const old = new Set(isAlternate ? [] : this.earlier.map(m => m.line));
+    // A narrower window breaks one line into several: they belong together.
+    const isPrivate = (n: number) => {
+      if (isAbove(n)) return true;
+      if (isAlternate || !old.size) return false;
+      let line = n - offset;
+      while (line > 0 && !old.has(line) && buf.getLine(line)?.isWrapped) line--;
+      return old.has(line);
+    };
+    const written = new Set<number>();
 
     const m = term.modes;
     const head = `\x1b[8;${this.size}t\x1b[?1049${isAlternate ? 'h' : 'l'}\x1b[?1${m.applicationCursorKeysMode ? 'h' : 'l'}\x1b[?2004${m.bracketedPasteMode ? 'h' : 'l'}`;
@@ -200,7 +253,8 @@ export class SharedScreen {
       if (!isBelow && known === text) return;
       // An empty line on an empty screen needs no telling.
       if (!isBelow && known === undefined && !isNew && text === '\x1b[0m') return void sent.lines.set(n, text);
-      if (isPrivate(n)) highest ??= n;
+      if (isAbove(n)) highest ??= n;
+      written.add(n - offset);
       sent.lines.set(n, text);
       let step = `${isBelow ? `\x1b[${term.rows};1H\x1b[0m\n` : `\x1b[${row};1H`}\x1b[0m\x1b[K${text}`;
       // Absurdly many colours in one line: better without them than cut in half.
@@ -211,6 +265,7 @@ export class SharedScreen {
     sent.top = top;
     for (const n of sent.lines.keys()) if (n < top) sent.lines.delete(n);
     if (!isAlternate) {
+      this.earlier = this.earlier.filter(m => !written.has(m.line) || void m.dispose());
       if (highest !== null) {
         // The program wrote above the old mark (a cleared screen): from there on it is shared.
         this.begin?.dispose();

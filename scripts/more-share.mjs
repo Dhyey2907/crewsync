@@ -20,7 +20,7 @@ await ana.app.evaluate(({dialog}, dir) => { dialog.showSaveDialog = async (...a)
 
 // ---- project page ----
 await btn(ana, 'Browser').or(ana.win.getByRole('tab', {name: 'Browser'})).first().click();
-await btn(ana, 'Start the app').click();
+await btn(ana, 'Start project').click();
 check('The app runs', await until(() => inPage(ana, 'document.title'), 25000));
 await tool(A, 'explain_change', {what: 'You can add a trip <b>and</b> see it at once.', files: ['public/index.html']});
 await tool(A, 'explain_change', {what: 'Prices show in rupees.', files: ['public/app.js']});

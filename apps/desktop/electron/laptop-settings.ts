@@ -13,6 +13,10 @@ export type LaptopSettings = {
   messageBox: boolean;
   /** That box as a small tray floating over every page, instead of under the terminal. */
   messageFloat: boolean;
+  /** The button that copies a prompt to start an AI session with. */
+  starterPrompt: boolean;
+  /** The tour is due: set for someone new, or when they ask for it again. */
+  tour: boolean;
   /** What the window's close button does. */
   onClose: 'ask' | 'tray' | 'quit';
   /** The small always-on-top crew window while CrewSync is minimised or in the tray. */
@@ -105,10 +109,50 @@ export type LaptopSettings = {
   tuner: boolean;
   /** Record your app with captions. */
   demoVideo: boolean;
+  /** Several dev servers started together with one button. */
+  serverGroups: boolean;
+  /** When a port is taken, say by what and offer a free one. */
+  portHelp: boolean;
+  /** Remember how the running app looked, to compare it with now. */
+  beforeAfter: boolean;
+  /** Give the starter prompt to your AI by itself when CrewSync starts it. */
+  autoStarter: boolean;
+  /** Your AI shows a test result or screenshot before it finishes a board task. */
+  proofOfDone: boolean;
+  /** Quote lines from a terminal in the chat. */
+  quoteTerminal: boolean;
+  /** Call notes, written on this laptop, only while everyone in the call agrees. */
+  callNotes: boolean;
+  /** The check of what this laptop needs. */
+  setupCheck: boolean;
+  /** The check of where a connection problem is. */
+  connectionCheck: boolean;
   /** Make a page that shows what you built. */
   projectPage: boolean;
   /** Save a project to start others from. */
   templates: boolean;
+  /** Cut a big job into parts and share them out. */
+  splitWork: boolean;
+  /** Which AI did how much of what, from the board. */
+  scorecard: boolean;
+  /** Things that were tried and did not work, kept for every AI. */
+  deadEnds: boolean;
+  /** Start your AI again with a summary when a long session gets confused. */
+  freshStart: boolean;
+  /** Trade tasks with a friend. */
+  swapSeats: boolean;
+  /** Your AI uses your running app like a first-time visitor. */
+  pretendUser: boolean;
+  /** Many visitors at once on your own running app. */
+  manyVisitors: boolean;
+  /** A shortcut that works anywhere: a thought or a screenshot into the room. */
+  quickCapture: boolean;
+  /** The keys for quick capture, as Electron writes them. */
+  captureKeys: string;
+  /** The colours of the pages; the accent is separate. */
+  theme: ColourSet;
+  /** How big everything is drawn, in percent. */
+  textSize: number;
   /** Lighter on battery and memory: never, only on battery, or always. */
   lowPower: 'off' | 'battery' | 'on';
   /** How much Teach me explains. */
@@ -117,6 +161,10 @@ export type LaptopSettings = {
 
 export const ACCENTS = ['violet', 'blue', 'green', 'rose', 'amber'] as const;
 export type Accent = (typeof ACCENTS)[number];
+export const COLOUR_SETS = ['paper', 'slate', 'forest', 'sand'] as const;
+export type ColourSet = (typeof COLOUR_SETS)[number];
+export const TEXT_SIZES = [90, 100, 110, 125, 140] as const;
+export const CAPTURE_KEYS = ['CommandOrControl+Alt+C', 'CommandOrControl+Shift+Space', 'CommandOrControl+Alt+N', 'Alt+Shift+Q'] as const;
 
 export const DEFAULTS: LaptopSettings = {
   mode: 'dark',
@@ -124,6 +172,8 @@ export const DEFAULTS: LaptopSettings = {
   layout: process.env.CREWSYNC_LAYOUT === 'classic' ? 'classic' : 'new', // the checks run both layouts
   messageBox: true,
   messageFloat: false,
+  starterPrompt: true,
+  tour: false,
   onClose: 'ask',
   mini: true,
   record: false,
@@ -170,8 +220,28 @@ export const DEFAULTS: LaptopSettings = {
   textEdit: true,
   tuner: true,
   demoVideo: true,
+  serverGroups: true,
+  portHelp: true,
+  beforeAfter: true,
+  autoStarter: true,
+  proofOfDone: true,
+  quoteTerminal: true,
+  callNotes: true,
+  setupCheck: true,
+  connectionCheck: true,
   projectPage: true,
   templates: true,
+  splitWork: true,
+  scorecard: true,
+  deadEnds: true,
+  freshStart: true,
+  swapSeats: true,
+  pretendUser: true,
+  manyVisitors: true,
+  quickCapture: true,
+  captureKeys: 'CommandOrControl+Alt+C',
+  theme: 'paper',
+  textSize: 100,
   lowPower: 'off',
   teachLevel: 'new',
 };
@@ -182,6 +252,8 @@ const ALLOWED: {[K in keyof LaptopSettings]: (v: unknown) => boolean} = {
   layout: v => v === 'new' || v === 'classic',
   messageBox: v => typeof v === 'boolean',
   messageFloat: v => typeof v === 'boolean',
+  starterPrompt: v => typeof v === 'boolean',
+  tour: v => v === false || (v === true && !process.env.CREWSYNC_NO_TOUR), // the other checks start as new people too
   onClose: v => v === 'ask' || v === 'tray' || v === 'quit',
   mini: v => typeof v === 'boolean',
   record: v => typeof v === 'boolean',
@@ -228,8 +300,28 @@ const ALLOWED: {[K in keyof LaptopSettings]: (v: unknown) => boolean} = {
   textEdit: v => typeof v === 'boolean',
   tuner: v => typeof v === 'boolean',
   demoVideo: v => typeof v === 'boolean',
+  serverGroups: v => typeof v === 'boolean',
+  portHelp: v => typeof v === 'boolean',
+  beforeAfter: v => typeof v === 'boolean',
+  autoStarter: v => typeof v === 'boolean',
+  proofOfDone: v => typeof v === 'boolean',
+  quoteTerminal: v => typeof v === 'boolean',
+  callNotes: v => typeof v === 'boolean',
+  setupCheck: v => typeof v === 'boolean',
+  connectionCheck: v => typeof v === 'boolean',
   projectPage: v => typeof v === 'boolean',
   templates: v => typeof v === 'boolean',
+  splitWork: v => typeof v === 'boolean',
+  scorecard: v => typeof v === 'boolean',
+  deadEnds: v => typeof v === 'boolean',
+  freshStart: v => typeof v === 'boolean',
+  swapSeats: v => typeof v === 'boolean',
+  pretendUser: v => typeof v === 'boolean',
+  manyVisitors: v => typeof v === 'boolean',
+  quickCapture: v => typeof v === 'boolean',
+  captureKeys: v => (CAPTURE_KEYS as readonly unknown[]).includes(v),
+  theme: v => (COLOUR_SETS as readonly unknown[]).includes(v),
+  textSize: v => (TEXT_SIZES as readonly unknown[]).includes(v),
   lowPower: v => v === 'off' || v === 'battery' || v === 'on',
   teachLevel: v => v === 'new' || v === 'some' || v === 'pro',
 };

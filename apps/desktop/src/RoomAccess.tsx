@@ -15,7 +15,7 @@ import {Switch} from '@astryxdesign/core/Switch';
 import {Selector} from '@astryxdesign/core/Selector';
 import {List, ListItem} from '@astryxdesign/core/List';
 import {Divider} from '@astryxdesign/core/Divider';
-import {normalizeInviteCode, isValidInviteCode, type ClientMessage} from '@crewsync/shared';
+import {normalizeInviteCode, isValidInviteCode, typedInviteCode, type ClientMessage} from '@crewsync/shared';
 import type {CrewsyncConfig} from '../electron/preload';
 import {QrCode} from './QrCode';
 import {rememberTemplate, TemplatePicker} from './Kickoff';
@@ -33,8 +33,9 @@ export function WelcomeName({onDone}: {onDone: () => void}) {
     const f = place && place !== page?.folder ? await window.crewsync.projects.setFolder(place) : {ok: true};
     if (!f.ok) return setError(f.error ?? 'That folder cannot be used');
     const r = await window.crewsync.setName(name);
-    if (r.ok) onDone();
-    else setError(r.error ?? 'Could not save');
+    if (!r.ok) return setError(r.error ?? 'Could not save');
+    await window.crewsync.laptop.set({tour: true}).catch(() => null); // someone new
+    onDone();
   };
   return (
     <Center axis="both" padding={6} style={{height: '100%'}}>
@@ -92,7 +93,7 @@ export function JoinOrCreate({config, onDone}: {config: CrewsyncConfig; onDone: 
         <Card padding={5}>
           <VStack gap={3}>
             <Heading level={4}>Join with a code</Heading>
-            <TextInput label="Invite code" value={code} onChange={setCode} placeholder="ABCD-EFG-HJK" onEnter={() => isValidInviteCode(normalized) && void run('join')} />
+            <TextInput label="Invite code" value={code} onChange={v => setCode(c => typedInviteCode(v, c))} placeholder="ABCD-EFG-HJK" onEnter={() => isValidInviteCode(normalized) && void run('join')} />
             <HStack gap={2}>
               <Button label={busy === 'join' ? 'Joining…' : 'Join'} variant="primary" isDisabled={!!busy || !isValidInviteCode(normalized)} onClick={() => void run('join')} />
             </HStack>
@@ -283,6 +284,8 @@ export function SharingPanel(props: {
         <ListItem label={<Text>Your running app, while you share it from the Browser tab</Text>} />
         <ListItem label={<Text>Where your cursor is in the Editor, if file sharing is on</Text>} />
         <ListItem label={<Text>Check results, package versions, reviews and bug snapshots, if you allow or send them (Project health)</Text>} />
+        <ListItem label={<Text>Which lines you changed (never the code), names of functions and what they take, installed package versions and names of settings, for each warning you switch on (Project health)</Text>} />
+        <ListItem label={<Text>Your unfinished files, to one friend, when you swap tasks or ask them to test your version</Text>} />
         <ListItem label={<Text>What your AI used per day, if the host keeps daily totals and you switch it on</Text>} />
         <ListItem label={<Text>Public chat and board news to Discord or Slack, if the host connects it. You see a line near the chat while it does</Text>} />
         <ListItem label={<Text>A code that proves to the relay that it is you. Your crew never sees it</Text>} />
@@ -292,7 +295,7 @@ export function SharingPanel(props: {
         Never sent
       </Text>
       <List density="compact">
-        <ListItem label={<Text>The contents of your files, unless you turn on file sharing</Text>} description={<Text type="supporting" color="secondary">In the Files panel. Even then: never .env or key files, anything in .gitignore, or files that look like they contain a key</Text>} />
+        <ListItem label={<Text>The contents of your files, unless you turn on file sharing or send them to a friend yourself</Text>} description={<Text type="supporting" color="secondary">In the Files panel. Even then: never .env or key files, anything in .gitignore, or files that look like they contain a key</Text>} />
         <ListItem label={<Text>.env files and anything in .gitignore</Text>} />
         <ListItem label={<Text>Your AI account or sign-in</Text>} />
         <ListItem label={<Text>Your chat with your AI</Text>} description={<Text type="supporting" color="secondary">Except what shows in your terminal while terminal sharing is on, and the last few turns if backups are on</Text>} />

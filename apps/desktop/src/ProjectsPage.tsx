@@ -13,7 +13,7 @@ import {Icon} from '@astryxdesign/core/Icon';
 import {StatusDot} from '@astryxdesign/core/StatusDot';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {FolderIcon} from '@heroicons/react/24/outline';
-import {isValidInviteCode, normalizeInviteCode} from '@crewsync/shared';
+import {isValidInviteCode, normalizeInviteCode, typedInviteCode} from '@crewsync/shared';
 import {Selector} from '@astryxdesign/core/Selector';
 import Templates from './Templates';
 import {useLaptopSettings} from './Look';
@@ -129,7 +129,7 @@ export default function ProjectsPage({isOpen, onClose, relay}: {isOpen: boolean;
           <Templates current={page.current.split(/[\\/]/).pop() ?? ''} onUse={t => begin('new', t)} onBack={() => begin(null)} />
         ) : doing ? (
           <VStack gap={5}>
-            {doing === 'join' && <TextInput label="Invite code" value={code} onChange={setCode} placeholder="ABCD-EFG-HJK" hasAutoFocus />}
+            {doing === 'join' && <TextInput label="Invite code" value={code} onChange={v => setCode(c => typedInviteCode(v, c))} placeholder="ABCD-EFG-HJK" hasAutoFocus />}
             <TextInput
               label={doing === 'join' ? 'Name it on your laptop' : 'Project name'}
               description="It becomes a folder with this name, and everything of the project is saved in it."

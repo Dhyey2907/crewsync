@@ -1,5 +1,5 @@
 // The app's look: light or dark, and the accent colour. Per person, on this laptop.
-import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
+import {useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react';
 import {Theme} from '@astryxdesign/core/theme';
 import {VStack} from '@astryxdesign/core/Layout';
 import {Text} from '@astryxdesign/core/Text';
@@ -9,13 +9,15 @@ import {crewAmberTheme, crewBlueTheme, crewGreenTheme, crewRoseTheme, crewTheme}
 import './themes/crew/look-family.css';
 import {warmAmberTheme, warmBlueTheme, warmGreenTheme, warmRoseTheme, warmTheme} from './themes/warm/warm-family';
 import './themes/warm/warm-family.css';
-import type {Accent, LaptopSettings} from '../electron/laptop-settings';
+import {setRules} from '../electron/colour-sets';
+import type {Accent, ColourSet, LaptopSettings} from '../electron/laptop-settings';
 import {useLowPower} from './lowPower';
 import {lookChanged} from './termLook';
 
 const THEMES: Record<Accent, typeof crewTheme> = {violet: crewTheme, blue: crewBlueTheme, green: crewGreenTheme, rose: crewRoseTheme, amber: crewAmberTheme};
 const WARM: Record<Accent, typeof warmTheme> = {violet: warmTheme, blue: warmBlueTheme, green: warmGreenTheme, rose: warmRoseTheme, amber: warmAmberTheme};
 
+const colourSheet = new CSSStyleSheet();
 let shown: LaptopSettings['layout'] = 'new';
 /** The layout this window opened with. It stays until the window opens again: moving the terminal would end the AI in it. */
 export const shownLayout = () => shown;
@@ -35,7 +37,11 @@ export function CrewLook({children}: {children: ReactNode}) {
   const [s] = useLaptopSettings();
   const opened = useRef(false);
   useLowPower();
-  useEffect(() => void lookChanged(), [s?.accent]);
+  useLayoutEffect(() => {
+    colourSheet.replaceSync(setRules(s?.theme ?? 'paper'));
+    if (!document.adoptedStyleSheets.includes(colourSheet)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, colourSheet];
+  }, [s?.theme]);
+  useEffect(() => void lookChanged(), [s?.accent, s?.theme]);
   if (!s) return null; // a few milliseconds, so the wrong accent never flashes
   if (!opened.current) {
     opened.current = true;
@@ -44,6 +50,8 @@ export function CrewLook({children}: {children: ReactNode}) {
   return <Theme theme={(shown === 'new' ? WARM : THEMES)[s.accent] as typeof crewTheme}>{children}</Theme>;
 }
 
+const SET_NAMES: Record<ColourSet, string> = {paper: 'Paper, the usual one', slate: 'Slate, cool grey', forest: 'Forest, soft green', sand: 'Sand, warm and yellowish'};
+const SIZES = [90, 100, 110, 125, 140];
 const ACCENT_NAMES: Record<Accent, string> = {violet: 'Violet', blue: 'Blue', green: 'Green', rose: 'Rose', amber: 'Amber'};
 
 export function LookSettings() {
@@ -65,6 +73,8 @@ export function LookSettings() {
           {value: 'system', label: 'Same as Windows'},
         ]}
       />
+      <Selector label="Colour set" description="The colours of the pages. Each has a light and a dark side." value={s.theme} onChange={v => v && change({theme: v as ColourSet})} options={(Object.keys(SET_NAMES) as ColourSet[]).map(v => ({value: v, label: SET_NAMES[v]}))} />
+      <Selector label="Text size" description="Everything in CrewSync grows or shrinks along. Your app in the browser tab stays as it is." value={String(s.textSize)} onChange={v => v && change({textSize: Number(v)})} options={SIZES.map(n => ({value: String(n), label: `${n}%`}))} />
       <Selector
         label="Accent colour"
         value={s.accent}

@@ -10,7 +10,7 @@ const shows = (w, text, ms = 8000) => w.win.getByText(text).first().waitFor({tim
 
 await btn(ben, 'Browser').click();
 await btn(ana, 'Browser').click();
-await btn(ana, 'Start the app').click();
+await btn(ana, 'Start project').click();
 await until(async () => (await inPage(ana, 'document.title')) === 'Trip planner', 30000);
 await wait(1000);
 check('nothing is shared by itself', !(await btn(ben, "Teammates' apps").isVisible()) && !(await btn(ana, 'Stop sharing').isVisible()));

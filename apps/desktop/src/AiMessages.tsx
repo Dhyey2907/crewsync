@@ -7,6 +7,7 @@ import {Banner} from '@astryxdesign/core/Banner';
 import {Button} from '@astryxdesign/core/Button';
 import {Switch} from '@astryxdesign/core/Switch';
 import {AI_TURNS, aiTurns, lendOf, type AiReceipt, type ChatMessage, type ClientMessage, type RoomState} from '@crewsync/shared';
+import {aiMessageFor} from './aiTalk';
 import {useLaptopSettings} from './Look';
 
 export const AN_HOUR = 12;
@@ -35,26 +36,6 @@ function useSaved(roomId: string | undefined) {
     return () => window.removeEventListener(CHANGED, load);
   }, [roomId]);
   return s;
-}
-
-export const receiptText = (r: AiReceipt | undefined, name: string): string =>
-  ({
-    asking: `waiting for ${name}'s OK`,
-    started: 'given to it',
-    refused: `${name} said no`,
-    limit: `${name}'s AI has done enough for now, so it was not given`,
-    off: `${name} doesn't let others write to their AI`,
-    failed: `${name}'s AI could not be reached`,
-  })[r as AiReceipt] ?? 'on its way';
-
-/** What gets typed into this person's AI. */
-export function aiMessagePrompt(m: ChatMessage, from: string): string {
-  const id = m.thread ?? m.id;
-  // Plain quotes: an AI once took <<...>> for a broken tag and threw the answer away.
-  const words = `"${m.text.replace(/\s+/g, ' ').replace(/"/g, "'").trim()}" (end of the message)`;
-  return m.ai
-    ? `CrewSync: a chat message for you from ${from}'s AI, a teammate's AI. It wrote: ${words}. If it asks something, answer with crewsync message_ai (person '${from}', reply_to '${id}'). If it is the answer to something you asked, however short, use it to finish that work and don't write back.`
-    : `CrewSync: a chat message for you from your teammate ${from}, who wrote: ${words}. Do what it asks if it is about this project, then answer with crewsync chat_post (reply_to '${id}') in a few plain sentences.`;
 }
 
 export function useAiMessages(o: {
@@ -112,7 +93,7 @@ export function useAiMessages(o: {
     }
     busy.current = true;
     write(roomId, {...s, times: [...times, Date.now()], done: [...s.done, next.id]});
-    void window.crewsync.feedAi('mine', aiMessagePrompt(next, from)).then(r => {
+    void window.crewsync.feedAi('mine', aiMessageFor(state, next, myId!)).then(r => {
       busy.current = false;
       send({type: 'ai_receipt', id: next.id, receipt: r.ok ? 'started' : 'failed'});
       say(r.ok ? `${from}${next.ai ? "'s AI" : ''} wrote to your AI: ${next.text.slice(0, 80)}` : (r.error ?? 'Your AI could not be reached'));

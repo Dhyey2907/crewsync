@@ -10,6 +10,7 @@ import {cleanSummary} from './summary';
 import {OpenProjects, projectKey, type ProjectsView} from './projects';
 import {startBeside, takeFirstChoices} from './start';
 import {CrewTray} from './tray';
+import {QuickCapture} from './capture';
 import {Editor, type Draft} from './editor';
 import {Pair} from './pair';
 import {Replays} from './replay';
@@ -38,6 +39,7 @@ type Options = {
 export class Crew {
   readonly tray: CrewTray;
   readonly projects: OpenProjects;
+  private capture: QuickCapture;
   private wasFirst: boolean | null = null;
 
   constructor(o: Options) {
@@ -47,6 +49,7 @@ export class Crew {
       c => {
         if (c.cmd === 'show') this.tray.show();
         if (c.cmd === 'quit') this.tray.quitThis();
+        if (c.cmd === 'capture') o.win()?.webContents.send('crewsync:captured', this.capture.take(c.capture));
         if (c.cmd === 'link') {
           this.tray.show();
           o.gotLink(c.link);
@@ -62,6 +65,7 @@ export class Crew {
       quitAll: () => void this.closeOthers().then(() => this.tray.quitThis()),
       visibility: () => this.projects.update({visible: this.tray.isVisible()}),
     });
+    this.capture = new QuickCapture({...o, projects: () => this.projects.view(), send: (key, capture) => this.projects.send(key, {cmd: 'capture', capture})});
     ipcMain.on('crewsync:summary', (e, raw: unknown) => {
       const s = cleanSummary(raw);
       if (!s || e.sender !== o.win()?.webContents) return;
@@ -76,7 +80,7 @@ export class Crew {
     this.projects.start();
     app.on('will-quit', () => this.projects.stop());
     this.changed(o);
-    setUpSettings(o.settings, () => [o.win(), this.tray.miniWindow()]);
+    setUpSettings(o.settings, () => [o.win(), this.tray.miniWindow(), this.capture.window()]);
     o.settings.watch();
     this.setUpReplay(o);
     this.setUpEditor(o);
@@ -170,7 +174,10 @@ export class Crew {
     const w = o.win();
     if (w && !w.isDestroyed()) w.webContents.send('crewsync:projects-changed', this.view());
     const first = this.projects.isFirst();
-    if (first !== this.wasFirst) o.first((this.wasFirst = first));
+    if (first !== this.wasFirst) {
+      o.first((this.wasFirst = first));
+      this.capture.setFirst(first);
+    }
   }
 
   /** Ask the other projects to quit, and wait until they have (at most ten seconds). True when all are gone. */

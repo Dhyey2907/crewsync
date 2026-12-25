@@ -63,11 +63,30 @@ only passes messages between you.
   them, and try other colours and fonts before you keep them.
 - Record a demo video of your app, make a one-file page about the project, start new projects from finished ones, and
   a low power mode for when you run on battery.
+- Start your dev servers from one list, several with one press. If a port is taken, it says by what and uses a free one.
+- Drag over a page to compare how it looked before and after your AI's change.
+- Notes of a call, written down on your own laptops, only while everyone in the call agrees. Your AI finds the decisions
+  and tasks, and you pick what goes to the room.
+- Your AI starts knowing the room and shows proof, a test result or a picture, before it closes a task. Quote lines from
+  a teammate's terminal in the chat.
+- A check of what is missing on your laptop, and one that says whether a problem is your internet, the relay or a friend.
+- Describe a big job and your AI splits it into parts and says who could take each one. A scorecard shows how each AI
+  did, dead ends that didn't work are remembered so no AI tries them again, and one button starts your AI afresh with a
+  short summary when its chat gets long.
+- Early warnings, before anything is sent to Git: two of you changed the same lines, or a friend changed a function
+  your code uses. Also when installed packages differ or your friend has a setting you miss (the name, never the value).
+- Ask a friend's laptop to build and test your version. They see the commands and say yes or no every time.
+- Swap tasks with a friend, with notes and the unfinished files.
+- Let your AI try your app as a new visitor, or send up to 100 visitors at once to an app on your own laptop.
+- Press Ctrl + Alt + C anywhere in Windows to drop a thought or a picture of your screen in the room.
+- Four calm colour sets, each light and dark, and a text size from 90 to 140%.
 - See when a teammate goes offline, and read the last turns of their AI chat if they turned backups on.
 
-Three of these reach outside services, and only when you press the button. A call asks a public helper
+Five of these reach outside services, and only when you press the button. A call asks a public helper
 (`stun.cloudflare.com`) for your own internet address so the laptops can find each other; sound and pictures do not
-pass through it. The first call makes Windows ask whether CrewSync may use the network. A public link goes through `localhost.run`, which carries everything the visitor loads. The broken link finder asks the sites your app links to whether each address still exists.
+pass through it. The first call makes Windows ask whether CrewSync may use the network. A public link goes through `localhost.run`, which carries everything the visitor loads. The broken link finder asks the sites your app links to whether each address still exists. Call
+notes fetch a free speech engine (Whisper, 80 MB) from Hugging Face once; what you say is turned into words on your laptop
+and the sound is not sent there. The connection check asks a small page of Google and Cloudflare to see if your internet works.
 
 Nothing leaves your laptop until you create or join a room, and you choose there whether files are shared. Environment
 files and anything in `.gitignore` are never sent. Text that looks like a key or password is hidden, but
@@ -77,7 +96,8 @@ exactly what is shared, and **App settings** has the switches for your own lapto
 ## Not tested yet
 
 Macs and Linux, real phones, real Discord and Slack channels, more than three people at once, and laptops
-on different networks.
+on different networks. Call notes were tested with computer voices in English only. The pretend visitor was tested with a
+stand-in AI, not with a real Claude visit.
 
 ## For developers
 

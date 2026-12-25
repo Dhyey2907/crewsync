@@ -14,10 +14,10 @@ const pics = who => (existsSync(`${P(who)}/.crewsync/pictures`) ? readdirSync(`$
 const sees = (w, alt) => until(() => w.win.locator(`img[alt="${alt}"]`).first().evaluate(i => i.naturalWidth > 0));
 
 await btn(ana, 'Browser').click();
-await btn(ana, 'Start the app').click();
+await btn(ana, 'Start project').click();
 await until(async () => (await inPage(ana, 'document.title')) === 'Trip planner', 30000);
 await wait(1000);
-if (!(await btn(ana, 'Add a picture').isVisible())) for (const w of [ana, ben, cat]) await btn(w, 'Chat').click(); // the new layout has chat on its own page
+if (!(await ana.win.getByRole('textbox', {name: 'Message the room'}).isVisible())) for (const w of [ana, ben, cat]) await btn(w, 'Chat').click(); // the new layout has chat on its own page
 await btn(ana, 'Add a picture').click();
 await ana.win.getByRole('menuitem', {name: 'Screenshot of the Browser tab'}).click();
 const canvas = ana.win.getByLabel('Your picture');

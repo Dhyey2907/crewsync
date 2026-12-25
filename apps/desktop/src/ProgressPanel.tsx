@@ -15,6 +15,7 @@ import {proportional, Table, type TableColumn} from '@astryxdesign/core/Table';
 import {addDays, busiestFiles, dayIn, dayRange, usageReport, weekStart, type ClientMessage, type DayTotals, type RoomState, type Track} from '@crewsync/shared';
 import {DATA_COLORS, DayColumns} from './Charts';
 import {GoalCard} from './Goal';
+import Scorecard from './Scorecard';
 import {costText, dayLabel, myTimeZone, tokensText, useNow, usePref} from './trackingPrefs';
 
 type Props = {state: RoomState; myId: string; canSend: boolean; send: (m: ClientMessage) => boolean};
@@ -46,6 +47,7 @@ export default function ProgressPanel(props: Props) {
       ) : (
         <TotalsOff {...props} />
       )}
+      <Scorecard state={state} />
       {showMilestones && milestones.length > 0 && (
         <VStack gap={2}>
           <Heading level={3} accessibilityLevel={2}>

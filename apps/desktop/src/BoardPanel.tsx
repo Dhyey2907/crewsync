@@ -15,8 +15,10 @@ import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/Segment
 import {Dialog} from '@astryxdesign/core/Dialog';
 import {Switch} from '@astryxdesign/core/Switch';
 import {useShown} from './jump';
+import {ChatPicture, picturesOn} from './Pictures';
 import {ROLES, isFromIssue, issueWords, looksSecret, modelLabel, type BoardTask, type ClientMessage, type RoomState} from '@crewsync/shared';
 import {suggested, SuggestModel} from './StartTask';
+import {useLaptopSettings} from './Look';
 
 type Send = (m: ClientMessage) => boolean;
 const roleOptions = [{value: '', label: 'Anyone'}, ...ROLES.map(r => ({value: r, label: r}))];
@@ -25,6 +27,9 @@ export default function BoardPanel(props: {state: RoomState; myId: string; canSe
   const {state, myId, send} = props;
   const [show, setShow] = useState<'all' | 'task' | 'bug'>('all');
   const [adding, setAdding] = useState<'task' | 'bug' | null>(null);
+  const [fixing, setFixing] = useState<BoardTask | null>(null);
+  const [laptop] = useLaptopSettings();
+  const repaired = new Set((state.board ?? []).map(t => t.fixes).filter(Boolean));
   const me = state.members.find(m => m.id === myId);
   const name = (id: string) => (id === myId ? 'You' : (state.members.find(m => m.id === id)?.name ?? id));
   const board = (state.board ?? []).filter(t => show === 'all' || t.kind === show);
@@ -85,13 +90,20 @@ export default function BoardPanel(props: {state: RoomState; myId: string; canSe
                       </Text>
                     )}
                     <Text type="supporting" color="secondary">
-                      {[t.small ? 'Small fix' : t.kind === 'bug' ? 'Bug' : 'Task', t.role ?? null, isFromIssue(t) ? 'from GitHub' : null, t.pipe ? 'Pipeline step' : null, `added by ${t.by === myId ? 'you' : name(t.by)}`, t.model ? `${modelLabel(t.model)} suggested` : null].filter(Boolean).join(' · ')}
+                      {[t.small ? 'Small fix' : t.kind === 'bug' ? 'Bug' : 'Task', t.role ?? null, isFromIssue(t) ? 'from GitHub' : null, t.pipe ? 'Pipeline step' : null, t.fixes ? 'fixes a finished task' : null, repaired.has(t.id) ? 'needed a fix' : null, `added by ${t.by === myId ? 'you' : name(t.by)}`, t.model ? `${modelLabel(t.model)} suggested` : null].filter(Boolean).join(' · ')}
                     </Text>
                     {t.owner && (
                       <HStack gap={1.5} vAlign="center">
                         <Avatar name={name(t.owner)} size="xsm" tooltip={false} />
                         <Text type="supporting">{t.status === 'done' ? `Done by ${name(t.owner)}` : `${name(t.owner)} ${t.owner === myId ? 'are' : 'is'} on it`}</Text>
                       </HStack>
+                    )}
+                    {t.status === 'done' && t.proof && (
+                      <VStack gap={1}>
+                        <Text type="supporting" weight="semibold">Proof</Text>
+                        {t.proof.text && <Text type="supporting" style={{whiteSpace: 'pre-wrap', overflowWrap: 'anywhere'}}>{t.proof.text}</Text>}
+                        {t.proof.picture && t.owner && picturesOn() && <ChatPicture id={t.proof.picture} caption="" message={{by: t.owner}} state={state} myId={myId} />}
+                      </VStack>
                     )}
                     <HStack gap={1.5} wrap="wrap">
                       {t.status === 'doing' && t.owner === myId && props.onStart && <Button label="Start my AI on it" size="sm" onClick={() => props.onStart!(t)} />}
@@ -102,6 +114,7 @@ export default function BoardPanel(props: {state: RoomState; myId: string; canSe
                           <Button label="Give back" size="sm" variant="ghost" isDisabled={!props.canSend} onClick={() => send({type: 'board_drop', id: t.id})} />
                         </>
                       )}
+                      {t.status === 'done' && laptop?.scorecard && <Button label="It needed a fix" size="sm" variant="ghost" isDisabled={!props.canSend} onClick={() => (setFixing(t), setAdding('bug'))} />}
                       <CopyButton text={[t.title, t.detail].filter(Boolean).join('\n\n')} />
                       {(t.by === myId || iHost) && t.status !== 'doing' && (
                         <Button label="Remove" size="sm" variant="ghost" isDisabled={!props.canSend} onClick={() => send({type: 'board_remove', id: t.id})} />
@@ -114,7 +127,7 @@ export default function BoardPanel(props: {state: RoomState; myId: string; canSe
           );
         })}
       </Grid>
-      <AddDialog kind={adding} onClose={() => setAdding(null)} send={send} />
+      <AddDialog key={fixing?.id ?? 'new'} kind={adding} fixes={fixing} onClose={() => (setAdding(null), setFixing(null))} send={send} />
     </VStack>
   );
 }
@@ -146,8 +159,8 @@ export function SmallFixes({state, canSend, send, takes, onTakes}: {state: RoomS
   );
 }
 
-function AddDialog(props: {kind: 'task' | 'bug' | null; onClose: () => void; send: Send}) {
-  const [title, setTitle] = useState('');
+function AddDialog(props: {kind: 'task' | 'bug' | null; fixes: BoardTask | null; onClose: () => void; send: Send}) {
+  const [title, setTitle] = useState(props.fixes ? `Fix: ${props.fixes.title}`.slice(0, 200) : '');
   const [detail, setDetail] = useState('');
   const [role, setRole] = useState('');
   const [model, setModel] = useState('');
@@ -156,7 +169,8 @@ function AddDialog(props: {kind: 'task' | 'bug' | null; onClose: () => void; sen
   return (
     <Dialog isOpen={!!props.kind} onOpenChange={o => !o && props.onClose()} width={520} padding={6} purpose="form">
       <VStack gap={3}>
-        <Heading level={3}>{bug ? 'Report a bug' : 'Add a task'}</Heading>
+        <Heading level={3}>{props.fixes ? 'What needed fixing?' : bug ? 'Report a bug' : 'Add a task'}</Heading>
+        {props.fixes && <Text color="secondary">{`Goes on the board as a bug that belongs to "${props.fixes.title}", and counts in the AI scorecard.`}</Text>}
         <TextInput label={bug ? "What's wrong" : 'Task'} value={title} onChange={setTitle} />
         <TextArea label={bug ? 'How to see it' : 'Details (optional)'} value={detail} onChange={setDetail} rows={3} />
         <Selector label="Who it suits" value={role} onChange={v => setRole(v ?? '')} options={roleOptions} />
@@ -168,7 +182,7 @@ function AddDialog(props: {kind: 'task' | 'bug' | null; onClose: () => void; sen
             variant="primary"
             isDisabled={!title.trim() || !!secret}
             onClick={() => {
-              props.send({type: 'board_add', title, kind: bug ? 'bug' : 'task', ...(detail.trim() ? {detail} : {}), ...(role ? {role} : {}), ...suggested(model)});
+              props.send({type: 'board_add', title, kind: bug ? 'bug' : 'task', ...(detail.trim() ? {detail} : {}), ...(role ? {role} : {}), ...suggested(model), ...(props.fixes ? {fixes: props.fixes.id} : {})});
               setTitle('');
               setDetail('');
               setRole('');

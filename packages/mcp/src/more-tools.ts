@@ -3,7 +3,7 @@ import {appendFileSync, mkdirSync} from 'node:fs';
 import {join} from 'node:path';
 import type {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {z} from 'zod';
-import {normalizePath, PLAN_TEXT, planOf, TOLD_TEXT, type RoomState, type ServerMessage} from '@crewsync/shared';
+import {deadEndText, deadEndsFor, looksSecret, normalizePath, PLAN_TEXT, planOf, TOLD_TEXT, type RoomState, type ServerMessage} from '@crewsync/shared';
 import {loadLaptopSettings, projectDir} from './config';
 import type {RelayClient} from './relay-client';
 
@@ -41,6 +41,13 @@ export function findWatch(state: RoomState, myId: string, a: {task?: string; fil
   const p = state.members.find(m => !m.hasLeft && m.id !== myId && m.name.toLowerCase().includes(q));
   if (!p) return 'Nobody like that in the room.';
   return p.online ? `${p.name} is online already.` : {kind: 'person', id: p.id, label: `${p.name} is online`, then};
+}
+
+/** A line for the AI when others already tried something like this and it did not work. */
+export function deadEndWarning(state: RoomState, about: string, files: string[] = []): string {
+  if (loadLaptopSettings().deadEnds === false) return '';
+  const known = deadEndsFor(state.notes, about, files);
+  return known.length ? `\n\nAlready tried in this room without success. Don't try these again unless something changed:\n${known.map(n => `- ${n.text}`).join('\n')}` : '';
 }
 
 export function addMoreTools({server, me, unavailable, relay, isStateWhere, text}: Tools) {
@@ -86,6 +93,35 @@ export function addMoreTools({server, me, unavailable, relay, isStateWhere, text
         return text(r.lastError ?? String(err), true);
       }
       return text('Shared with the room.');
+    },
+  );
+
+  server.registerTool(
+    'dead_end',
+    {
+      title: 'Note something that did not work',
+      description:
+        "Tells every AI in the room what you tried that failed, so none of them tries it again. Call it when you give up on a way of doing something after really trying it: a library that doesn't fit, a fix that didn't fix it, a setting that breaks something else. Not for small typos. Never put keys or passwords in it.",
+      inputSchema: {
+        tried: z.string().min(5).max(250).describe('What you tried, concretely'),
+        why: z.string().min(5).max(250).describe('Why it failed, with the error if there was one'),
+        files: z.array(z.string().max(200)).max(5).default([]),
+      },
+    },
+    async ({tried, why: failed, files}) => {
+      const why = unavailable();
+      if (why) return why;
+      if (loadLaptopSettings().deadEnds === false) return text('The person switched dead ends off, so nothing was shared.');
+      const note = deadEndText(tried, failed, files.map(normalizePath)).slice(0, 600);
+      const secret = looksSecret(note);
+      if (secret) return text(`Not shared: it looks like it contains ${secret}. Leave that out.`, true);
+      const r = relay()!;
+      try {
+        await r.request({type: 'add_note', kind: 'dont-redo', text: note}, isStateWhere(st => st.notes.some(n => n.by === me.id && n.text === note)));
+      } catch (err) {
+        return text(r.lastError ?? String(err), true);
+      }
+      return text('Noted for the whole room. Go on with another way.');
     },
   );
 

@@ -9,17 +9,22 @@ import {MoreMenu} from '@astryxdesign/core/MoreMenu';
 import {Switch} from '@astryxdesign/core/Switch';
 import {ROLES, type ClientMessage, type Member, type RoomState} from '@crewsync/shared';
 import {MyProfileButton} from './Profile';
+import {SwapDialog} from './ahead/Swap';
 
 type Send = (m: ClientMessage) => boolean;
 
 /** The menu at the end of a person's row: message them privately and, for the host, manage them. */
-export function PersonMenu(props: {member: Member; state: RoomState; myId: string; canSend: boolean; send: Send; onMessage: (id: string) => void}) {
+export function PersonMenu(props: {member: Member; state: RoomState; myId: string; canSend: boolean; send: Send; onMessage: (id: string) => void; canSwap?: boolean}) {
   const {member: m, state, myId} = props;
+  const [isSwapping, setIsSwapping] = useState(false);
   const [confirm, setConfirm] = useState(false);
   if (m.id === myId) return <MyProfileButton member={m} canSend={props.canSend} send={props.send} />;
   const iHost = state.host === myId;
+  const me = state.members.find(x => x.id === myId);
+  const canSwap = props.canSend && !!me?.task && !!m.task && !state.extras?.swaps?.some(s => s.state === 'waiting' && [s.from, s.to].some(p => p === myId || p === m.id));
   const items = [
     {label: 'Message privately', onClick: () => props.onMessage(m.id)},
+    ...(props.canSwap ? [{label: me?.task && m.task ? 'Swap tasks' : 'Swap tasks (you both need one)', isDisabled: !canSwap, onClick: () => setIsSwapping(true)}] : []),
     ...(iHost
       ? [
           {label: 'Make host', isDisabled: !props.canSend, onClick: () => props.send({type: 'make_host', member: m.id})},
@@ -37,6 +42,7 @@ export function PersonMenu(props: {member: Member; state: RoomState; myId: strin
   return (
     <>
       <MoreMenu label={`Actions for ${m.name}`} size="sm" items={items} alignment="end" />
+      {isSwapping && me && <SwapDialog me={me} other={m} send={props.send} onClose={() => setIsSwapping(false)} />}
       <Dialog isOpen={confirm} onOpenChange={setConfirm} width={420}>
         <VStack gap={3} padding={6}>
           <Heading level={3}>Remove {m.name}?</Heading>

@@ -1,10 +1,20 @@
 # Builds CrewSync for Mac (Apple chip and Intel) and Linux, runs the tests there, and opens the finished Mac app
-# once. It only runs when someone presses "Run workflow" on GitHub, and publishes nothing. The Mac build is not
+# once. It only runs when someone presses "Run workflow" on GitHub, and publishes nothing unless a release is named:
+# then the DMGs are added to that release. The Mac build is not
 # signed by a registered developer: identity "-" lets it open after System Settings, Privacy & Security, Open Anyway.
 name: Mac and Linux (by hand)
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Release to add the Mac DMGs to, like v0.7.0 (empty for none)
+        default: ''
+      tests:
+        description: Run the tests and open the finished Mac app
+        type: boolean
+        default: true
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     strategy:
@@ -28,7 +38,8 @@ jobs:
       - run: node node_modules/electron/install.js && ls node_modules/electron/dist
       - run: npm run typecheck
       # Some tests talk to a relay, so one runs on the build machine meanwhile.
-      - run: |
+      - if: inputs.tests
+        run: |
           npm run relay > relay.log 2>&1 &
           for i in $(seq 60); do curl -sf http://127.0.0.1:8787/health && break; sleep 1; done
           npm test
@@ -43,7 +54,7 @@ jobs:
           retention-days: 7
       # The way someone installs it: open the DMG, copy the app, start it. The picture shows its window and terminal.
       - name: Install from the DMG and open it
-        if: runner.os == 'macOS'
+        if: inputs.tests && runner.os == 'macOS'
         run: |
           hdiutil attach apps/desktop/release/*.dmg -mountpoint /tmp/dmg -nobrowse
           cp -R /tmp/dmg/CrewSync.app /Applications/
@@ -55,10 +66,17 @@ jobs:
           cat /tmp/app.log
           test -s /tmp/window.png
       - uses: actions/upload-artifact@v4
-        if: always() && runner.os == 'macOS'
+        if: always() && inputs.tests && runner.os == 'macOS'
         with:
           name: window-${{ matrix.os }}
           path: |
             /tmp/window.png
             /tmp/app.log
           retention-days: 7
+      - name: Add the DMGs to the release
+        if: inputs.release != '' && runner.os == 'macOS'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE: ${{ inputs.release }}
+        run: gh release upload "$RELEASE" apps/desktop/release/*.dmg

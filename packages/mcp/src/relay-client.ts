@@ -1,6 +1,6 @@
 // Keeps one live connection to the relay so the room sees this person as online,
 // and holds the latest room state for the MCP tools to read.
-import {PROTOCOL_VERSION, type ClientMessage, type RoomState, type ServerMessage} from '@crewsync/shared';
+import {PROTOCOL_VERSION, systemOf, type ClientMessage, type RoomState, type ServerMessage} from '@crewsync/shared';
 import {crewsyncHome, type Identity, type RoomConfig} from './config';
 import {memberKey} from './member-key';
 
@@ -30,7 +30,7 @@ export class RelayClient {
       ws.onopen = () => {
         this.connected = true;
         this.lastError = null;
-        this.send({type: 'hello', version: PROTOCOL_VERSION, member: this.me, key: memberKey(crewsyncHome(), this.room.relay)});
+        this.send({type: 'hello', version: PROTOCOL_VERSION, member: {...this.me, system: systemOf(process.platform)}, key: memberKey(crewsyncHome(), this.room.relay)});
       };
       ws.onmessage = e => {
         const msg = JSON.parse(String(e.data)) as ServerMessage;

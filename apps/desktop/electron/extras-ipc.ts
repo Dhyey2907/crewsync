@@ -5,8 +5,10 @@ import {join} from 'node:path';
 import {PublicLink} from './public-link';
 import {lookCheck} from './look-check';
 import {linkCheck} from './link-check';
+import {manyVisitors} from './many-visitors';
+import {pretendVisitor} from './pretend-visitor';
 
-export function setUpExtras(win: () => BrowserWindow | null, projectDir: () => string, homeDir: string) {
+export function setUpExtras(win: () => BrowserWindow | null, projectDir: () => string, homeDir: string, env: () => Record<string, string>) {
   ipcMain.handle('crewsync:drawing-keep', (_e, png: unknown) => {
     // Next to room.json, where the AI's tools look for it; the folder is kept out of Git.
     const file = join(projectDir(), '.crewsync', 'drawing.png');
@@ -33,4 +35,16 @@ export function setUpExtras(win: () => BrowserWindow | null, projectDir: () => s
     return linkCheck(String(url), () => mine !== links).catch((e: Error) => ({ok: false as const, error: `The link check stopped: ${e.message.slice(0, 200)}`}));
   });
   ipcMain.handle('crewsync:link-check-stop', () => void links++);
+  let crowds = 0;
+  ipcMain.handle('crewsync:many-visitors', (_e, url: unknown, count: unknown) => {
+    const mine = ++crowds;
+    return manyVisitors(String(url), Number(count), () => mine !== crowds).catch((e: Error) => ({ok: false as const, error: `The test stopped: ${e.message.slice(0, 200)}`}));
+  });
+  ipcMain.handle('crewsync:many-visitors-stop', () => void crowds++);
+  let visits = 0;
+  ipcMain.handle('crewsync:pretend-visitor', (_e, url: unknown, goal: unknown) => {
+    const mine = ++visits;
+    return pretendVisitor(String(url), String(goal), env(), () => mine !== visits, s => win()?.webContents.send('crewsync:pretend-step', s)).catch((e: Error) => ({ok: false as const, error: `The visit stopped: ${e.message.slice(0, 200)}`}));
+  });
+  ipcMain.handle('crewsync:pretend-visitor-stop', () => void visits++);
 }

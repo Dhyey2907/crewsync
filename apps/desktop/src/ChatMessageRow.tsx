@@ -1,5 +1,5 @@
 // One chat message: who, when, the text, its reactions and its replies, and what you can do with it.
-import {receiptText} from './AiMessages';
+import {aiProgress} from './aiTalk';
 import {PictureOr} from './Pictures';
 import {HStack, VStack} from '@astryxdesign/core/Layout';
 import {Text} from '@astryxdesign/core/Text';
@@ -48,6 +48,9 @@ export default function ChatMessageRow(props: {
   const shown = reactionsOn ? REACTIONS.filter(r => c.reactions?.[r]?.length) : [];
   const count = props.replies?.length ?? 0;
 
+  // An AI's answer is what you were waiting for: shown here, not only behind "1 reply".
+  const answer = props.replies?.findLast(r => r.ai);
+
   const actions = [
     ...(reactionsOn && props.onOpenThread ? [{label: 'Reply in a thread', onClick: props.onOpenThread}] : []),
     ...(pinsOn && !c.to ? [{label: props.isPinned ? 'Unpin' : 'Pin for everyone', isDisabled: !props.canSend, onClick: () => void props.send({type: 'pin', id: c.id, on: !props.isPinned})}] : []),
@@ -88,7 +91,7 @@ export default function ChatMessageRow(props: {
           )}
           {c.forAi && (
             <Text type="supporting" color="secondary">
-              {c.forAi === myId ? `To your AI${c.aiReceipt === 'started' ? '' : c.aiReceipt === 'asking' ? ', waiting for your OK' : c.aiReceipt ? ', not given to it' : ''}` : `To ${name(c.forAi)}'s AI, ${receiptText(c.aiReceipt, name(c.forAi))}`}
+              {c.forAi === myId ? `To your AI${c.aiReceipt === 'started' ? '' : c.aiReceipt === 'asking' ? ', waiting for your OK' : c.aiReceipt ? ', not given to it' : ''}` : `To ${name(c.forAi)}'s AI, ${aiProgress(c, {members: props.members, chat: props.state?.chat}, name(c.forAi))}`}
             </Text>
           )}
           {c.to && (
@@ -124,6 +127,16 @@ export default function ChatMessageRow(props: {
                 );
               })}
             </HStack>
+          )}
+          {answer && (
+            <VStack gap={0.5} paddingInlineStart={3} style={{borderInlineStart: '2px solid var(--color-border)'}}>
+              <Text type="supporting" weight="semibold">
+                {answer.by === myId ? 'Your AI' : `${name(answer.by)}'s AI`}
+              </Text>
+              <Text maxLines={8} style={{whiteSpace: 'pre-wrap'}}>
+                {answer.text}
+              </Text>
+            </VStack>
           )}
           {count > 0 && props.onOpenThread && (
             <HStack>

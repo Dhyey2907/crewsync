@@ -1,7 +1,9 @@
 // The room chat: everyone's messages, private ones, threads, and "@ai" for your own AI.
+import {earlierInThread} from './aiTalk';
 import {BridgeNote} from './BridgeSettings';
 import {PictureButton} from './Pictures';
 import {useEffect, useRef, useState} from 'react';
+import {onQuote} from './quote';
 import {VStack, HStack, StackItem} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
 import {Button} from '@astryxdesign/core/Button';
@@ -9,7 +11,7 @@ import {TextArea} from '@astryxdesign/core/TextArea';
 import {List} from '@astryxdesign/core/List';
 import {Divider} from '@astryxdesign/core/Divider';
 import {Selector} from '@astryxdesign/core/Selector';
-import {forTeammatesAi, looksSecret, threadsOf, type ChatMessage, type ClientMessage, type Poll, type RoomState} from '@crewsync/shared';
+import {forTeammatesAi, looksSecret, systemName, threadsOf, type ChatMessage, type ClientMessage, type Poll, type RoomState} from '@crewsync/shared';
 import ChatMessageRow from './ChatMessageRow';
 import {PinnedStrip, PollRow, StartVoteButton} from './Polls';
 import {MentionPicker} from './Mentions';
@@ -48,6 +50,9 @@ export function ChatPanel(props: {
   const draft = drafts[draftKey] ?? '';
   const setDraft = (text: string) => setDrafts(d => ({...d, [draftKey]: text}));
   const name = (id: string) => (id === props.myId ? 'You' : (props.state?.members.find(m => m.id === id)?.name ?? id));
+  const quoteTo = useRef(setDraft);
+  quoteTo.current = q => setDraft(`${draft.trim() ? `${draft.trimEnd()}\n` : ''}${q}`);
+  useEffect(() => onQuote(q => quoteTo.current(q)), []);
   const secret = looksSecret(draft);
   const privateTo = root?.to ? (root.by === props.myId ? root.to : root.by) : undefined;
 
@@ -83,7 +88,13 @@ export function ChatPanel(props: {
 
   // An AI picked under "To" works like writing "@Ben's AI" or "@ai" yourself; the room can read it.
   const others = (props.state?.members ?? []).filter(m => m.id !== props.myId && !m.hasLeft);
-  const aiOf = !root && props.to.startsWith('ai:') ? props.to.slice(3) : null;
+  // A thread with an AI in it goes on with that AI, until you choose to write to the people only.
+  const inThread = root ? [root, ...(replies.get(root.id) ?? [])] : [];
+  const lastAi = inThread.findLast(c => c.ai || c.forAi);
+  const threadAi = lastAi ? (lastAi.ai && lastAi.by !== props.myId ? lastAi.by : (lastAi.forAi ?? lastAi.by)) : null;
+  const canAsk = !!threadAi && (threadAi === props.myId || (others.some(m => m.id === threadAi) && (!privateTo || privateTo === threadAi)));
+  const [peopleOnly, setPeopleOnly] = useState<string | null>(null); // the thread it was chosen for
+  const aiOf = root ? (canAsk && peopleOnly !== root.id ? threadAi : null) : props.to.startsWith('ai:') ? props.to.slice(3) : null;
   const toPerson = aiOf ? '' : props.to;
 
   const post = async () => {
@@ -95,6 +106,7 @@ export function ChatPanel(props: {
     // "@Ben's AI ..." goes to Ben's AI, if Ben lets it.
     const picked = aiOf && aiOf !== props.myId && !/^@ai\b/i.test(text) ? {id: aiOf, name: name(aiOf), text} : null;
     const theirs = forTeammatesAi(text, props.state?.members ?? [], props.myId) ?? picked;
+    if (thinking && /^@ai\b/i.test(text)) return setAiError('Your AI is still answering the last question.');
     if (theirs && !theirs.text) return setAiError(`Write what ${theirs.name}'s AI should do or answer.`);
     if (theirs && privateTo && privateTo !== theirs.id) return setAiError(`${theirs.name} can't read this private conversation, so their AI can't either.`);
     if (!props.send(theirs ? {type: 'chat', text: theirs.text, forAi: theirs.id, ...place} : {type: 'chat', text, ...place})) return;
@@ -103,8 +115,9 @@ export function ChatPanel(props: {
     const q = text.match(/^@ai\b[\s,:]*(.*)$/is);
     if (!q) return;
     // "@ai ...": your own AI answers from what the room knows, and its answer goes in the chat.
+    const earlier = root ? earlierInThread(chat, {thread: root.id}, name) : '';
     setThinking(true);
-    const r = await window.crewsync.askAi(q[1] || text);
+    const r = await window.crewsync.askAi(earlier ? `${q[1] || text}\n\n(Earlier in this thread, for context only: ${earlier})` : q[1] || text);
     setThinking(false);
     if (r.ok && r.text) props.send({type: 'chat', text: r.text, ai: true, ...place});
     else setAiError(r.error ?? 'Your AI could not answer');
@@ -172,9 +185,22 @@ export function ChatPanel(props: {
       {(aiError || props.lastError) && <Text color="secondary">{aiError ?? props.lastError}</Text>}
       {!(root ? privateTo : toPerson) && <BridgeNote state={props.state} />}
       {root ? (
-        <Text type="supporting" color="secondary">
-          {privateTo ? `Only you and ${name(privateTo)} see this thread.` : 'Everyone in the room can read this thread.'}
-        </Text>
+        <VStack gap={2}>
+          {canAsk && (
+            <Selector
+              label="To"
+              value={aiOf ? 'ai' : 'people'}
+              onChange={v => setPeopleOnly(v === 'people' ? root.id : null)}
+              options={[
+                {value: 'ai', label: threadAi === props.myId ? 'Your AI' : `${name(threadAi!)}'s AI`, description: 'It gets the last messages of this thread too'},
+                {value: 'people', label: 'Only the people here'},
+              ]}
+            />
+          )}
+          <Text type="supporting" color="secondary">
+            {privateTo ? `Only you and ${name(privateTo)} see this thread.` : 'Everyone in the room can read this thread.'}
+          </Text>
+        </VStack>
       ) : (
         <Selector
           label="To"
@@ -182,7 +208,7 @@ export function ChatPanel(props: {
           onChange={v => props.setTo(v ?? '')}
           options={[
             {value: '', label: 'Everyone in the room'},
-            ...others.map(m => ({value: m.id, label: `${m.name} (private)`, description: 'Only you and they see it'})),
+            ...others.map(m => ({value: m.id, label: `${m.name} (private)`, description: ['Only you and they see it', systemName(m.system)].filter(Boolean).join(' · ')})),
             {
               type: 'section' as const,
               title: 'AIs, the room can read it',
@@ -195,17 +221,26 @@ export function ChatPanel(props: {
         />
       )}
       <MentionPicker draft={draft} setDraft={setDraft} members={props.state.members} myId={props.myId} withAi />
+      {/* Enter sends, like in every chat; Shift and Enter starts a new line. */}
+      <div
+        onKeyDown={e => {
+          if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
+          e.preventDefault();
+          if (props.canSend && draft.trim() && !secret) void post();
+        }}
+      >
       <TextArea
         label={root ? 'Reply in this thread' : 'Message the room'}
         isLabelHidden
         value={draft}
         onChange={setDraft}
         rows={2}
-        placeholder={root ? 'Reply in this thread' : aiOf ? `Ask ${aiOf === props.myId ? 'your' : `${name(aiOf)}'s`} AI` : "Message the room. @ai asks your AI, @name's AI asks theirs."}
+        placeholder={root && !aiOf ? 'Reply in this thread' : aiOf ? `Ask ${aiOf === props.myId ? 'your' : `${name(aiOf)}'s`} AI` : "Message the room. @ai asks your AI, @name's AI asks theirs."}
         status={secret ? {type: 'error', message: `This looks like ${secret}. Chat is shared, so leave it out.`} : undefined}
       />
+      </div>
       <HStack gap={2}>
-        <Button label={root ? 'Reply' : 'Send'} variant="primary" size="sm" isDisabled={!props.canSend || !draft.trim() || !!secret || thinking} onClick={() => void post()} />
+        <Button label={root ? 'Reply' : 'Send'} variant="primary" size="sm" isDisabled={!props.canSend || !draft.trim() || !!secret} onClick={() => void post()} />
         {/* From a private thread, a picture goes to the same person as the thread, never to the room. */}
         <PictureButton state={props.state} myId={props.myId} canSend={props.canSend} send={props.send} to={root ? (privateTo ?? '') : toPerson} thread={root?.id} />
         {!root && pollsOn && <StartVoteButton canSend={props.canSend} send={props.send} />}

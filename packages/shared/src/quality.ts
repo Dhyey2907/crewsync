@@ -48,7 +48,7 @@ const str = (v: unknown, max: number): v is string => typeof v === 'string' && v
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 const version = (v: unknown): v is string | null => v === null || str(v, 60);
 
-function parseRun(v: unknown): CheckRun | null {
+export function parseRun(v: unknown): CheckRun | null {
   if (!isObj(v) || !str(v.id, 64) || !str(v.by, 64) || !num(v.at) || !Array.isArray(v.scripts) || v.scripts.length > 2) return null;
   const scripts: CheckScript[] = [];
   for (const s of v.scripts as unknown[]) {

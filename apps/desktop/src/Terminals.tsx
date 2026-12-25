@@ -99,6 +99,12 @@ export function TerminalSettings() {
         value={s.terminals}
         onChange={v => change({terminals: v})}
       />
+      <Switch
+        label="Starter prompt button"
+        description="Copies a prompt for the start of an AI session: what CrewSync is, who is in the room and how to work with them."
+        value={s.starterPrompt}
+        onChange={v => change({starterPrompt: v})}
+      />
       <Switch label="Prompts go to my clipboard" description="When your AI writes a prompt for you, it is copied, ready to paste. Nothing is sent." value={s.copyPrompts} onChange={v => change({copyPrompts: v})} />
     </VStack>
   );

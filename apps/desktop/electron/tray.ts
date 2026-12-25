@@ -170,10 +170,15 @@ export class CrewTray {
     this.mini?.webContents.send('crewsync:mini-changed', projects);
   }
 
+  /** The text size also counts for the small window. */
+  private get zoom() {
+    return this.o.settings.get().textSize / 100;
+  }
+
   private showMini() {
     if (!this.mini) {
       this.mini = new BrowserWindow({
-        width: MINI_WIDTH,
+        width: Math.round(MINI_WIDTH * this.zoom),
         height: this.miniHeight,
         show: false,
         frame: false,
@@ -204,8 +209,9 @@ export class CrewTray {
     if (!this.mini) return;
     const area = screen.getPrimaryDisplay().workArea;
     const b = this.mini.getBounds();
-    if (first) this.mini.setBounds({x: area.x + area.width - MINI_WIDTH - 16, y: area.y + area.height - this.miniHeight - 16, width: MINI_WIDTH, height: this.miniHeight});
-    else this.mini.setBounds({x: b.x, y: b.y + b.height - this.miniHeight, width: MINI_WIDTH, height: this.miniHeight});
+    const [width, height] = [Math.round(MINI_WIDTH * this.zoom), Math.min(area.height - 32, Math.round(this.miniHeight * this.zoom))];
+    if (first) this.mini.setBounds({x: area.x + area.width - width - 16, y: area.y + area.height - height - 16, width, height});
+    else this.mini.setBounds({x: Math.min(b.x, area.x + area.width - width), y: b.y + b.height - height, width, height});
   }
 
   miniWindow() {

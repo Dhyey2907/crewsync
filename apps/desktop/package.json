@@ -1,6 +1,6 @@
 {
   "name": "@crewsync/desktop",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "main": "dist-electron/main.cjs",
@@ -45,6 +45,7 @@
   },
   "devDependencies": {
     "@astryxdesign/cli": "^0.7.28",
+    "@huggingface/transformers": "^4.3.2",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

@@ -1,5 +1,5 @@
 // Turns room state into short plain text an AI can act on.
-import {clashes, isFromIssue, type RoomState} from '@crewsync/shared';
+import {clashes, isFromIssue, mixedSystems, systemName, type RoomState} from '@crewsync/shared';
 
 const ago = (ms: number) => {
   const m = Math.round(ms / 60_000);
@@ -14,9 +14,12 @@ export function describeRoom(state: RoomState, myId: string, now: number): strin
   for (const m of state.members) {
     const who = `${m.id === myId ? `${m.name} (you)` : m.name}${m.id === state.host ? ' [host]' : ''}`;
     const where = m.online ? 'online' : `offline, last seen ${ago(now - m.lastSeen)}`;
-    lines.push(`- ${who}, ${m.agent}${m.role ? `, role: ${m.role}` : ''}, ${where}`);
+    lines.push(`- ${who}, ${m.agent}${m.system ? ` on ${systemName(m.system)}` : ''}${m.role ? `, role: ${m.role}` : ''}, ${where}`);
     lines.push(`  task: ${m.task ?? 'none'}${m.files.length ? `; files: ${m.files.join(', ')}` : ''}`);
   }
+
+  const mixed = mixedSystems(state.members, myId);
+  if (mixed) lines.push(mixed);
 
   const claims = state.claims.filter(c => c.expiresAt > now);
   lines.push('', 'Claimed files (do not edit files someone else claimed; pick other work or ask them):');

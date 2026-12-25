@@ -9,9 +9,14 @@ import type {ShelfImage} from '@crewsync/shared';
 import type {LinkView} from './public-link';
 import type {LookPage} from './look-prompt';
 import type {ScreenSource} from './calls';
+import type {CallSummary} from './speech';
 import type {ProjectMap, Step, Why} from './explore';
 import type {Limits, Watch} from './left-notes';
 import type {FileHit, Unused} from './find';
+import type {Captured, CaptureState} from './capture';
+import type {Capture} from './capture-note';
+import type {CrowdReport} from './many-visitors';
+import type {VisitReport, VisitStep} from './pretend-visitor';
 import type {LinkReport} from './link-check';
 import type {Frame, Speed, Styles, TextChange} from './browser';
 import type {Template} from './templates';
@@ -78,6 +83,17 @@ export const crewApi = {
   calls: {
     sources: (): Promise<ScreenSource[]> => ipcRenderer.invoke('crewsync:call-sources'),
     choose: (id: string): Promise<boolean> => ipcRenderer.invoke('crewsync:call-choose', id),
+    /** The speech engine for call notes, on this laptop. */
+    speechReady: (): Promise<boolean> => ipcRenderer.invoke('crewsync:speech-ready'),
+    getSpeech: (): Promise<{ok: boolean; error?: string}> => ipcRenderer.invoke('crewsync:speech-get'),
+    speechFiles: (): Promise<Record<string, Uint8Array> | null> => ipcRenderer.invoke('crewsync:speech-files'),
+    onSpeechProgress: (cb: (percent: number) => void) => {
+      const l = (_e: unknown, p: number) => cb(p);
+      ipcRenderer.on('crewsync:speech-progress', l);
+      return () => void ipcRenderer.removeListener('crewsync:speech-progress', l);
+    },
+    keepNotes: (id: string, text: string | null): Promise<string | null> => ipcRenderer.invoke('crewsync:call-notes-keep', id, text),
+    summary: (lines: string): Promise<{ok: boolean; summary?: CallSummary; error?: string}> => ipcRenderer.invoke('crewsync:call-summary', lines),
   },
   /** The Explore page and "Why is this here?". Read on this laptop. */
   explore: {
@@ -98,12 +114,29 @@ export const crewApi = {
     remove: (name: string): Promise<Answer> => ipcRenderer.invoke('crewsync:template-remove', name),
   },
   lowPower: {get: (): Promise<boolean> => ipcRenderer.invoke('crewsync:low-power'), onChange: listen<[boolean]>('crewsync:low-power-changed')},
+  /** Quick capture: the small window, and what arrives from it. */
+  capture: {
+    projects: (): Promise<Array<{key: string; name: string}>> => ipcRenderer.invoke('crewsync:capture-projects'),
+    state: (): Promise<CaptureState> => ipcRenderer.invoke('crewsync:capture-state'),
+    onState: listen<[]>('crewsync:capture-state-changed'),
+    open: () => ipcRenderer.send('crewsync:capture-open'),
+    close: () => ipcRenderer.send('crewsync:capture-close'),
+    height: (h: number) => ipcRenderer.send('crewsync:capture-height', h),
+    screen: (): Promise<string | null> => ipcRenderer.invoke('crewsync:capture-screen'),
+    send: (key: string, c: Capture): Promise<Answer> => ipcRenderer.invoke('crewsync:capture-send', key, c),
+    onCaptured: listen<[Captured]>('crewsync:captured'),
+  },
   /** Tools for my own running app: links, slow internet, changing words and colours. */
   appTools: {
     frame: (): Promise<Frame | null> => ipcRenderer.invoke('crewsync:browser-frame'),
     picture: (): Promise<string | null> => ipcRenderer.invoke('crewsync:browser-picture'),
     checkLinks: (url: string): Promise<LinkReport> => ipcRenderer.invoke('crewsync:link-check', url),
     stopLinks: (): Promise<void> => ipcRenderer.invoke('crewsync:link-check-stop'),
+    manyVisitors: (url: string, count: number): Promise<CrowdReport> => ipcRenderer.invoke('crewsync:many-visitors', url, count),
+    stopVisitors: (): Promise<void> => ipcRenderer.invoke('crewsync:many-visitors-stop'),
+    pretendVisitor: (url: string, goal: string): Promise<VisitReport> => ipcRenderer.invoke('crewsync:pretend-visitor', url, goal),
+    stopPretending: (): Promise<void> => ipcRenderer.invoke('crewsync:pretend-visitor-stop'),
+    onPretendStep: listen<[VisitStep]>('crewsync:pretend-step'),
     speed: (s: Speed) => ipcRenderer.send('crewsync:browser-speed', s),
     edit: (on: boolean) => ipcRenderer.send('crewsync:browser-edit', on),
     onText: listen<[TextChange]>('crewsync:browser-text'),
@@ -140,6 +173,10 @@ export const crewApi = {
     copy: (path: string): Promise<Answer & {file?: string}> => ipcRenderer.invoke('crewsync:save-copy', path),
     zip: (): Promise<Answer & {file?: string; count?: number}> => ipcRenderer.invoke('crewsync:save-zip'),
   },
+  /** The AI writes a summary, the session is emptied, and it carries on from the summary. */
+  freshStart: (id: string): Promise<{ok: boolean; error?: string; file?: string}> => ipcRenderer.invoke('crewsync:fresh-start', id),
+  /** The summary is written: the clean session starts now. */
+  onFreshStep: listen<[string]>('crewsync:fresh-step'),
   onPromptCopied: listen<[string]>('crewsync:prompt-copied'),
   terminalIsIdle: (id: string): Promise<boolean> => ipcRenderer.invoke('crewsync:pty-idle', id),
   laptop: {

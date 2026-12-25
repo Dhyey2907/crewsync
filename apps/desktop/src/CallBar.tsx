@@ -11,6 +11,7 @@ import type {CallMessage, ClientMessage, RoomState} from '@crewsync/shared';
 import type {ScreenSource} from '../electron/calls';
 import {Call, type CallView} from './call';
 import {useLaptopSettings} from './Look';
+import {NotesButton, NotesLine, useCallNotes} from './CallNotesBar';
 
 const css: Record<string, CSSProperties> = {
   bar: {borderBottom: '1px solid var(--color-border)', background: 'var(--color-background-surface)'},
@@ -55,7 +56,8 @@ export function useCall({state, status, myId, send, peers}: {state: RoomState | 
   }, [status, isOn, roomId, myId]);
   const here = (state?.members ?? []).filter(m => m.online && !m.hasLeft).map(m => m.id).join();
   useEffect(() => call.current?.present(here ? here.split(',') : []), [here]);
-  return {view: isOn ? view : null, call: call.current};
+  const notes = useCallNotes(isOn && view ? call.current : null, view);
+  return {view: isOn ? view : null, call: call.current, notes};
 }
 type Using = ReturnType<typeof useCall>;
 
@@ -74,14 +76,16 @@ export function CallButton({use, canSend, hasOthers}: {use: Using; canSend: bool
   return <Button label="Start a call" tooltip="Talk with your crew" isIconOnly size="sm" variant="ghost" icon={<Icon icon={PhoneIcon} size="sm" />} isDisabled={!canSend} onClick={() => void use.call?.join()} />;
 }
 
-export function CallBar({use, state, canSend}: {use: Using; state: RoomState | null; canSend: boolean}) {
+export function CallBar({use, state, canSend, send}: {use: Using; state: RoomState | null; canSend: boolean; send: (m: ClientMessage) => boolean}) {
   const [isPicking, setIsPicking] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [hidden, setHidden] = useState<string[]>([]);
   const v = use.view;
   const c = use.call;
-  if (!v || !c || (!v.isIn && !v.others.length)) return null;
   const name = (id: string) => state?.members.find(m => m.id === id)?.name ?? 'Someone';
+  if (!v || !c) return null;
+  const notes = <NotesLine use={use.notes} isIn={v.isIn} name={name} canSend={canSend} send={send} />;
+  if (!v.isIn && !v.others.length) return use.notes.view?.lines.length ? <VStack paddingInline={4} paddingBlock={2} style={css.bar}>{notes}</VStack> : null;
   const names = v.others.map(name);
   const failed = v.others.filter(id => v.links[id] === 'failed').map(name);
   const waiting = v.isIn && v.others.some(id => v.links[id] !== 'connected' && v.links[id] !== 'failed');
@@ -97,6 +101,7 @@ export function CallBar({use, state, canSend}: {use: Using; state: RoomState | n
           <>
             {!v.noMic && <Button label={v.isMuted ? 'Unmute' : 'Mute'} size="sm" onClick={() => c.mute(!v.isMuted)} />}
             {v.myScreen ? <Button label="Stop showing" size="sm" variant="primary" onClick={() => c.stopScreen()} /> : <Button label="Show a window…" size="sm" onClick={() => setIsPicking(true)} />}
+            {v.others.length > 0 && <NotesButton use={use.notes} />}
             <Button label="Leave call" size="sm" onClick={() => (setNote(null), c.leave())} />
           </>
         ) : (
@@ -108,6 +113,7 @@ export function CallBar({use, state, canSend}: {use: Using; state: RoomState | n
           {[v.noMic && `${v.noMic}. You can listen.`, v.myScreen && 'Everyone in the call sees the window you picked.', waiting && 'Connecting…', failed.length > 0 && `No direct way to ${failed.join(', ')} from this network. A phone hotspot often helps.`, note].filter(Boolean).join(' ')}
         </Text>
       )}
+      {notes}
       {Object.entries(v.sounds).map(([id, s]) => <Media key={id} stream={s} isSound label={name(id)} />)}
       {Object.entries(v.screens).map(([id, s]) => (
         <VStack key={id} gap={1}>

@@ -5,11 +5,15 @@ import type {FeedHow, FeedResult, LocalData} from './teamwork';
 import type {ExpertResult} from './expert';
 import type {FilesView} from './files';
 import type {UpdateState} from './updates';
+import type {ServerCard} from './dev-server';
+import type {Finding, Reach} from './doctor';
+import type {SplitTask} from './split';
 import {outsideApi} from './outside-preload';
 import {appShareApi, browserApi, picturesApi} from './preload-browser';
 import {gitApi} from './git-bridge';
 import {guard} from './guardrails-bridge';
 import {quality} from './quality/preload';
+import {ahead} from './ahead/preload';
 import {crewApi} from './preload-crew';
 
 export type CrewsyncConfig = {
@@ -17,6 +21,7 @@ export type CrewsyncConfig = {
   room: {relay: string; roomId: string; sharing?: boolean; files?: boolean; aiBackup?: boolean; aiStatus?: boolean; autoWork?: boolean; autoWorkSince?: number; autoWorkLimit?: number; teamwork?: TeamworkSettings} | null;
   identity: {id: string; name: string; agent: string} | null;
   versions: {electron: string; node: string};
+  platform: string;
   defaultRelay: string;
   agents: Array<{id: 'claude-code' | 'gemini-cli'; name: string; installed: boolean}>;
 };
@@ -29,6 +34,7 @@ const api = {
   ...outsideApi,
   guard,
   quality,
+  ahead,
   ...crewApi,
   config: (): Promise<CrewsyncConfig> => ipcRenderer.invoke('crewsync:config'),
   /** Proves to the relay that this laptop speaks for its person. */
@@ -71,8 +77,8 @@ const api = {
   },
   focusWindow: () => ipcRenderer.send('crewsync:focus-window'),
   askAi: (question: string): Promise<{ok: boolean; text?: string; error?: string}> => ipcRenderer.invoke('crewsync:ask-ai', question),
-  splitWork: (goal: string): Promise<{ok: boolean; tasks?: Array<{person: string; task: string; why: string}>; error?: string}> =>
-    ipcRenderer.invoke('crewsync:split-work', goal),
+  /** `about`: what each AI finished here before. */
+  splitWork: (goal: string, about: string): Promise<{ok: boolean; tasks?: SplitTask[]; error?: string}> => ipcRenderer.invoke('crewsync:split-work', goal, about),
   kickoff: (about: string): Promise<{ok: boolean; plan?: Plan; error?: string}> => ipcRenderer.invoke('crewsync:kickoff', about),
   setAiBackup: (on: boolean): Promise<Result> => ipcRenderer.invoke('crewsync:set-ai-backup', on),
   setAutoWork: (on: boolean): Promise<Result> => ipcRenderer.invoke('crewsync:set-auto-work', on),
@@ -87,7 +93,19 @@ const api = {
     data: (): Promise<LocalData> => ipcRenderer.invoke('crewsync:teamwork-data'),
     save: (change: Partial<LocalData>) => ipcRenderer.send('crewsync:teamwork-save', change),
   },
-  startPreview: (id: string): Promise<{ok: boolean; command?: string; error?: string}> => ipcRenderer.invoke('crewsync:preview-start', id),
+  startPreview: (id: string, how?: {script?: string; openIn?: 'crew' | 'browser' | 'none'}): Promise<{ok: boolean; command?: string; error?: string}> => ipcRenderer.invoke('crewsync:preview-start', id, how),
+  /** Has its script ended, and was that this person's own Ctrl+C? */
+  previewState: (id: string): Promise<{isIdle: boolean; byHand: boolean; isClash: boolean; clash: number | null}> => ipcRenderer.invoke('crewsync:preview-state', id),
+  servers: (): Promise<ServerCard[]> => ipcRenderer.invoke('crewsync:servers'),
+  startServer: (terminal: string): Promise<{ok: boolean; isEarly?: boolean; error?: string}> => ipcRenderer.invoke('crewsync:server-start', terminal),
+  portUser: (id: string, port: number): Promise<{name: string} | null> => ipcRenderer.invoke('crewsync:port-user', id, port),
+  serverPort: (id: string, taken: number | null): Promise<number | null> => ipcRenderer.invoke('crewsync:server-port', id, taken),
+  onServerUrl: (cb: (terminal: string, url: string) => void) => {
+    const l = (_e: unknown, terminal: string, url: string) => cb(terminal, url);
+    ipcRenderer.on('crewsync:server-url', l);
+    return () => void ipcRenderer.removeListener('crewsync:server-url', l);
+  },
+  devScripts: (): Promise<{scripts: string[]; usual: string | null; isInstalled: boolean}> => ipcRenderer.invoke('crewsync:dev-scripts'),
   appSettings: (): Promise<AppSettingsView> => ipcRenderer.invoke('crewsync:app-settings'),
   setAppSettings: (change: {updates?: boolean; links?: boolean}): Promise<void> => ipcRenderer.invoke('crewsync:app-settings-set', change),
   updates: {
@@ -120,6 +138,10 @@ const api = {
   },
   startAi: (id: string, agent: string): Promise<{ok: boolean; command?: string; error?: string}> =>
     ipcRenderer.invoke('crewsync:ai-start', id, agent),
+  /** What an AI started from CrewSync is told about it. Null: nothing. */
+  keepStarter: (text: string | null): Promise<void> => ipcRenderer.invoke('crewsync:starter', text),
+  doctor: (): Promise<Finding[]> => ipcRenderer.invoke('crewsync:doctor'),
+  reach: (relay: string | null): Promise<Reach> => ipcRenderer.invoke('crewsync:reach', relay),
   pty: {
     spawn: (id: string, cols: number, rows: number): Promise<{ok: boolean; shell?: string; error?: string}> =>
       ipcRenderer.invoke('crewsync:pty-spawn', id, cols, rows),

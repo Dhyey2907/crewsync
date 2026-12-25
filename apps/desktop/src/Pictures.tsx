@@ -4,6 +4,7 @@ import {useCallback, useEffect, useRef, useState, type CSSProperties, type React
 import {HStack, StackItem, VStack} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
 import {Button} from '@astryxdesign/core/Button';
+import {Card} from '@astryxdesign/core/Card';
 import {Dialog} from '@astryxdesign/core/Dialog';
 import {DropdownMenu} from '@astryxdesign/core/DropdownMenu';
 import {TextInput} from '@astryxdesign/core/TextInput';
@@ -37,7 +38,12 @@ type Shape = {tool: Tool; color: string; points: Point[]; text?: string};
 type Area = {x: number; y: number; width: number; height: number};
 
 const styles: Record<string, CSSProperties> = {
-  canvas: {display: 'block', maxWidth: '100%', maxHeight: '58vh', margin: '0 auto', cursor: 'crosshair', touchAction: 'none', borderRadius: 'var(--radius-inner)'},
+  // The picture gives way, never the buttons: they stay in view in the smallest window.
+  editor: {maxHeight: 'calc(92dvh - 2 * var(--spacing-5))', overflow: 'auto'},
+  room: {flex: '1 1 auto', minHeight: 140, overflow: 'auto'},
+  whole: {flexShrink: 0},
+  canvas: {display: 'block', maxWidth: '100%', maxHeight: 'max(140px, calc(92dvh - 340px))', margin: '0 auto', cursor: 'crosshair', touchAction: 'none', borderRadius: 'var(--radius-inner)'},
+  drop: {position: 'fixed', inset: 'var(--spacing-3)', zIndex: 30, display: 'grid', placeItems: 'center', pointerEvents: 'none', border: '2px dashed var(--color-border-emphasized)', borderRadius: 'var(--radius-container)'},
   small: {maxWidth: '100%', maxHeight: 180, display: 'block', cursor: 'pointer', borderRadius: 'var(--radius-inner)', border: '1px solid var(--color-border)'},
   large: {maxWidth: '100%', maxHeight: '70vh', display: 'block', margin: '0 auto'},
 };
@@ -117,9 +123,9 @@ async function render(img: HTMLImageElement, shapes: Shape[]): Promise<ArrayBuff
   return null;
 }
 
-type Room = {state: RoomState | null; myId: string | undefined; canSend: boolean; send: (m: ClientMessage) => boolean; to: string; thread?: string};
+type Room = {state: RoomState | null; myId: string | undefined; canSend: boolean; send: (m: ClientMessage) => boolean; to: string; thread?: string; /** Opened from the box that writes to your own AI. */ aiFirst?: boolean};
 
-function Editor({src, onClose, ...room}: Room & {src: string; onClose: () => void}) {
+function Editor({src, left, onClose, ...room}: Room & {src: string; left: number; onClose: () => void}) {
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [shapes, setShapes] = useState<Shape[]>([]);
@@ -187,6 +193,7 @@ function Editor({src, onClose, ...room}: Room & {src: string; onClose: () => voi
   };
   const secret = looksSecret(caption);
   const toName = room.state?.members.find(m => m.id === room.to)?.name;
+  const canSend = !!img && !isBusy && room.canSend && !secret;
   const sendIt = async () => {
     const p = await keep();
     if (p && room.send({type: 'chat', text: pictureText(p.id, caption), ...(room.to ? {to: room.to} : {}), ...(room.thread ? {thread: room.thread} : {})})) onClose();
@@ -198,11 +205,15 @@ function Editor({src, onClose, ...room}: Room & {src: string; onClose: () => voi
     if (r.ok) onClose();
     else setNote(r.error ?? "Your AI couldn't be reached");
   };
+  const toAi = <Button label="Show my AI" variant={room.aiFirst ? 'primary' : 'secondary'} isDisabled={!img || isBusy} onClick={() => void showAi()} />;
 
   return (
-    <VStack gap={3}>
-      <Heading level={3}>Draw on your picture</Heading>
-      <HStack gap={2} vAlign="center" wrap="wrap">
+    <VStack gap={3} style={styles.editor}>
+      <HStack gap={2} vAlign="center" style={styles.whole}>
+        <Heading level={3}>Draw on your picture</Heading>
+        {left > 0 && <Text type="supporting" color="secondary">{`${left} more after this one`}</Text>}
+      </HStack>
+      <HStack gap={2} vAlign="center" wrap="wrap" style={styles.whole}>
         {TOOLS.map(t => (
           <ToggleButton key={t.id} label={t.label} size="sm" isPressed={tool === t.id} onPressedChange={() => (setNote(null), setTool(t.id))}>
             {t.label}
@@ -216,44 +227,88 @@ function Editor({src, onClose, ...room}: Room & {src: string; onClose: () => voi
           </StackItem>
         )}
       </HStack>
-      <canvas ref={canvas} aria-label="Your picture" style={styles.canvas} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
-      <TextInput label="Message with the picture" isLabelHidden value={caption} onChange={v => setCaption(v.slice(0, 1000))} placeholder="Say something about it (optional)" />
+      <div style={styles.room}>
+        <canvas ref={canvas} aria-label="Your picture" style={styles.canvas} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
+      </div>
+      <TextInput label="Message with the picture" isLabelHidden value={caption} onChange={v => setCaption(v.slice(0, 1000))} onEnter={() => void (room.aiFirst ? showAi() : canSend && sendIt())} placeholder="Say something about it (optional)" />
       <Text type="supporting" color="secondary">
         {note ?? (secret ? `The message looks like it has ${secret}. Leave it out.` : "CrewSync can't check a picture for passwords or keys. Look it over before you send it.")}
       </Text>
-      <HStack gap={2} wrap="wrap">
-        <Button label={toName ? `Send privately to ${toName}` : 'Send to the room'} variant="primary" isDisabled={!img || isBusy || !room.canSend || !!secret} onClick={() => void sendIt()} />
-        <Button label="Show my AI" isDisabled={!img || isBusy} onClick={() => void showAi()} />
-        <Button label="Cancel" variant="ghost" onClick={onClose} />
+      <HStack gap={2} wrap="wrap" style={styles.whole}>
+        {room.aiFirst && toAi}
+        <Button label={toName ? `Send privately to ${toName}` : 'Send to the room'} variant={room.aiFirst ? 'secondary' : 'primary'} isDisabled={!canSend} onClick={() => void sendIt()} />
+        {!room.aiFirst && toAi}
+        <Button label={left ? 'Skip this one' : 'Cancel'} variant="ghost" onClick={onClose} />
       </HStack>
     </VStack>
   );
 }
 
-/** "Add a picture" by the message box. Pasting a picture while you are in the chat opens it too. */
+const READABLE = /^image\/(png|jpeg|webp|gif|bmp)$/;
+const MOST_AT_ONCE = 10;
+/** Two message boxes can be on screen (the chat and the floating tray): the newest one takes a paste or a drop. */
+const boxes: symbol[] = [];
+
+/** "Add a picture" by a message box. Pasting pictures or dropping them anywhere in the window opens them too. */
 export function PictureButton(room: Room) {
-  const [src, setSrc] = useState<string | null>(null);
+  const [waiting, setWaiting] = useState<Array<{key: number; src: string}>>([]); // the first one is open
+  const src = waiting[0] ?? null;
+  const next = useRef(0);
+  const setSrc = (s: string) => setWaiting(w => [...w, {key: next.current++, src: s}]);
   const [note, setNote] = useState<string | null>(null);
+  const [isOver, setIsOver] = useState(false);
   const isOpen = useRef(false);
   isOpen.current = !!src;
   const isOn = picturesOn();
-  const open = (file: File | undefined) => {
-    if (!file || !/^image\/(png|jpeg|webp|gif|bmp)$/.test(file.type)) return false;
-    const reader = new FileReader();
-    reader.onload = () => setSrc(String(reader.result));
-    reader.readAsDataURL(file);
-    return true;
+  const open = async (files: File[]) => {
+    const good = files.filter(f => READABLE.test(f.type)).slice(0, MOST_AT_ONCE);
+    setNote(good.length < files.length ? (files.length > MOST_AT_ONCE ? `Only the first ${MOST_AT_ONCE} pictures were added.` : 'Only PNG, JPG, WebP, GIF and BMP pictures can be added here.') : null);
+    for (const f of good) {
+      await new Promise<void>(done => {
+        const reader = new FileReader();
+        reader.onload = () => setSrc(String(reader.result));
+        reader.onloadend = () => done();
+        reader.readAsDataURL(f);
+      });
+    }
   };
   useEffect(() => {
     if (!isOn) return;
+    const me = Symbol('message box');
+    boxes.push(me);
+    const isMine = (e: Event) => boxes.at(-1) === me && !isOpen.current && !e.defaultPrevented && !document.querySelector('dialog[open]');
     const paste = (e: ClipboardEvent) => {
       const inTerminal = e.target instanceof Element && !!e.target.closest('.xterm');
-      if (inTerminal || isOpen.current) return;
-      const file = [...(e.clipboardData?.files ?? [])].find(f => f.type.startsWith('image/'));
-      if (file && open(file)) e.preventDefault();
+      const files = [...(e.clipboardData?.files ?? [])].filter(f => f.type.startsWith('image/'));
+      if (inTerminal || !files.length || !isMine(e)) return;
+      e.preventDefault();
+      void open(files);
+    };
+    const over = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes('Files') || !isMine(e)) return;
+      e.preventDefault(); // says that it may be dropped here
+      e.dataTransfer.dropEffect = 'copy';
+      setIsOver(true);
+    };
+    const leave = (e: DragEvent) => !e.relatedTarget && setIsOver(false);
+    const drop = (e: DragEvent) => {
+      setIsOver(false);
+      const files = [...(e.dataTransfer?.files ?? [])];
+      if (!files.length || !isMine(e)) return;
+      e.preventDefault();
+      void open(files);
     };
     document.addEventListener('paste', paste);
-    return () => document.removeEventListener('paste', paste);
+    document.addEventListener('dragover', over);
+    document.addEventListener('dragleave', leave);
+    document.addEventListener('drop', drop);
+    return () => {
+      boxes.splice(boxes.indexOf(me), 1);
+      document.removeEventListener('paste', paste);
+      document.removeEventListener('dragover', over);
+      document.removeEventListener('dragleave', leave);
+      document.removeEventListener('drop', drop);
+    };
   }, [isOn]);
   if (!isOn) return null;
   const take = async (from: 'clipboard' | 'app' | 'screen', none: string) => {
@@ -263,8 +318,8 @@ export function PictureButton(room: Room) {
     else setNote(none);
   };
   const choose = () => {
-    const input = Object.assign(document.createElement('input'), {type: 'file', accept: 'image/png,image/jpeg,image/webp'});
-    input.onchange = () => open(input.files?.[0]);
+    const input = Object.assign(document.createElement('input'), {type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,image/bmp', multiple: true});
+    input.onchange = () => void open([...(input.files ?? [])]);
     input.click();
   };
   return (
@@ -276,7 +331,7 @@ export function PictureButton(room: Room) {
             {label: 'Paste from the clipboard', onClick: () => void take('clipboard', 'There is no picture on the clipboard.')},
             {label: 'Screenshot of my screen', onClick: () => void take('screen', "The screen couldn't be captured.")},
             {label: 'Screenshot of the Browser tab', onClick: () => void take('app', 'Open your app in the Browser tab first.')},
-            {label: 'Choose a file…', onClick: choose},
+            {label: 'Choose files…', onClick: choose},
           ]}
         />
       </HStack>
@@ -285,14 +340,21 @@ export function PictureButton(room: Room) {
           {note}
         </Text>
       )}
-      <Dialog isOpen={!!src} onOpenChange={o => !o && setSrc(null)} width={900} padding={5}>
-        {src && <Editor key={src} src={src} onClose={() => setSrc(null)} {...room} />}
+      {isOver && (
+        <div style={styles.drop}>
+          <Card padding={6}>
+            <Text weight="semibold">Drop your pictures to add them</Text>
+          </Card>
+        </div>
+      )}
+      <Dialog isOpen={!!src} onOpenChange={o => !o && setWaiting([])} width={900} maxHeight="92dvh" padding={5} purpose="form">
+        {src && <Editor key={src.key} src={src.src} left={waiting.length - 1} onClose={() => setWaiting(w => w.slice(1))} {...room} />}
       </Dialog>
     </VStack>
   );
 }
 
-function ChatPicture({id, caption, message, state, myId}: {id: string; caption: string; message: ChatMessage; state: RoomState | null; myId: string | undefined}) {
+export function ChatPicture({id, caption, message, state, myId}: {id: string; caption: string; message: Pick<ChatMessage, 'by' | 'to'>; state: RoomState | null; myId: string | undefined}) {
   const [got, setGot] = useState<{src: string; path: string} | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isOpen, setIsOpen] = useState(false);

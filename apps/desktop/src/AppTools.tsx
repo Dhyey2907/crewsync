@@ -12,6 +12,7 @@ import type {BrowserState, Speed, Styles} from '../electron/browser';
 import type {LinkProblem, LinkReport} from '../electron/link-check';
 import type {TextFound} from '../electron/source-edit';
 import DemoVideo from './DemoVideo';
+import {ManyVisitors, PretendVisitor} from './VisitorTools';
 import {useLaptopSettings} from './Look';
 
 type Tool = 'words' | 'tune' | 'speed' | 'video';
@@ -236,6 +237,7 @@ export function useAppTools(o: {view: BrowserState | null; state: RoomState | nu
   const [report, setReport] = useState<Extract<LinkReport, {ok: true}> | null>(null);
   const [isChecking, setIsChecking] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
+  const [visit, setVisit] = useState<{what: 'one' | 'many'; url: string} | null>(null);
   const {view} = o;
   const mine = view?.url && !view.error && !view.sharedFrom ? view.url : null;
 
@@ -253,7 +255,8 @@ export function useAppTools(o: {view: BrowserState | null; state: RoomState | nu
     if (s && !s.slowNet) window.crewsync.appTools.speed('normal');
     if (s && !s.linkCheck) void window.crewsync.appTools.stopLinks();
     if (isOff) (setTool(null), setIsRecording(false));
-  }, [isOff, s?.textEdit, s?.slowNet, s?.linkCheck]);
+    if (s && !(visit?.what === 'one' ? s.pretendUser : s.manyVisitors)) setVisit(null);
+  }, [isOff, s?.pretendUser, s?.manyVisitors, s?.textEdit, s?.slowNet, s?.linkCheck]);
 
   const open = (t: Tool | null) => {
     setIsRecording(false);
@@ -288,6 +291,8 @@ export function useAppTools(o: {view: BrowserState | null; state: RoomState | nu
   const isBusy = !mine || !!view?.devices || isRecording;
   const items: Item[] = !s ? [] : [
     ...(s.linkCheck ? [{label: isChecking ? 'Stop the link check' : 'Find broken links', isDisabled: !mine, onClick: () => (isChecking ? void window.crewsync.appTools.stopLinks() : void check())}] : []),
+    ...(s.pretendUser ? [{label: 'Pretend visitor', isDisabled: !mine, onClick: () => setVisit({what: 'one', url: mine!})}] : []),
+    ...(s.manyVisitors ? [{label: 'Many visitors', isDisabled: !mine, onClick: () => setVisit({what: 'many', url: mine!})}] : []),
     ...(s.textEdit ? [{label: 'Change words', isDisabled: isBusy, onClick: () => open('words')}] : []),
     ...(s.tuner ? [{label: 'Colours and fonts', isDisabled: isBusy, onClick: () => open('tune')}] : []),
     ...(s.slowNet ? [{label: 'Slow internet', isDisabled: !mine || isRecording, onClick: () => open('speed')}] : []),
@@ -310,6 +315,12 @@ export function useAppTools(o: {view: BrowserState | null; state: RoomState | nu
         {tool === 'speed' && <SlowNet view={view!} />}
       </>
     ) : null,
-    dialog: report && <LinksDialog report={report} onClose={() => setReport(null)} toBoard={o.state && o.canSend ? toBoard : null} give={give} />,
+    dialog: report ? (
+      <LinksDialog report={report} onClose={() => setReport(null)} toBoard={o.state && o.canSend ? toBoard : null} give={give} />
+    ) : visit?.what === 'one' ? (
+      <PretendVisitor url={visit.url} onClose={() => setVisit(null)} state={o.state} canSend={o.canSend} send={o.send} give={give} />
+    ) : visit ? (
+      <ManyVisitors url={visit.url} onClose={() => setVisit(null)} state={o.state} canSend={o.canSend} send={o.send} give={give} />
+    ) : null,
   };
 }

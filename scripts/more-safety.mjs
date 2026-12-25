@@ -43,7 +43,7 @@ check('The AI thinks it through without changing anything', await until(() => /L
 
 // ---- errors ----
 await tab('Browser');
-await btn(ana, 'Start the app').click();
+await btn(ana, 'Start project').click();
 check('Errors of the running app are collected', await sees(ana, '2 errors', 25000));
 await inPage(ana, "for (let i = 0; i < 5; i++) console.error('Price missing?', 'Goa')");
 await btn(ana, '2 errors').click();

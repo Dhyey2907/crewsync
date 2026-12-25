@@ -1,4 +1,4 @@
-// Milestone 9: online/offline notices, AI chat backups, splitting work, usage.
+// Milestone 9: online/offline notices, AI chat backups, usage. Splitting work is in SplitWork.tsx.
 import {useEffect, useRef, useState} from 'react';
 import {VStack, HStack} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
@@ -14,6 +14,7 @@ import {followModel, isFromIssue, issuePrompt, lendOf, type ClientMessage, type 
 const time = (t: number) => new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
 
 export {ChatPanel} from './ChatPanel';
+export {SplitWorkButton} from './SplitWork';
 
 // ---------- online and offline notices ----------
 
@@ -82,82 +83,6 @@ export function BackupNotices({state, myId}: {state: RoomState; myId: string | u
         </VStack>
       </Dialog>
     </VStack>
-  );
-}
-
-// ---------- splitting work ----------
-
-export function SplitWorkButton({state, myId, canSend, send}: {state: RoomState; myId: string; canSend: boolean; send: (m: ClientMessage) => boolean}) {
-  const [isOpen, setIsOpen] = useState(false);
-  const [goal, setGoal] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [tasks, setTasks] = useState<Array<{person: string; task: string; why: string}> | null>(null);
-  const people = state.members.filter(m => !m.hasLeft);
-  const byName = (n: string) => people.find(m => m.name.toLowerCase() === n.trim().toLowerCase()) ?? people.find(m => m.name.toLowerCase().startsWith(n.trim().toLowerCase()));
-
-  const split = async () => {
-    setBusy(true);
-    setError(null);
-    setTasks(null);
-    const r = await window.crewsync.splitWork(goal);
-    setBusy(false);
-    if (r.ok && r.tasks) setTasks(r.tasks);
-    else setError(r.error ?? 'Could not split the work');
-  };
-
-  const sendAll = () => {
-    for (const t of tasks ?? []) {
-      const m = byName(t.person);
-      if (!m) continue;
-      if (m.id === myId) send({type: 'set_task', task: t.task, files: []});
-      else send({type: 'handoff', to: m.id, task: t.task, done: `Not started yet. Split from the goal: ${goal}`, next: t.why ? `${t.task}. ${t.why}` : t.task, files: []});
-    }
-    send({type: 'chat', text: `Split "${goal}": ${(tasks ?? []).map(t => `${t.person}: ${t.task}`).join('; ')}`});
-    setIsOpen(false);
-    setGoal('');
-    setTasks(null);
-  };
-
-  return (
-    <>
-      <Button label="Split work" size="sm" isDisabled={!canSend || people.length < 2} onClick={() => setIsOpen(true)} />
-      <Dialog isOpen={isOpen} onOpenChange={setIsOpen} width={620} padding={6} purpose="form">
-        <VStack gap={4}>
-          <Heading level={3}>Split new work</Heading>
-          <Text color="secondary">
-            Say what the team should build next. Your AI reads the room and gives each person one task. Each friend gets theirs as a handoff
-            they can take over or turn down; nothing starts until they do.
-          </Text>
-          <TextInput label="What to build" value={goal} onChange={v => (setGoal(v), setTasks(null))} onEnter={() => goal.trim() && void split()} />
-          {error && <Text color="secondary">{error}</Text>}
-          {busy && <Text color="secondary">Your AI is splitting the work…</Text>}
-          {tasks && (
-            <List hasDividers>
-              {tasks.map((t, i) => (
-                <ListItem
-                  key={i}
-                  startContent={<Avatar name={t.person} size="sm" tooltip={false} />}
-                  label={<Text weight="semibold">{`${t.person}: ${t.task}`}</Text>}
-                  description={<Text type="supporting" color="secondary">{byName(t.person) ? t.why : `${t.why} (nobody called ${t.person} is in the room)`}</Text>}
-                />
-              ))}
-            </List>
-          )}
-          <HStack gap={2}>
-            {tasks ? (
-              <>
-                <Button label="Send to everyone" variant="primary" onClick={sendAll} />
-                <Button label="Try again" onClick={() => void split()} />
-              </>
-            ) : (
-              <Button label="Split it" variant="primary" isDisabled={!goal.trim() || busy} onClick={() => void split()} />
-            )}
-            <Button label="Cancel" variant="ghost" onClick={() => setIsOpen(false)} />
-          </HStack>
-        </VStack>
-      </Dialog>
-    </>
   );
 }
 

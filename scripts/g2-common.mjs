@@ -146,21 +146,26 @@ export async function tool(who, name, args = {}) {
 }
 
 // A stand-in for Claude Code: writes down what is typed into it.
-const BIN = `${ROOT}/test-folders/layout-bin`;
 /** The environment that finds the stand-in first. */
-export function standIn() {
+export function standIn({name = 'layout-bin', ask = '', onLine = ''} = {}) {
+  // `ask` is code that answers a "claude -p" question (in q); `onLine` runs for each line typed (in line).
+  const BIN = `${ROOT}/test-folders/${name}`;
   mkdirSync(BIN, {recursive: true});
 writeFileSync(`${BIN}/fake.mjs`, `import {appendFileSync} from 'node:fs';
 const log = t => appendFileSync(process.env.CREWSYNC_HOME + '/typed.txt', t + '\\n');
+if (process.argv[2] === '--version') { console.log('2.1.358 (Claude Code)'); process.exit(); }
+if (process.argv[2] === 'auth') { console.log('{"loggedIn": true}'); process.exit(); }
+const fs = await import('node:fs');
+if (process.argv[2] === '-p') { let long = ''; for await (const d of process.stdin) long += d; const q = process.argv[3].startsWith('--') ? long : process.argv[3]; log('ASK ' + q.replace(/\\n/g, ' ')); const say = t => { console.log(JSON.stringify({result: t})); process.exit(); }; ${ask}; say('no answer'); }
 log('START ' + process.cwd() + ' ' + process.argv.slice(2).join(' '));
 console.log('stand-in AI is ready');
 let line = '';
 process.stdin.setRawMode?.(true);
-process.stdin.on('data', d => { for (const c of d.toString()) if (c === '\\r' || c === '\\n') { log('LINE ' + line); console.log('> ' + line); line = ''; } else line += c; });
+process.stdin.on('data', d => { for (const c of d.toString()) if (c === '\\r' || c === '\\n') { log('LINE ' + line); console.log('> ' + line); { ${onLine} } line = ''; } else line += c; });
 `);
 writeFileSync(`${BIN}/claude.cmd`, `@"${process.execPath}" "%~dp0fake.mjs" %*\r\n`);
 const pathName = Object.keys(process.env).find(k => k.toLowerCase() === 'path');
-return {[pathName]: BIN.replace(/\//g, '\\') + delimiter + process.env[pathName]};
+return {CREWSYNC_CLAUDE: `${BIN}/fake.mjs`, [pathName]: BIN.replace(/\//g, '\\') + delimiter + process.env[pathName]};
 }
 export const typed = who => { try { return readFileSync(`${ROOT}/test-folders/${who}/home/typed.txt`, 'utf8'); } catch { return ''; } };
 /** To one's own AI. The classic layout has its terminal in sight already. */

@@ -10,6 +10,7 @@ import {existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, wa
 import {connect, createServer, type Server} from 'node:net';
 import {tmpdir} from 'node:os';
 import {basename, join, resolve} from 'node:path';
+import {readCapture, type Capture} from './capture-note';
 import {cleanSummary, emptySummary, type Summary} from './summary';
 
 export type OpenProject = {key: string; dir: string; here: boolean; visible: boolean; startedAt: number; summary: Summary};
@@ -20,7 +21,7 @@ export type ProjectsView = {
   spentElsewhere: number;
 };
 export type Entry = {pid: number; dir: string; pipe: string; token: string; startedAt: number; visible: boolean; summary: Summary};
-export type Command = {cmd: 'ping'} | {cmd: 'show'} | {cmd: 'quit'} | {cmd: 'link'; link: string};
+export type Command = {cmd: 'ping'} | {cmd: 'show'} | {cmd: 'quit'} | {cmd: 'link'; link: string} | {cmd: 'capture'; capture: Capture};
 
 /** The same folder always gets the same key, however its path was typed. */
 export const projectKey = (dir: string) => createHash('sha1').update(process.platform === 'win32' ? resolve(dir).toLowerCase() : resolve(dir)).digest('hex').slice(0, 12);
@@ -149,10 +150,12 @@ export class OpenProjects {
   /** Only another CrewSync of this person can read the token, so only it can send commands. */
   private parse(line: string): Command | null {
     try {
-      const m = JSON.parse(line) as {token?: string; cmd?: string; link?: string};
+      const m = JSON.parse(line) as {token?: string; cmd?: string; link?: string; capture?: unknown};
       if (m.token !== this.me.token) return null;
       if (m.cmd === 'ping' || m.cmd === 'show' || m.cmd === 'quit') return {cmd: m.cmd};
       if (m.cmd === 'link' && typeof m.link === 'string') return {cmd: 'link', link: m.link};
+      const capture = m.cmd === 'capture' ? readCapture(m.capture) : null;
+      if (capture) return {cmd: 'capture', capture};
     } catch {
       // not a command
     }

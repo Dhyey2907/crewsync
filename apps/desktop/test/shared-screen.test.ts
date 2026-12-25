@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import xterm from '@xterm/xterm';
 import type {Terminal} from '@xterm/xterm';
+import {terminalEnd} from '@crewsync/shared';
 import {isCovered, secretSpans, SharedScreen} from '../src/sharedScreen';
 
 const LIMIT = 16_000;
@@ -138,4 +139,60 @@ test('random output: the copy always matches', async () => {
       else assert.equal(text(x.theirs, false), text(x.mine, false), `round ${round}, step ${i}, ${JSON.stringify(d)}`);
     }
   }
+});
+
+test('someone who comes in late sees the whole screen, also the parts that did not change for a long time', async () => {
+  const x = pair(80, 24);
+  await x.out('\x1b[2J\x1b[HTHE TITLE THAT NEVER CHANGES\r\nsecond line');
+  let kept = '';
+  let seen = x.wire.length;
+  for (let i = 0; i < 300; i++) {
+    await x.out(`\x1b[10;1Hstep ${i} ${'='.repeat(50 + (i % 20))}\x1b[K`);
+    kept = terminalEnd(kept + x.wire.slice(seen));
+    seen = x.wire.length;
+  }
+  assert.ok(x.wire.length > 40_000, 'more than the room keeps');
+  const late = new xterm.Terminal({cols: 100, rows: 30, scrollback: 5000, windowOptions: {setWinSizeChars: true}});
+  late.parser.registerCsiHandler({final: 't'}, p => (p[0] === 8 && late.resize(p[2] as number, p[1] as number), true));
+  await write(late, kept);
+  assert.match(text(late), /THE TITLE THAT NEVER CHANGES/);
+  assert.match(text(late), /step 299/);
+});
+
+test('what was on a full-screen program before sharing began stays private, however much follows', async () => {
+  const mine = new xterm.Terminal({cols: 80, rows: 24});
+  await write(mine, 'PRIVATE IN THE SHELL\r\n$ vim\x1b[?1049h\x1b[HPRIVATE FROM BEFORE');
+  const screen = new SharedScreen(mine, LIMIT, true);
+  let wire = '';
+  for (let i = 0; i < 300; i++) {
+    await write(mine, `\x1b[10;1Hstep ${i} ${'='.repeat(50 + (i % 20))}\x1b[K`);
+    wire += screen.update().join('');
+  }
+  await write(mine, '\x1b[?1049l'); // the program closes: the shell from before is back
+  wire += screen.update().join('');
+  await write(mine, '\r\n$ npm test\r\n');
+  wire += screen.update().join('');
+  assert.doesNotMatch(wire, /PRIVATE/);
+  assert.match(wire, /npm test/);
+});
+
+test('the same in a plain terminal: earlier lines stay private, and lines that were already shown stay shown', async () => {
+  const mine = new xterm.Terminal({cols: 80, rows: 24, scrollback: 1000});
+  await write(mine, 'PRIVATE ONE\r\nPRIVATE TWO\r\nPRIVATE THREE\r\n$ ');
+  const screen = new SharedScreen(mine, LIMIT, true);
+  await write(mine, '\x1b[2;1HSHOWN LATER\x1b[K\x1b[5;1H');
+  let wire = screen.update().join('');
+  for (let i = 0; i < 300; i++) {
+    await write(mine, `\x1b[10;1Hstep ${i} ${'='.repeat(50 + (i % 20))}\x1b[K`);
+    wire += screen.update().join('');
+  }
+  mine.resize(9, 24); // breaks the old lines into pieces
+  wire += screen.update().join('');
+  mine.resize(80, 24);
+  wire += screen.update().join('');
+  assert.doesNotMatch(readable(wire), /PRIVATE|TWO|THREE|RIVAT/);
+  const theirs = new xterm.Terminal({cols: 80, rows: 24});
+  await write(theirs, wire);
+  assert.match(text(theirs), /step 299/);
+  assert.match(text(theirs), /SHOWN LATER/);
 });

@@ -2,7 +2,7 @@
 // Calls and screens go straight between laptops: the room only passes along how to connect, and keeps nothing.
 
 /** Something one AI was taught, that every AI in the room can look up. */
-import {isMore, parseMore, type MoreMessage, type AiPlan, type Told} from './more';
+import {isMore, parseMore, type MoreMessage, type AiPlan, type Swap, type Told} from './more';
 import {isPictureId} from './pictures';
 
 export type Skill = {id: string; title: string; text: string; by: string; at: number};
@@ -21,7 +21,7 @@ export type Stroke = {
 };
 /** A logo or picture for every AI in the room. `id` names its content; the picture itself goes from laptop to laptop. */
 export type ShelfImage = {id: string; name: string; by: string; at: number};
-export type ExtrasState = {skills?: Skill[]; lends?: Lend[]; tour?: Tour; drawing?: Stroke[]; shelf?: ShelfImage[]; plans?: AiPlan[]; told?: Told[]};
+export type ExtrasState = {skills?: Skill[]; lends?: Lend[]; tour?: Tour; drawing?: Stroke[]; shelf?: ShelfImage[]; plans?: AiPlan[]; told?: Told[]; swaps?: Swap[]};
 
 export const SKILL_LIMIT = 20;
 export const SHELF_LIMIT = 30;

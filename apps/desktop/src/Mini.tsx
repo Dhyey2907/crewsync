@@ -93,7 +93,7 @@ export function MiniCrew() {
     return () => ro.disconnect();
   }, []);
   return (
-    <StackItem style={{height: '100vh', overflow: 'auto'}}>
+    <StackItem style={{height: '100vh', overflow: 'auto', background: 'var(--color-background-body)'}}>
       <VStack ref={box} gap={2} padding={3}>
         {projects.map((p, i) => (
           <VStack key={p.key} gap={2}>

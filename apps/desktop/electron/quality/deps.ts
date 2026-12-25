@@ -35,6 +35,24 @@ export function depChanges(base: Deps, now: Deps): DepChange[] {
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** The project's own package.json and those one or two folders down (workspaces). */
+export function packageFiles(project: string): string[] {
+  const out: string[] = [];
+  const look = (dir: string, depth: number) => {
+    if (existsSync(join(project, dir, 'package.json'))) out.push(dir ? `${dir}/package.json` : 'package.json');
+    if (depth === 0) return;
+    try {
+      for (const e of readdirSync(join(project, dir), {withFileTypes: true})) {
+        if (e.isDirectory() && !SKIP.has(e.name) && !e.name.startsWith('.')) look(dir ? `${dir}/${e.name}` : e.name, depth - 1);
+      }
+    } catch {
+      // a folder that can't be read
+    }
+  };
+  look('', 2);
+  return out.slice(0, 40);
+}
+
 export class DepGuard {
   private base: Record<string, Deps>;
   private now: Record<string, Deps> = {};
@@ -61,20 +79,7 @@ export class DepGuard {
 
   /** The project's own package.json and those one or two folders down (workspaces). */
   private packageFiles(): string[] {
-    const out: string[] = [];
-    const look = (dir: string, depth: number) => {
-      if (existsSync(join(this.project, dir, 'package.json'))) out.push(dir ? `${dir}/package.json` : 'package.json');
-      if (depth === 0) return;
-      try {
-        for (const e of readdirSync(join(this.project, dir), {withFileTypes: true})) {
-          if (e.isDirectory() && !SKIP.has(e.name) && !e.name.startsWith('.')) look(dir ? `${dir}/${e.name}` : e.name, depth - 1);
-        }
-      } catch {
-        // a folder that can't be read
-      }
-    };
-    look('', 2);
-    return out.slice(0, 40);
+    return packageFiles(this.project);
   }
 
   /** Look again. The first look at a file is its starting point; a version both sides have becomes the new one. */

@@ -20,7 +20,7 @@ export function MentionText({text, members, myId}: {text: string; members: Membe
     );
     at = m.end;
   }
-  return <Text>{[...parts, text.slice(at)]}</Text>;
+  return <Text style={{whiteSpace: 'pre-wrap'}}>{[...parts, text.slice(at)]}</Text>;
 }
 
 /** While you type "@be", the people it could be. Choosing one finishes the name. */

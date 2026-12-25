@@ -2,7 +2,7 @@
 import {setBridge} from './bridge';
 import {
   LOG_LIMIT,
-  TERM_BUFFER_LIMIT,
+  terminalEnd,
   looksSecret,
   MAX_CLAIM_MINUTES,
   normalizePath,
@@ -90,6 +90,7 @@ export class RoomCore {
         delete t.owner;
       }
     }
+    for (const s of this.state.extras?.swaps ?? []) if (s.state === 'waiting' && (s.from === id || s.to === id)) Object.assign(s, {state: 'no', answeredAt: now});
     forgetMember(this.state, id);
     this.terms.delete(id);
     delete this.state.backups![id];
@@ -170,7 +171,7 @@ export class RoomCore {
       delete this.state.teamwork?.leavings?.[msg.member.id]; // they are back
       if (existing) {
         if (existing.hasLeft) this.log(msg.member.id, 'joined the room again', now);
-        Object.assign(existing, {name: msg.member.name, agent: msg.member.agent, online: true, lastSeen: now, hasLeft: false});
+        Object.assign(existing, {name: msg.member.name, agent: msg.member.agent, ...(msg.member.system ? {system: msg.member.system} : {}), online: true, lastSeen: now, hasLeft: false});
       } else {
         this.state.members.push({...msg.member, task: null, files: [], online: true, lastSeen: now});
         this.log(msg.member.id, 'joined the room', now);
@@ -369,7 +370,7 @@ export class RoomCore {
         const secret = looksSecret(`${msg.title}\n${msg.detail ?? ''}`);
         if (secret) return {replies: [{to: 'sender', msg: {type: 'error', message: `Not added: it looks like it contains ${secret}.`}}], memberId};
         if (this.state.board!.some(t => t.status !== 'done' && sameIssue(t.issue, msg.issue))) return {replies: [{to: 'sender', msg: {type: 'error', message: 'That issue is already on the board'}}], memberId};
-        this.state.board!.push({id: newId(now), title: msg.title, kind: msg.kind, status: 'todo', by: memberId, at: now, ...(msg.detail ? {detail: msg.detail} : {}), ...(msg.role ? {role: msg.role} : {}), ...(msg.issue ? {issue: msg.issue} : {}), ...(msg.model ? {model: msg.model} : {}), ...(msg.small ? {small: true} : {})});
+        this.state.board!.push({id: newId(now), title: msg.title, kind: msg.kind, status: 'todo', by: memberId, at: now, ...(msg.detail ? {detail: msg.detail} : {}), ...(msg.role ? {role: msg.role} : {}), ...(msg.issue ? {issue: msg.issue} : {}), ...(msg.model ? {model: msg.model} : {}), ...(msg.small ? {small: true} : {}), ...(msg.fixes && this.state.board!.some(t => t.id === msg.fixes && t.status === 'done') ? {fixes: msg.fixes} : {})});
         // Done items go first when the board is full; open ones are kept.
         while (this.state.board!.length > BOARD_LIMIT) {
           const i = this.state.board!.findIndex(t => t.status === 'done');
@@ -412,7 +413,9 @@ export class RoomCore {
         if (msg.type === 'board_done') {
           countFinished(this.state, t, now);
           if (msg.result && !looksSecret(msg.result)) t.result = msg.result;
+          if (msg.proof && !(msg.proof.text && looksSecret(msg.proof.text))) t.proof = msg.proof;
           t.status = 'done';
+          if (owner) t.agent = owner.agent;
           t.doneAt = now;
           this.log(memberId, `finished: ${t.title}`, now);
         } else {
@@ -514,6 +517,8 @@ export class RoomCore {
       case 'plan_remove':
       case 'told_add':
       case 'told_remove':
+      case 'swap_ask':
+      case 'swap_answer':
       case 'skill_remove':
       case 'lend_start':
       case 'lend_stop':
@@ -537,7 +542,7 @@ export class RoomCore {
       }
       case 'term': {
         const buf = (this.terms.get(memberId) ?? '') + msg.data;
-        this.terms.set(memberId, buf.length > TERM_BUFFER_LIMIT ? buf.slice(-TERM_BUFFER_LIMIT) : buf);
+        this.terms.set(memberId, terminalEnd(buf));
         return {replies: [{to: 'others', msg: {type: 'term', from: memberId, data: msg.data}}], memberId};
       }
       case 'term_stop': {

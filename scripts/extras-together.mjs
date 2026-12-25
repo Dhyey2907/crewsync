@@ -97,7 +97,7 @@ check('Removed: gone from both', await until(() => kept().length === 0));
 // ---- devices ----
 await toAi(ana);
 await btn(ana, 'Browser').click();
-await btn(ana, 'Start the app').click();
+await btn(ana, 'Start project').click();
 await until(async () => (await inPage(ana, 'document.title')) === 'Trip planner', 30000);
 const more = async name => { await btn(ana, 'More').click(); await ana.win.getByRole('menuitem', {name}).click(); };
 await more('Phone and tablet side by side');

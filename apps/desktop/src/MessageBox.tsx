@@ -5,10 +5,14 @@ import {ChatComposer} from '@astryxdesign/core/Chat';
 import {Selector} from '@astryxdesign/core/Selector';
 import {HStack, VStack} from '@astryxdesign/core/Layout';
 import {Switch} from '@astryxdesign/core/Switch';
-import {looksSecret, type ClientMessage, type RoomState} from '@crewsync/shared';
+import {looksSecret, systemName, type ClientMessage, type RoomState} from '@crewsync/shared';
 import {Text} from '@astryxdesign/core/Text';
 import {useLaptopSettings} from './Look';
 import FloatingTray, {FloatButton} from './FloatingTray';
+import {aiProgress} from './aiTalk';
+import {Button} from '@astryxdesign/core/Button';
+import {goTo} from './jump';
+import {PictureButton} from './Pictures';
 
 const MINE = 'mine';
 
@@ -29,6 +33,7 @@ export default function MessageBox(props: {
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [isTyping, setIsTyping] = useState(false);
+  const [askedAt, setAskedAt] = useState<string | null>(null); // the newest message there was when an AI was asked from here
   const others = (props.state?.members ?? []).filter(m => m.id !== props.myId && !m.hasLeft);
   // Someone who left can't be the one it goes to.
   const target = to === MINE || to === 'all' || others.some(m => to === m.id || to === `ai:${m.id}`) ? to : MINE;
@@ -36,6 +41,11 @@ export default function MessageBox(props: {
   const isWorking = ai === 'thinking' || ai === 'working';
   const secret = target === MINE ? null : looksSecret(draft);
   const nameOf = (id: string) => others.find(m => m.id === id)?.name ?? id;
+
+  // What became of the last thing you asked a teammate's AI from here, and its answer once it comes.
+  const chat = props.state?.chat ?? [];
+  const asked = askedAt === null ? undefined : chat.slice(chat.findIndex(c => c.id === askedAt) + 1).findLast(c => c.by === props.myId && c.forAi && !c.ai);
+  const answer = asked && chat.findLast(c => c.thread === (asked.thread ?? asked.id) && c.by === asked.forAi && c.ai);
 
   // The tray floats over pages where the line above the terminal is out of sight, so it says it itself.
   const say = (text: string) => {
@@ -61,7 +71,8 @@ export default function MessageBox(props: {
     const message: ClientMessage = target === 'all' ? {type: 'chat', text} : target.startsWith('ai:') ? {type: 'chat', text, forAi: target.slice(3)} : {type: 'chat', text, to: target};
     if (!props.canSend || !props.send(message)) return setError('Not sent: the room is not connected.');
     setDraft('');
-    say(target === 'all' ? 'Sent to everyone. It is in Chat.' : target.startsWith('ai:') ? `Sent to ${nameOf(target.slice(3))}'s AI. The answer comes in Chat.` : `Sent to ${nameOf(target)} only. It is in Chat.`);
+    setAskedAt(target.startsWith('ai:') ? (chat.at(-1)?.id ?? '') : null);
+    say(target === 'all' ? 'Sent to everyone. It is in Chat.' : target.startsWith('ai:') ? `Sent to ${nameOf(target.slice(3))}'s AI. The answer comes here and in Chat.` : `Sent to ${nameOf(target)} only. It is in Chat.`);
   };
 
   const placeholder = target === MINE ? 'Message your AI' : target === 'all' ? 'Message everyone in the room' : target.startsWith('ai:') ? `Message ${nameOf(target.slice(3))}'s AI` : `Message ${nameOf(target)}, only they see it`;
@@ -86,16 +97,25 @@ export default function MessageBox(props: {
               onChange={v => setTo(v ?? MINE)}
               options={[
                 {value: MINE, label: 'Your AI', description: 'Typed into your terminal'},
-                ...others.map(m => ({value: `ai:${m.id}`, label: `${m.name}'s AI`, description: `The room can read it. Runs if ${m.name} allows it`})),
+                ...others.map(m => ({value: `ai:${m.id}`, label: `${m.name}'s AI`, description: `${m.system ? `${systemName(m.system)}. ` : ''}The room can read it. Runs if ${m.name} allows it`})),
                 ...others.map(m => ({value: m.id, label: m.name, description: 'Only you and they see it'})),
                 ...(others.length ? [{value: 'all', label: 'Everyone in the room'}] : []),
               ]}
             />
+            <PictureButton state={props.state} myId={props.myId} canSend={props.canSend} send={props.send} to={others.some(m => m.id === target) ? target : ''} aiFirst={target === MINE} />
             {!props.isFloating && <FloatButton onClick={() => props.onFloat(true)} />}
           </HStack>
         }
       />
-      {props.isFloating && note && !error && (
+      {asked && props.state && (
+        <HStack gap={2} vAlign="center">
+          <Text type="supporting" color="secondary" maxLines={2}>
+            {answer ? `${nameOf(asked.forAi!)}'s AI: ${answer.text}` : `${nameOf(asked.forAi!)}'s AI: ${aiProgress(asked, props.state, nameOf(asked.forAi!))}`}
+          </Text>
+          <Button label="Open in Chat" size="sm" variant="ghost" onClick={() => goTo({kind: 'chat', id: (answer ?? asked).id})} />
+        </HStack>
+      )}
+      {props.isFloating && note && !error && !asked && (
         <Text type="supporting" color="secondary">
           {note}
         </Text>

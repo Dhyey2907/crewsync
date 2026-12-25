@@ -44,7 +44,7 @@ type Options = {
 };
 
 /** What may be kept or packed: no secrets, nothing from .gitignore, none of CrewSync's or Git's own folders. */
-class Rules {
+export class Rules {
   private seen = -1;
   private ig: Ignore = ignore();
   constructor(private root: string) {}

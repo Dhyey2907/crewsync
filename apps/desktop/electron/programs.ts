@@ -20,6 +20,9 @@ export function findProgram(name: string, path = process.env.PATH ?? process.env
   return null;
 }
 
+/** Claude Code for a question in the background. The checks name a script that answers in its place. */
+export const claudeProgram = (): string[] => (process.env.CREWSYNC_CLAUDE ? ['node', process.env.CREWSYNC_CLAUDE] : ['claude']);
+
 export type RunResult = {code: number; out: string; err: string; timedOut: boolean};
 export type RunOptions = {cwd: string; env?: Record<string, string | undefined>; input?: string; timeoutMs?: number};
 

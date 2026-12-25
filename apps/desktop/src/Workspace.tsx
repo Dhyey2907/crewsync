@@ -16,7 +16,7 @@ import {Button} from '@astryxdesign/core/Button';
 import {MetadataList, MetadataListItem} from '@astryxdesign/core/MetadataList';
 import {List, ListItem} from '@astryxdesign/core/List';
 import {Icon} from '@astryxdesign/core/Icon';
-import {ArrowsRightLeftIcon, BeakerIcon, MapIcon, PencilIcon, ChevronDownIcon, ChevronUpIcon} from '@heroicons/react/24/outline';
+import {SignalIcon, ArrowsRightLeftIcon, BeakerIcon, MapIcon, PencilIcon, ChevronDownIcon, ChevronUpIcon} from '@heroicons/react/24/outline';
 import {Avatar} from '@astryxdesign/core/Avatar';
 import {StatusDot} from '@astryxdesign/core/StatusDot';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
@@ -41,17 +41,21 @@ import type {CrewsyncConfig} from '../electron/preload';
 import {useRoom, type RoomStatus} from './useRoom';
 import Terminal from './Terminal';
 import NotesPanel from './NotesPanel';
-import WatchTerminal from './WatchTerminal';
+import WatchGrid from './WatchGrid';
 import {HandoffButton, HandoffInbox} from './Handoffs';
 import {aiLine, autoNextOn, BackupNotices, ChatPanel, setAutoNextOn, setTakesSmall, takesSmall, SplitWorkButton, autoWorkPrompt, usageText, useAiWaiting, useAutoNext, useAutoWork, useOnlineNotices, useSpendToday} from './Together';
 import {InviteButton, JoinOrCreate, SharingPanel, WelcomeName} from './RoomAccess';
 import {InviteRule, PersonMenu} from './Team';
+import {AheadNotices, TryAsks} from './ahead/Ahead';
+import {SwapNotices} from './ahead/Swap';
+import {useAhead} from './ahead/useAhead';
+import {CaptureSettings, useCaptures} from './Capture';
 import {Banner} from '@astryxdesign/core/Banner';
 import {TermStore} from './useRoom';
 import {Badge} from '@astryxdesign/core/Badge';
 import {Card} from '@astryxdesign/core/Card';
 import {Grid} from '@astryxdesign/core/Grid';
-import {clashes, TERM_CHUNK_LIMIT, type ClientMessage, type RoomState} from '@crewsync/shared';
+import {clashes, systemName, TERM_CHUNK_LIMIT, type ClientMessage, type RoomState} from '@crewsync/shared';
 import BoardPanel, {SmallFixes} from './BoardPanel';
 import {PlanNotices, RaceNotice, usePlanAnswers, useWatches} from './Plans';
 import {PhoneSettings} from './PhoneSettings';
@@ -61,6 +65,13 @@ import SettingsSection from './SettingsSection';
 import {useMentionNotices} from './Mentions';
 import {useJump, useShown} from './jump';
 import RoomSearch from './RoomSearch';
+import {useServers} from './Servers';
+import {SetupSection} from './Setup';
+import {ConnectionDialog} from './Connection';
+import {askQuote} from './quote';
+import {DevServerSettings, useDevServer} from './DevServer';
+import {starterPrompt} from './starterPrompt';
+import Tour, {TourSettings} from './Tour';
 import {useCrewPhotos} from './photos';
 import {CrewAvatar, StatusLine} from './Profile';
 import {KickoffButton, PendingTemplate} from './Kickoff';
@@ -92,7 +103,7 @@ import {SharedScreen} from './sharedScreen';
 import {CloseDialog, TraySettings, useSummary} from './Mini';
 import {ProjectMenu, ProjectSettings, useProjects} from './Projects';
 import EditorPane, {EditorSettings, useOpenFiles} from './EditorPane';
-import {PairAsk, PairBar, PairRequest, PairSettings, PairTerminal, usePair} from './PairMode';
+import {PairBar, PairRequest, PairSettings, usePair} from './PairMode';
 import {ReplayAsks, ReplayKeepers, ReplayPanel, ReplaySettings, useCrewNow, useReplayView} from './Replay';
 import ClaimsPanel from './ClaimsPanel';
 import ProjectPanel from './ProjectPanel';
@@ -195,40 +206,6 @@ function LiveFeed({state, myId, onLookBack}: {state: RoomState; myId: string | u
   );
 }
 
-function WatchGrid({state, sharers, terms, pair}: {state: RoomState | null; sharers: string[]; terms: TermStore; pair: ReturnType<typeof usePair>}) {
-  const typesIn = pair.mine?.state === 'on' ? pair.mine.id : null;
-  if (!sharers.length) {
-    return (
-      <EmptyState
-        icon={<Icon icon={CommandLineIcon} size="lg" />}
-        title="Nobody is sharing a terminal"
-        description="When someone in the room starts their AI with sharing on, their terminal appears here live."
-      />
-    );
-  }
-  const name = (id: string) => state?.members.find(m => m.id === id)?.name ?? id;
-  return (
-    <Grid columns={{minWidth: 420, max: 2, repeat: 'fit'}} gap={3} style={{padding: 'var(--spacing-3)', height: '100%'}}>
-      {sharers.map(id => (
-        <Card key={id} padding={2} minHeight={360}>
-          <VStack gap={2} height="100%">
-            <HStack gap={2} vAlign="center">
-              <Avatar name={name(id)} size="sm" tooltip={false} />
-              <Text weight="semibold">{name(id)}</Text>
-              <Text type="supporting" color="secondary">
-                {id === typesIn ? 'live, you can type here' : 'live, read-only'}
-              </Text>
-              <StackItem size="fill" />
-              <PairAsk id={id} name={name(id)} view={pair} />
-            </HStack>
-            {id === typesIn ? <PairTerminal from={id} store={terms} /> : <WatchTerminal from={id} store={terms} />}
-          </VStack>
-        </Card>
-      ))}
-    </Grid>
-  );
-}
-
 function seen(m: Member, now: number) {
   if (m.online) return 'Online';
   const min = Math.round((now - m.lastSeen) / 60_000);
@@ -262,7 +239,7 @@ function CrewCards(props: {state: RoomState; members: Member[]; myId: string | u
                 <VStack gap={0.5}>
                   <Text weight="semibold">{m.id === props.myId ? `${m.name} (you)` : m.name}</Text>
                   <Text type="supporting" color="secondary">
-                    {[m.id === props.state.host ? 'Host' : null, m.role ?? null, agentName(m.agent), seen(m, now)].filter(Boolean).join(' · ')}
+                    {[m.id === props.state.host ? 'Host' : null, m.role ?? null, systemName(m.system), agentName(m.agent), seen(m, now)].filter(Boolean).join(' · ')}
                   </Text>
                   <StatusLine member={m} />
                 </VStack>
@@ -382,30 +359,6 @@ export default function Workspace() {
   const reload = useCallback(() => void window.crewsync.config().then(setConfig), []);
   const files = useFiles();
   const guard = useGuard(state, config?.room?.roomId);
-  const [previewOn, setPreviewOn] = useState(false);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  useEffect(() => {
-    const off = window.crewsync.onPreviewUrl(setPreviewUrl);
-    return () => {
-      off();
-    };
-  }, []);
-  // The preview terminal needs a moment to start its shell before the dev script can be typed in.
-  useEffect(() => {
-    if (!previewOn) return;
-    let tries = 0;
-    const t = setInterval(() => {
-      tries++;
-      void window.crewsync.startPreview('preview').then(r => {
-        if (r.ok || tries > 12 || r.error !== 'The preview terminal is not running') {
-          clearInterval(t);
-          setAiMessage(r.ok ? 'Starting the app…' : (r.error ?? 'Could not start the preview'));
-          if (!r.ok) setPreviewOn(false);
-        }
-      });
-    }, 500);
-    return () => clearInterval(t);
-  }, [previewOn]);
   useEffect(() => reload(), [reload]);
 
   const notesWidth = useResizable({defaultSize: 420, minSize: 300, maxSize: 1000});
@@ -426,12 +379,21 @@ export default function Workspace() {
     setAiMessage(text);
     bottomPanel.expand();
   }, [bottomPanel]);
-  const startPreview = () => {
-    bottomPanel.expand();
-    setPreviewUrl(null);
-    setPreviewOn(true);
-    setTermTab('preview');
-  };
+  const dev = useDevServer(config?.projectDir, {
+    show: () => {
+      bottomPanel.expand();
+      setTermTab('preview');
+    },
+    say: setAiMessage,
+    showBrowser: () => browserOn() && setCenterTab('browser'),
+  });
+  const [previewOn, previewUrl] = [dev.isOn, dev.url];
+  const servers = useServers({dir: config?.projectDir, dev, say: setAiMessage, show: setTermTab});
+  const serverTabs = servers.running.map(r => r.terminal).join('\n');
+  useEffect(() => setTermTab(t => (t.startsWith('server:') && !serverTabs.split('\n').includes(t) ? 'mine' : t)), [serverTabs]);
+  useEffect(() => {
+    if (!previewOn) setTermTab(t => (t === 'preview' ? 'mine' : t));
+  }, [previewOn]);
   const [sideSpend, addSideSpend] = useSideSpend();
   const projects = useProjects();
   const openFiles = useOpenFiles();
@@ -466,6 +428,9 @@ export default function Workspace() {
   usePlanAnswers(state, config?.identity?.id, autoSay);
   const watches = useWatches(state, config?.identity?.id, !!laptop?.watching, autoSay);
   const quality = useQuality(state, config?.identity?.id, config?.room, status === 'connected', send);
+  const ahead = useAhead(state, config?.identity?.id, config?.room?.roomId);
+  useCaptures(config?.room?.roomId, status === 'connected', send, setAiMessage);
+  const toAi = (prompt: string, done: string) => void window.crewsync.feedAi('mine', prompt).then(r => autoSay(r.ok ? done : (r.error ?? 'Your AI could not be reached')));
 
   const me = config?.identity;
   const members = (state?.members ?? []).filter(m => !m.hasLeft);
@@ -480,6 +445,34 @@ export default function Workspace() {
     if (!canPair && pair.guest) window.crewsync.pair.stop();
   }, [canPair, pair.guest]);
   useSummary(state, me?.id, config ? projectName : '', aiWaiting, spentHere, pair.guest?.name ?? null);
+
+  const [starterCopied, setStarterCopied] = useState(false);
+  useEffect(() => {
+    if (!starterCopied) return;
+    const t = setTimeout(() => setStarterCopied(false), 4000);
+    return () => clearTimeout(t);
+  }, [starterCopied]);
+  const copyStarter = () =>
+    void navigator.clipboard.writeText(starterPrompt(state, me?.id, projectName, laptop ?? {})).then(
+      () => (setStarterCopied(true), setAiMessage('Starter prompt copied. Paste it into your AI.')),
+      () => setAiMessage('The prompt could not be copied.'),
+    );
+
+  // What your AI is told when it starts here: who is in the room now and how to work with them.
+  const given = laptop?.autoStarter && config?.room && state ? starterPrompt(state, me?.id, projectName, laptop, true) : null;
+  useEffect(() => void (laptop && window.crewsync.keepStarter(given)), [given, !laptop]);
+
+  const [freshing, setFreshing] = useState<string | null>(null);
+  useEffect(() => window.crewsync.onFreshStep(() => setAiMessage('The summary is written. Your AI starts again with a clean session.')), []);
+  const freshStart = (id: string) => {
+    bottomPanel.expand();
+    setFreshing(id);
+    setAiMessage('Your AI is writing down where it is. Its session is only emptied after that.');
+    void window.crewsync.freshStart(id).then(r => {
+      setFreshing(null);
+      setAiMessage(r.ok ? 'Fresh start done. Your AI read its summary and carries on.' : (r.error ?? 'The fresh start did not work'));
+    });
+  };
 
   const activity: Array<{id: View; label: string; icon: typeof UserGroupIcon}> = [
     {id: 'chat', label: 'Chat', icon: ChatBubbleLeftRightIcon},
@@ -529,10 +522,12 @@ export default function Workspace() {
         {view === 'app' && config && (
           <VStack gap={6}>
             <Text color="secondary">For CrewSync on this laptop, in every project.</Text>
-            <SettingsSection id="laptop" title="Look and window" about="Colours, small window, tray">
+            <SettingsSection id="laptop" title="Look and window" about="Colours, text size, small window, quick capture">
               <LookSettings />
               {isNew && <MessageBoxSettings />}
               <TraySettings />
+              <CaptureSettings />
+              <TourSettings />
             </SettingsSection>
             <SettingsSection id="extra-ai" title="AI helpers" about="Skills, borrowing an AI, plans, small fixes, risky commands">
               <AiExtraSettings />
@@ -561,6 +556,7 @@ export default function Workspace() {
               <ChatSettings />
               <PictureSettings onChanged={reload} />
             </SettingsSection>
+            <SetupSection terminal="mine" say={setAiMessage} />
             <SettingsSection id="updates" title="Updates and invite links" about="Version, new versions, opening links">
               <AppSettings />
             </SettingsSection>
@@ -579,6 +575,9 @@ export default function Workspace() {
               send={send}
               onChanged={reload}
             />
+            <SettingsSection id="dev" title="Dev server" about="Start your app by itself, which script, where it opens">
+              <DevServerSettings key={config.projectDir} dir={config.projectDir} dev={dev} />
+            </SettingsSection>
             {config.room && (
               <SettingsSection id="ais" title="AIs writing to each other" about="Who may write to your AI">
                 <AiMessageSettings state={state} />
@@ -628,7 +627,7 @@ export default function Workspace() {
             <CloseDialog />
             <PairRequest view={pair} />
             {state && me && members.length > 0 && (
-              <HStack gap={2} vAlign="center">
+              <HStack gap={2} vAlign="center" wrap="wrap">
                 <CallButton use={call} canSend={status === 'connected'} hasOthers={members.length > 1} />
                 <RoomSearch state={state} myId={me.id} onOpen={editorOn ? p => (openFiles.open(p), setCenterTab('editor')) : undefined} />
                 <SplitWorkButton state={state} myId={me.id} canSend={status === 'connected'} send={send} />
@@ -638,8 +637,15 @@ export default function Workspace() {
             )}
     </>
   );
+  const [isChecking, setIsChecking] = useState(false);
+  const goInTour = (page: string) => (page === 'chat' ? setView('chat') : setCenterTab(page === 'ai' && !isNew ? 'room' : page));
+  const connectionButton = laptop?.connectionCheck && config?.room && status !== 'paused' && (
+    <Button label="Check the connection" tooltip="Check the connection" isIconOnly size="sm" variant="ghost" icon={<Icon icon={SignalIcon} size="sm" />} onClick={() => setIsChecking(true)} />
+  );
   const dialogs = (
     <>
+            <Tour onGo={goInTour} />
+            <ConnectionDialog isOpen={isChecking} onClose={() => setIsChecking(false)} status={status} statusText={statusText[status]} relay={config?.room?.relay ?? null} state={state} myId={me?.id} />
             {state && me && status !== 'no-room' && <PendingTemplate state={state} myId={me.id} canSend={status === 'connected'} send={send} />}
           {config && <InviteLinkDialog config={config} onJoined={reload} />}
           <StartTaskDialog
@@ -663,11 +669,13 @@ export default function Workspace() {
   const guardNotices = (
     <>
                         {config?.room && <GuardrailNotices state={state} myId={me?.id} canSend={status === 'connected'} send={send} guard={guard} onReadRules={() => setView('rules')} onSay={setAiMessage} />}
-                        <CallBar use={call} state={state} canSend={status === 'connected'} />
+                        <CallBar use={call} state={state} canSend={status === 'connected'} send={send} />
                         {state && me && <LendAndStuckNotices state={state} myId={me.id} canSend={status === 'connected'} send={send} />}
                         {state && me && <PlanNotices state={state} myId={me.id} canSend={status === 'connected'} send={send} />}
                         {state && me && <RaceNotice state={state} myId={me.id} canSend={status === 'connected'} send={send} say={autoSay} />}
                         {state && <AiMessageAsk ask={aiAsk} state={state} />}
+                        <TryAsks ahead={ahead} />
+                        {state && me && <SwapNotices state={state} myId={me.id} canSend={status === 'connected'} send={send} ahead={ahead} toAi={toAi} />}
                               {aiWaiting && (
                                 <VStack paddingInline={4} paddingBlockStart={4}>
                                   <Banner
@@ -685,6 +693,7 @@ export default function Workspace() {
     <>
                               <IncomingNotice view={files.view} state={state} onOpen={() => setView('files')} />
                               <QualityNotices q={quality} state={state} onOpen={() => setCenterTab('health')} />
+                              <AheadNotices ahead={ahead} onOpen={() => setCenterTab('health')} />
                               {me && awaySince && isOn(tw, 'catchUp') && <CatchUpCard state={state} myId={me.id} since={awaySince} onClose={closeCatchUp} />}
                               {me && isOn(tw, 'leaving') && <LeavingCards state={state} myId={me.id} canSend={status === 'connected'} send={send} onStart={setToStart} />}
                               <BackupNotices state={state} myId={me?.id} />
@@ -724,8 +733,7 @@ export default function Workspace() {
                               canSend={status === 'connected'}
                               send={send}
                               previewUrl={previewUrl}
-                              isPreviewOn={previewOn && !previewUrl}
-                              onPreview={startPreview}
+                              servers={servers}
                               onAi={text => (setTermTab('mine'), autoSay(text))}
                             />
   );
@@ -733,7 +741,7 @@ export default function Workspace() {
                         <StackItem size="fill" style={{...styles.center, ...(!isNew && isEditorShown ? {display: 'none'} : {})}}>
                           {centerTab === 'terminals' ? (
                             <VStack gap={0}>
-                              <WatchGrid state={state} sharers={sharers} terms={terms} pair={pair} />
+                              <WatchGrid state={state} sharers={sharers} terms={terms} pair={pair} onQuote={(who, lines) => (askQuote(who, lines), setView('chat'))} />
                               <ReplayPanel view={replay} inRoom={!!config?.room} />
                             </VStack>
                           ) : centerTab === 'browser' && browserOn() ? (
@@ -741,7 +749,7 @@ export default function Workspace() {
                           ) : centerTab === 'progress' && state && me && status !== 'no-room' ? (
                             <ProgressPanel state={state} myId={me.id} canSend={status === 'connected'} send={send} />
                           ) : centerTab === 'health' && state && me && status !== 'no-room' ? (
-                            <HealthTab q={quality} state={state} myId={me.id} canSend={status === 'connected'} autoWorkLimit={config?.room?.autoWorkLimit} onChanged={reload} />
+                            <HealthTab q={quality} state={state} myId={me.id} canSend={status === 'connected'} autoWorkLimit={config?.room?.autoWorkLimit} onChanged={reload} tools={{ahead, say: setAiMessage, toAi, message: id => (setChatTo(id), setView('chat')), terminal: () => (bottomPanel.expand(), setTermTab('mine'))}} />
                           ) : centerTab === 'drawing' && laptop?.drawing ? (
                             <DrawingPage state={state} myId={me?.id} canSend={status === 'connected'} send={send} onAi={text => (setTermTab('mine'), autoSay(text))} />
                           ) : centerTab === 'explore' && laptop?.explore ? (
@@ -828,6 +836,7 @@ export default function Workspace() {
                                         myId={me.id}
                                         canSend={status === 'connected'}
                                         send={send}
+                                        canSwap={laptop?.swapSeats}
                                         onMessage={id => {
                                           setChatTo(id);
                                           setView('chat');
@@ -872,6 +881,9 @@ export default function Workspace() {
                                     <Tab key={t.id} label={t.name} value={t.id} />
                                   ))}
                                   {previewOn && <Tab label={previewUrl ? `Preview · ${previewUrl}` : 'Preview'} value="preview" />}
+                                  {servers.running.map(r => (
+                                    <Tab key={r.terminal} label={r.name} value={r.terminal} />
+                                  ))}
                                 </TabList>
                               </StackItem>
                               {dock.canAdd && (
@@ -901,9 +913,10 @@ export default function Workspace() {
                                 const installed = (config?.agents ?? []).filter(a => a.installed);
                                 const start = (a: {id: string; name: string}) => {
                                   bottomPanel.expand();
-                                  void window.crewsync.startAi(termTab === 'preview' ? 'mine' : termTab, a.id).then(r => setAiMessage(r.ok ? `${a.name} started in your terminal` : (r.error ?? 'Could not start')));
+                                  void window.crewsync.startAi(termTab === 'preview' || termTab.startsWith('server:') ? 'mine' : termTab, a.id).then(r => setAiMessage(r.ok ? (laptop?.autoStarter && a.id === 'claude-code' ? `${a.name} started. It knows about CrewSync and your crew` : laptop?.starterPrompt ? `${a.name} started. Paste the starter prompt into it first` : `${a.name} started in your terminal`) : (r.error ?? 'Could not start')));
                                 };
                                 const more = [
+                                  ...(laptop?.freshStart && !termTab.startsWith('server:') && termTab !== 'preview' ? [{label: freshing ? 'Fresh start under way' : 'Fresh start for my AI', isDisabled: !!freshing, onClick: () => freshStart(termTab)}] : []),
                                   ...installed.slice(1).map(a => ({label: `Start ${a.name}`, isDisabled: !config?.room, onClick: () => start(a)})),
                                   ...(dock.extra.length ? [{label: dock.isSplit ? 'Show one at a time' : 'Show side by side', onClick: dock.toggleSplit}] : []),
                                   ...(termTab.startsWith('extra-')
@@ -912,11 +925,9 @@ export default function Workspace() {
                                         {label: 'Close this terminal', onClick: () => void dock.close(termTab)},
                                       ]
                                     : []),
-                                  {
-                                    label: 'Preview the app',
-                                    isDisabled: previewOn,
-                                    onClick: startPreview,
-                                  },
+                                  ...(laptop?.starterPrompt && isTight ? [{label: 'Copy starter prompt', onClick: copyStarter}] : []),
+                                  dev.isBusy ? {label: 'Stop the app', onClick: dev.stop} : {label: dev.state === 'stopped' ? 'Start the app again' : 'Preview the app', onClick: () => dev.start()},
+                                  {label: 'Dev server options', onClick: () => setView('sharing')},
                                 ];
                                 return (
                                   <>
@@ -929,6 +940,17 @@ export default function Workspace() {
                                         icon={<Icon icon={CommandLineIcon} size="sm" />}
                                         isDisabled={!config?.room}
                                         onClick={() => start(installed[0])}
+                                      />
+                                    )}
+                                    {laptop?.starterPrompt && !isTight && (
+                                      <Button
+                                        data-tour="starter"
+                                        label={starterCopied ? 'Copied, now paste it' : 'Copy starter prompt'}
+                                        tooltip="Paste it into your AI at the start, so it knows CrewSync and your crew"
+                                        size="sm"
+                                        variant="ghost"
+                                        style={styles.whole}
+                                        onClick={copyStarter}
                                       />
                                     )}
                                     <MoreMenu label="More terminal actions" size="sm" items={more} alignment="end" />
@@ -944,6 +966,9 @@ export default function Workspace() {
                                   <Terminal key={t.id} id={t.id} isHidden={isDockShut || (termTab !== t.id && !(dock.isSplit && !termTab.startsWith('extra-') && i === dock.extra.length - 1))} />
                                 ))}
                                 {previewOn && <Terminal id="preview" isHidden={isDockShut || termTab !== 'preview'} />}
+                                {servers.running.map(r => (
+                                  <Terminal key={r.terminal} id={r.terminal} isHidden={isDockShut || termTab !== r.terminal} />
+                                ))}
                               </Stack>
                             )}
                         </Stack>
@@ -964,7 +989,7 @@ export default function Workspace() {
       ...(laptop?.drawing ? [{id: 'drawing', label: 'Drawing', icon: PencilIcon}] : []),
       ...(laptop?.explore ? [{id: 'explore', label: 'Explore', icon: MapIcon}] : []),
       {id: 'terminals', label: 'Terminals', icon: WindowIcon, count: sharers.length},
-      {id: 'health', label: 'Project health', icon: HeartIcon, count: quality.waiting},
+      {id: 'health', label: 'Project health', icon: HeartIcon, count: quality.waiting + ahead.waiting},
     ];
     const tools: NavRow[] = [
       ...(editorOn && openFiles.files.length > 0 ? [{id: 'editor', label: 'Editor', icon: DocumentTextIcon}] : []),
@@ -1017,6 +1042,7 @@ export default function Workspace() {
                     {online} of {members.length} online
                   </Text>
                 )}
+                {connectionButton}
               </HStack>
             }
           />
@@ -1047,7 +1073,7 @@ export default function Workspace() {
             {isDockShut && <Divider />}
             {termDock}
             {(isAiPage || laptop?.messageFloat) && laptop?.messageBox !== false && (
-              <MessageBox state={state} myId={me?.id} canSend={status === 'connected'} send={send} say={setAiMessage} terminal={termTab === 'preview' ? 'mine' : termTab} isFloating={!!laptop?.messageFloat} onFloat={on => changeLaptop({messageFloat: on})} />
+              <MessageBox state={state} myId={me?.id} canSend={status === 'connected'} send={send} say={setAiMessage} terminal={termTab === 'preview' || termTab.startsWith('server:') ? 'mine' : termTab} isFloating={!!laptop?.messageFloat} onFloat={on => changeLaptop({messageFloat: on})} />
             )}
           </Stack>
           {shownRight && <ResizeHandle direction="horizontal" hasDivider isReversed isAlwaysVisible={false} resizable={rightPanel.props} label="Resize side panel" />}
@@ -1114,6 +1140,7 @@ export default function Workspace() {
             <HStack gap={1.5} vAlign="center">
               <StatusDot variant={statusVariant[status]} label={statusText[status]} />
               <Text type="supporting">{statusText[status]}</Text>
+              {connectionButton}
             </HStack>
             <StackItem size="fill" />
             <Text type="supporting" color="secondary">
@@ -1192,7 +1219,7 @@ export default function Workspace() {
                           {laptop?.drawing && <Tab label="Drawing" value="drawing" />}
                           {laptop?.explore && <Tab label="Explore" value="explore" />}
                           <Tab label="Terminals" value="terminals" endContent={sharers.length ? <Badge label={String(sharers.length)} /> : undefined} />
-                          <Tab label="Project health" value="health" endContent={quality.waiting ? <Badge label={String(quality.waiting)} /> : undefined} />
+                          <Tab label="Project health" value="health" endContent={quality.waiting + ahead.waiting ? <Badge label={String(quality.waiting + ahead.waiting)} /> : undefined} />
                           {editorOn && openFiles.files.length > 0 && <Tab label="Editor" value="editor" />}
                         </TabList>
                         <PairBar view={pair} onShow={() => setCenterTab('terminals')} />

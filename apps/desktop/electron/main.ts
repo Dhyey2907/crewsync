@@ -8,10 +8,15 @@ import ignore from 'ignore';
 import {randomUUID} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {FileSync} from './files';
+import {answers, devScripts, freePort, isSameServer, portUser, saysTaken, scriptToRun, serversOf, withPort, type Server, type ServerCard} from './dev-server';
+import {projectsIn} from './project-folders';
+import {checkSetup, reach} from './doctor';
+import {parseSummary, Speech, SUMMARY_PROMPT} from './speech';
+import {privateFolder} from './private-folder';
 import {detectAgents, removeGeminiSettings, writeGeminiSettings} from './agents';
 import {inviteLink, parseAppLink, parsePlan, planPrompt, type PeerPayload, type TeamworkSettings} from '@crewsync/shared';
 import {teamworkMain, type FeedHow, type StartOptions} from './teamwork';
-import {withModel} from './ai-text';
+import {isAsking, withModel} from './ai-text';
 import {memberKey} from '../../../packages/mcp/src/member-key';
 import {Updates} from './updates';
 import {registerPhones} from './phones';
@@ -25,6 +30,10 @@ import {setUpCalls} from './calls';
 import {setUpExtras} from './extras-ipc';
 import {AppErrors} from './app-errors';
 import {limitSettings, setUpMore} from './more-ipc';
+import {claudeProgram} from './programs';
+import {startAhead} from './ahead';
+import {parseSplit, splitPrompt} from './split';
+import {freshStart} from './fresh';
 import {registerGit} from './git-ipc';
 import {setupGuardrails, type GuardrailSettings} from './guardrails';
 import {startQuality} from './quality';
@@ -181,7 +190,7 @@ const mcpServer: {command: string; args: string[]; env: Record<string, string>} 
   ? {command: process.execPath, args: [join(process.resourcesPath, 'mcp.mjs')], env: {ELECTRON_RUN_AS_NODE: '1'}}
   : {command: 'node', args: [join(repoRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs'), join(repoRoot, 'packages', 'mcp', 'src', 'cli.ts')], env: {}};
 
-const CREWSYNC_TOOLS = ['image_shelf', 'room_status', 'set_task', 'add_note', 'read_notes', 'claim_files', 'release_files', 'hand_off', 'accept_handoff', 'ask_log', 'chat_read', 'chat_post', 'message_ai', 'copy_prompt', 'board', 'take_task', 'finish_task', 'add_to_board', 'share_skill', 'read_skills', 'write_tour', 'see_drawing', 'post_plan', 'explain_change', 'watch_for']
+const CREWSYNC_TOOLS = ['image_shelf', 'room_status', 'set_task', 'add_note', 'read_notes', 'claim_files', 'release_files', 'hand_off', 'accept_handoff', 'ask_log', 'chat_read', 'chat_post', 'message_ai', 'copy_prompt', 'board', 'take_task', 'finish_task', 'add_to_board', 'share_skill', 'read_skills', 'write_tour', 'see_drawing', 'post_plan', 'explain_change', 'watch_for', 'dead_end']
   .map(t => `mcp__crewsync__${t}`)
   .join(',');
 
@@ -202,6 +211,36 @@ function writeClaudeMcp(): string {
   return mcpFile;
 }
 
+// The starter prompt, for an AI to have from the start. It is background for the AI, so it costs no turn of its own.
+const starterFile = () => join(projectDir, '.crewsync', 'starter', 'starter.md');
+let hasStarter = false;
+ipcMain.handle('crewsync:starter', (_e, text: string | null) => {
+  hasStarter = !!text;
+  if (text) writeFileSync(join(privateFolder(projectDir, 'starter'), 'starter.md'), String(text).slice(0, 12_000));
+});
+// Call notes: the speech engine, the notes on this laptop, and the person's own AI to find what was agreed.
+const speech = new Speech(process.env.CREWSYNC_SPEECH_DIR ?? join(crewsyncHome, 'speech', 'whisper-base'));
+ipcMain.handle('crewsync:speech-ready', () => speech.isReady());
+ipcMain.handle('crewsync:speech-get', () => speech.download(p => win?.webContents.send('crewsync:speech-progress', p)));
+ipcMain.handle('crewsync:speech-files', () => speech.read());
+const callFile = (id: unknown) => (typeof id === 'string' && /^[\d-]{10,30}$/.test(id) ? `.crewsync/calls/${id}.md` : null);
+ipcMain.handle('crewsync:call-notes-keep', (_e, id: unknown, text: string | null) => {
+  const file = callFile(id);
+  if (!file) return null;
+  privateFolder(projectDir, 'calls');
+  if (text === null) rmSync(join(projectDir, file), {force: true});
+  else writeFileSync(join(projectDir, file), String(text).slice(0, 2_000_000));
+  return file;
+});
+ipcMain.handle('crewsync:call-summary', async (_e, lines: string) => {
+  const r = await askClaude(SUMMARY_PROMPT, 180_000, READ_ONLY_TOOLS, String(lines).slice(-200_000));
+  if (!r.ok) return {ok: false, error: r.error};
+  const summary = parseSummary(r.text!);
+  return summary ? {ok: true, summary} : {ok: false, error: 'Your AI did not answer with a list. Try again.'};
+});
+ipcMain.handle('crewsync:doctor', () => checkSetup(process.platform, projectDir, terminalEnv()));
+ipcMain.handle('crewsync:reach', (_e, relay: string | null) => reach(relay));
+
 /** The command that starts Claude Code in the person's terminal, connected to the room. */
 function claudeCommand(prompt?: string, o: StartOptions = {}): string {
   const mcpFile = writeClaudeMcp();
@@ -209,26 +248,29 @@ function claudeCommand(prompt?: string, o: StartOptions = {}): string {
   // The first message goes before the options: --allowedTools takes a list and would swallow it.
   const first = prompt ? ` ${psQuote(prompt)}` : '';
   const meter = laptop.get().relayRace ? ` --settings ${psQuote(limitSettings(crewsyncHome, pluginDir))}` : '';
-  return `claude${first} --plugin-dir ${psQuote(pluginDir)} --mcp-config ${psQuote(mcpFile)} ${meter.trimStart()}${meter ? ' ' : ''}--allowedTools ${psQuote(CREWSYNC_TOOLS)}${extra}`;
+  const starter = hasStarter && laptop.get().autoStarter && existsSync(starterFile()) ? ` --append-system-prompt-file ${psQuote(starterFile())}` : '';
+  return `claude${first}${starter} --plugin-dir ${psQuote(pluginDir)} --mcp-config ${psQuote(mcpFile)} ${meter.trimStart()}${meter ? ' ' : ''}--allowedTools ${psQuote(CREWSYNC_TOOLS)}${extra}`;
 }
 /**
  * One background question to the person's own Claude Code, with only read-only room tools.
  * Used for "@ai" in room chat and for splitting work. Runs on their own plan, like everything else.
  */
 const READ_ONLY_TOOLS = ['room_status', 'read_notes', 'ask_log', 'chat_read'].map(t => `mcp__crewsync__${t}`).join(',');
-function askClaude(prompt: string, timeoutMs = 180_000, tools = READ_ONLY_TOOLS): Promise<{ok: boolean; text?: string; error?: string}> {
+function askClaude(prompt: string, timeoutMs = 180_000, tools = READ_ONLY_TOOLS, longText = ''): Promise<{ok: boolean; text?: string; error?: string}> {
   return new Promise(resolve => {
     const mcpFile = writeClaudeMcp();
     // The background helper has its own permissions: drop any --permission-mode and its value.
     const parts = (process.env.CREWSYNC_AI_ARGS ?? '').split(' ').filter(Boolean);
     const extra = parts.filter((a, i) => a !== '--permission-mode' && parts[i - 1] !== '--permission-mode');
     const args = ['-p', prompt, '--mcp-config', mcpFile, '--strict-mcp-config', '--allowedTools', tools, '--output-format', 'json', ...extra];
-    const child = spawn('claude', args, {cwd: projectDir, env: terminalEnv(), windowsHide: true});
+    const program = claudeProgram();
+    const child = spawn(program[0], [...program.slice(1), ...args], {cwd: projectDir, env: terminalEnv(), windowsHide: true});
     let out = '';
     let err = '';
     child.stdout.on('data', d => (out += d));
     child.stderr.on('data', d => (err += d));
-    child.stdin.end();
+    child.stdin.on('error', () => {});
+    child.stdin.end(longText); // a command line has no room for a whole call
     const timer = setTimeout(() => child.kill(), timeoutMs);
     child.on('error', e => resolve({ok: false, error: `Could not start Claude Code: ${e.message}`}));
     child.on('close', () => {
@@ -264,25 +306,11 @@ ipcMain.on('crewsync:focus-window', () => {
   win?.focus();
 });
 
-export type SplitTask = {person: string; task: string; why: string};
-ipcMain.handle('crewsync:split-work', async (_e, goal: string) => {
-  const r = await askClaude(
-    'Split the following goal into one task per person currently in the CrewSync room. First call the crewsync ' +
-      'room_status tool to see who is in the room, what each is working on, which files are claimed, and the notes. ' +
-      'Give each person exactly one concrete task that does not overlap with the others, fits what they already work on, ' +
-      'and avoids files someone else claimed. Answer with only a JSON array, no other text, like ' +
-      '[{"person":"<exact name from room_status>","task":"<short task>","why":"<one short reason>"}].\n\nGoal: ' +
-      goal,
-  );
+ipcMain.handle('crewsync:split-work', async (_e, goal: string, about: string) => {
+  const r = await askClaude(splitPrompt(String(goal).slice(0, 3000), String(about).slice(0, 4000)));
   if (!r.ok) return r;
-  const m = r.text!.match(/\[[\s\S]*\]/);
-  try {
-    const tasks = JSON.parse(m ? m[0] : r.text!) as SplitTask[];
-    if (!Array.isArray(tasks) || !tasks.every(t => t.person && t.task)) throw new Error('bad shape');
-    return {ok: true, tasks};
-  } catch {
-    return {ok: false, error: 'Claude did not answer with a task list. Try again.'};
-  }
+  const tasks = parseSplit(r.text!);
+  return tasks ? {ok: true, tasks} : {ok: false, error: 'Your AI did not answer with a list of parts. Try again.'};
 });
 
 // A first plan for a project. It only goes to the window: the person picks what the room gets.
@@ -300,7 +328,7 @@ const crewBrowser = new CrewBrowser(() => win, () => projectDir, wc => appErrors
 setUpAppShare(() => win, () => projectDir, crewBrowser);
 setUpPictures(() => win, () => projectDir, crewBrowser);
 setUpCalls(() => win);
-setUpExtras(() => win, () => projectDir, crewsyncHome);
+setUpExtras(() => win, () => projectDir, crewsyncHome, terminalEnv);
 setUpMore(() => win, projectDir);
 let crew: Crew | null = null; // tray and small crew window
 
@@ -523,6 +551,19 @@ const teamwork = teamworkMain({
     return !!room;
   },
 });
+ipcMain.handle('crewsync:fresh-start', (_e, id: string) =>
+  freshStart(
+    {
+      folder: () => privateFolder(projectDir, 'fresh'),
+      isRunning: () => terminals.has(id) && !shellIsIdle(id),
+      isAsking: () => isAsking(tails.get(id) ?? ''),
+      output: () => tails.get(id) ?? '',
+      write: data => terminals.get(id)?.write(data),
+      feed: text => teamwork.feed(id, text),
+    },
+    () => win?.webContents.send('crewsync:fresh-step', id),
+  ),
+);
 ipcMain.handle('crewsync:ai-feed', (_e, id: string, text: string, how?: FeedHow) => teamwork.feed(id, text, how));
 
 ipcMain.handle('crewsync:files-enable', (_e, on: boolean) => {
@@ -581,15 +622,88 @@ ipcMain.handle('crewsync:config', () => ({
   room: readJson<{relay: string; roomId: string; sharing?: boolean}>(join(projectDir, '.crewsync', 'room.json')),
   identity: readJson<{id: string; name: string; agent: string}>(join(crewsyncHome, 'identity.json')),
   versions: {electron: process.versions.electron, node: process.versions.node},
+  platform: process.env.CREWSYNC_PLATFORM ?? process.platform, // the checks show a Mac and a Windows laptop side by side
   defaultRelay: DEFAULT_RELAY,
   agents: detectAgents(),
 }));
 
+// The dev servers in the Browser's list. Each one runs in a terminal of its own, in its own project's folder.
+const servers = new Map<string, Server>();
+const otherPorts = new Map<string, number>(); // servers that run on another port than usual this time
+const clashes = new Map<string, number | null>(); // terminals whose server said its port is taken
+const serverOf = (terminal: string): Server | undefined => {
+  const s = terminal.startsWith('server:') ? servers.get(terminal.slice(7)) : undefined;
+  const to = s && otherPorts.get(s.id);
+  return s && to ? withPort(s, to) : s;
+};
+const noteClash = (terminal: string, seen: string) => {
+  if (!clashes.has(terminal) && saysTaken(seen)) clashes.set(terminal, Number(seen.match(/(?:port |:)(\d{2,5})\b/i)?.[1]) || null);
+};
+/** Who is on the port this server wants. Null: nobody, or this same server. */
+ipcMain.handle('crewsync:port-user', async (_e, id: string, port: number) => {
+  const s = servers.get(id);
+  const who = Number.isInteger(port) ? await portUser(port, process.platform) : null;
+  return !who || (s && isSameServer(who.line, s)) ? null : {name: who.name};
+});
+/** Another port for this server the next time it starts, or its own again. */
+ipcMain.handle('crewsync:server-port', async (_e, id: string, taken: number | null) => {
+  otherPorts.delete(id);
+  const to = taken ? await freePort(taken) : null;
+  if (to) otherPorts.set(id, to);
+  return to;
+});
+ipcMain.handle('crewsync:servers', async (): Promise<ServerCard[]> => {
+  const dirs = [projectDir, ...(crew?.projects.view() ?? []).map(p => p.dir), ...(crew?.projects.recent() ?? []).map(p => p.dir), ...projectsIn(laptop.get().projectsFolder)];
+  const seen = new Set<string>();
+  const found: Server[] = [];
+  for (const dir of dirs) {
+    const key = process.platform === 'linux' ? resolve(dir) : resolve(dir).toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    found.push(...serversOf(dir, seen.size === 1, theShell, process.platform));
+  }
+  for (const s of found) servers.set(s.id, s);
+  // Only a port that is written down says that it is this server: many tools share the same usual ones.
+  return Promise.all(found.map(async ({cwd: _c, env: _v, script: _s, isSurePort, ...s}) => ({...s, isUp: isSurePort && s.port !== null && (await answers(s.port))})));
+});
+ipcMain.handle('crewsync:server-start', async (_e, terminal: string) => {
+  const term = terminals.get(terminal);
+  const s = serverOf(terminal);
+  if (!s?.command) return {ok: false, error: 'That dev server is no longer there'};
+  if (!s.isInstalled) return {ok: false, error: `The packages of ${s.name} aren't installed yet. Run npm install in its folder first.`};
+  if (!term) return {ok: false, isEarly: true};
+  let seen = '';
+  let isFound = false;
+  clashes.delete(terminal);
+  const isTaken = s.port !== null && (await answers(s.port)); // then an answer on that port says nothing about this server
+  const found = (url: string) => {
+    if (isFound || terminals.get(terminal) !== term) return;
+    isFound = true;
+    win?.webContents.send('crewsync:server-url', terminal, url);
+  };
+  outputWatchers.set(terminal, data => {
+    if (isFound) return;
+    seen = (seen + stripAnsi(data)).slice(-4000);
+    noteClash(terminal, seen);
+    const m = seen.match(/https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):\d+[^\s'"]*/);
+    if (m) found(m[0]);
+  });
+  // Some servers never say their address: wait until the port answers.
+  void (async () => {
+    for (const end = Date.now() + 120_000; s.port && !isTaken && !isFound && terminals.get(terminal) === term && Date.now() < end; await new Promise(r => setTimeout(r, 500)))
+      if (await answers(s.port)) found(`http://localhost:${s.port}/`);
+  })();
+  term.write(s.command + '\r');
+  return {ok: true};
+});
+
 ipcMain.handle('crewsync:pty-spawn', (_e, id: string, cols: number, rows: number) => {
   if (terminals.has(id)) return {ok: true};
+  const server = serverOf(id);
+  if (id.startsWith('server:') && !server) return {ok: false, error: 'That dev server is no longer there'};
   try {
     const {file: shell, args} = theShell;
-    const term = pty().spawn(shell, args, {name: 'xterm-256color', cols, rows, cwd: projectDir, env: terminalEnv()});
+    const term = pty().spawn(shell, args, {name: 'xterm-256color', cols, rows, cwd: server?.cwd ?? projectDir, env: {...terminalEnv(), ...server?.env}});
     terminals.set(id, term);
     term.onData(data => {
       win?.webContents.send('crewsync:pty-data', id, data);
@@ -601,6 +715,7 @@ ipcMain.handle('crewsync:pty-spawn', (_e, id: string, cols: number, rows: number
       setTimeout(() => term.write(selfTestLine(theShell.kind) + '\r'), 2500);
     }
     term.onExit(({exitCode}) => {
+      if (terminals.get(id) !== term) return; // closed, and a new one with this name may already run
       terminals.delete(id);
       tails.delete(id);
       win?.webContents.send('crewsync:pty-exit', id, exitCode);
@@ -651,23 +766,28 @@ ipcMain.handle('crewsync:practice-ai', async (_e, id: string, folder: string) =>
 
 // One-click preview: run the project's dev (or start) script in the given terminal and open the
 // local address it prints in the browser.
-ipcMain.handle('crewsync:preview-start', (_e, id: string) => {
+ipcMain.handle('crewsync:dev-scripts', () => devScripts(projectDir));
+const stoppedByHand = new Set<string>(); // terminals whose last key press that matters was Ctrl+C
+ipcMain.handle('crewsync:preview-state', (_e, id: string) => ({isIdle: !terminals.has(id) || shellIsIdle(id), byHand: stoppedByHand.has(id), isClash: clashes.has(id), clash: clashes.get(id) ?? null}));
+ipcMain.handle('crewsync:preview-start', (_e, id: string, how?: {script?: string; openIn?: string}) => {
   const term = terminals.get(id);
   if (!term) return {ok: false, error: 'The preview terminal is not running'};
-  const pkg = readJson<{scripts?: Record<string, string>}>(join(projectDir, 'package.json'));
-  const script = pkg?.scripts?.dev ? 'dev' : pkg?.scripts?.start ? 'start' : null;
+  const script = scriptToRun(projectDir, how?.script);
+  stoppedByHand.delete(id);
   if (!script) return {ok: false, error: 'This project has no "dev" or "start" script in package.json'};
   let seen = '';
   let opened = false;
+  clashes.delete(id);
   outputWatchers.set(id, data => {
     if (opened) return;
     // eslint-disable-next-line no-control-regex
     seen = (seen + data.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')).slice(-4000);
+    noteClash(id, seen);
     const m = seen.match(/https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):\d+[^\s'"]*/);
     if (!m) return;
     opened = true;
     win?.webContents.send('crewsync:preview-url', m[0]);
-    if (!process.env.CREWSYNC_NO_OPEN && !crewBrowser.isShown) void shell.openExternal(m[0]);
+    if ((how?.openIn ?? 'browser') === 'browser' && !process.env.CREWSYNC_NO_OPEN && !crewBrowser.isShown) void shell.openExternal(m[0]);
   });
   // npm.cmd, not npm: PowerShell's script policy blocks npm.ps1 on many Windows setups.
   const cmd = `${npmTool(process.platform, 'npm')} run ${script}`;
@@ -677,7 +797,10 @@ ipcMain.handle('crewsync:preview-start', (_e, id: string) => {
 
 registerGit({projectDir: () => projectDir, aiEnv: terminalEnv});
 
-ipcMain.on('crewsync:pty-write', (_e, id: string, data: string) => terminals.get(id)?.write(data));
+ipcMain.on('crewsync:pty-write', (_e, id: string, data: string) => {
+  if (data.includes('\x03')) stoppedByHand.add(id);
+  terminals.get(id)?.write(data);
+});
 ipcMain.on('crewsync:pty-resize', (_e, id: string, cols: number, rows: number) => {
   if (cols > 0 && rows > 0) terminals.get(id)?.resize(cols, rows);
 });
@@ -766,6 +889,22 @@ app.whenReady().then(async () => {
     window: () => win,
     env: terminalEnv,
     files: () => fileSync,
+  });
+  startAhead({
+    project: () => projectDir,
+    room: () => readJson<RoomSettings>(roomFile()),
+    myId: () => readJson<{id: string}>(identityFile())?.id,
+    window: () => win,
+    env: terminalEnv,
+    write: (label, files) => void fileEngine().replace(label, files),
+    type: command => {
+      const term = terminals.get('mine');
+      if (!term || !shellIsIdle('mine')) return {ok: false, error: 'Something is running in your terminal. Copy the command and run it in another one.'};
+      term.write(command + '\r');
+      return {ok: true};
+    },
+    exe: tool => npmTool(process.platform, tool as 'npm'),
+    quote: psQuote,
   });
   syncFiles();
   guardrails.sync();

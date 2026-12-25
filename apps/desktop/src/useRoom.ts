@@ -1,8 +1,11 @@
 // Live room state for the window: one WebSocket to the relay, as this person.
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {PROTOCOL_VERSION, TERM_BUFFER_LIMIT, type ClientMessage, type RoomState, type ServerMessage} from '@crewsync/shared';
+import {PROTOCOL_VERSION, systemOf, terminalEnd, type ClientMessage, type RoomState, type ServerMessage} from '@crewsync/shared';
 import type {CrewsyncConfig} from '../electron/preload';
 import {receivePhoto} from './photos';
+
+/** How much of each terminal this window remembers, to scroll back in. */
+const HISTORY = 200_000;
 
 /** Other people's terminal output as it arrives, with a short history for panes opened later. */
 export class TermStore {
@@ -15,8 +18,10 @@ export class TermStore {
     return this.buffers.has(from);
   }
   push(from: string, data: string) {
-    const buf = (this.buffers.get(from) ?? '') + data;
-    this.buffers.set(from, buf.length > TERM_BUFFER_LIMIT ? buf.slice(-TERM_BUFFER_LIMIT) : buf);
+    // What an older relay kept can start in the middle of a message: leave out that half.
+    const at = this.buffers.has(from) ? 0 : data.search(/\x1b\[8;\d+;\d+t/);
+    if (at > 0) data = data.slice(at);
+    this.buffers.set(from, terminalEnd((this.buffers.get(from) ?? '') + data, HISTORY));
     for (const l of this.listeners) l(from, data);
   }
   clear() {
@@ -91,7 +96,7 @@ export function useRoom(config: CrewsyncConfig | null, onRemoved?: (byName: stri
       ws.onopen = () => {
         askedFiles = false;
         setStatus('connected');
-        ws?.send(JSON.stringify({type: 'hello', version: PROTOCOL_VERSION, member: identity, ...(key ? {key} : {})}));
+        ws?.send(JSON.stringify({type: 'hello', version: PROTOCOL_VERSION, member: {...identity, system: systemOf(config.platform)}, ...(key ? {key} : {})}));
       };
       ws.onmessage = e => {
         const msg = JSON.parse(String(e.data)) as ServerMessage;

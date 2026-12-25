@@ -21,7 +21,7 @@ const set = c => ana.win.evaluate(x => window.crewsync.laptop.set(x), c);
 const sees = (t, ms = 9000) => ana.win.getByText(t).first().waitFor({timeout: ms}).then(() => true, () => false);
 const more = async item => { await btn(ana, 'More').last().click(); await ana.win.getByRole('menuitem', {name: item}).click(); };
 await btn(ana, 'Browser').or(ana.win.getByRole('tab', {name: 'Browser'})).first().click();
-await btn(ana, 'Start the app').click();
+await btn(ana, 'Start project').click();
 check('The app runs', await until(() => inPage(ana, 'document.title'), 25000));
 
 // ---- links ----

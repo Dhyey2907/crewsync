@@ -11,7 +11,7 @@ await join(ben, 'Ben (test)', await invite(ana));
 const room = roomOf('g2-ana');
 
 await btn(ana, 'Browser').click();
-await btn(ana, 'Start the app').click();
+await btn(ana, 'Start project').click();
 check('the preview starts the app and the Browser tab shows it', await until(async () => (await inPage(ana, 'document.title')) === 'Trip planner', 30000), await pageUrl(ana));
 const address = ana.win.getByRole('textbox', {name: 'Address'});
 await address.fill('https://example.com');
