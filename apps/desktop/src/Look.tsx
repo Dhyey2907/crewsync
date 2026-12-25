@@ -1,4 +1,5 @@
 // The app's look: light or dark, and the accent colour. Per person, on this laptop.
+import {Switch} from '@astryxdesign/core/Switch';
 import {useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react';
 import {Theme} from '@astryxdesign/core/theme';
 import {VStack} from '@astryxdesign/core/Layout';
@@ -53,6 +54,18 @@ export function CrewLook({children}: {children: ReactNode}) {
 const SET_NAMES: Record<ColourSet, string> = {paper: 'Paper, the usual one', slate: 'Slate, cool grey', forest: 'Forest, soft green', sand: 'Sand, warm and yellowish'};
 const SIZES = [90, 100, 110, 125, 140];
 const ACCENT_NAMES: Record<Accent, string> = {violet: 'Violet', blue: 'Blue', green: 'Green', rose: 'Rose', amber: 'Amber'};
+
+/** How the window is arranged in the new layout. */
+export function LayoutSettings() {
+  const [s, change] = useLaptopSettings();
+  if (!s) return null;
+  return (
+    <VStack gap={3}>
+      <Switch label="Short list at the left" description="Less used pages go under More, and tools that belong together share one row." value={s.shortSidebar} onChange={v => change({shortSidebar: v})} />
+      <Switch label="Two pages side by side" description="A button next to the page name puts another page at the right." value={s.sideBySide} onChange={v => change({sideBySide: v})} />
+    </VStack>
+  );
+}
 
 export function LookSettings() {
   const [s, change] = useLaptopSettings();

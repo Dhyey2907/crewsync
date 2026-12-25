@@ -39,7 +39,7 @@ export class TermStore {
 
 export type RoomStatus = 'no-room' | 'paused' | 'connecting' | 'connected' | 'offline';
 
-export function useRoom(config: CrewsyncConfig | null, onRemoved?: (byName: string) => void) {
+export function useRoom(config: CrewsyncConfig | null, onRemoved?: (byName: string, isClosed: boolean) => void) {
   const onRemovedRef = useRef(onRemoved);
   onRemovedRef.current = onRemoved;
   const stateRef = useRef<RoomState | null>(null);
@@ -78,12 +78,12 @@ export function useRoom(config: CrewsyncConfig | null, onRemoved?: (byName: stri
       if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({type: 'activity', text}));
     });
     let stopped = false;
-    const removed = (byName: string | undefined) => {
+    const removed = (byName: string | undefined, isClosed = false) => {
       if (stopped) return;
       // The host took this person out: stop reconnecting and forget the room on this laptop.
       stopped = true;
       ws?.close();
-      void window.crewsync.leaveRoom().then(() => onRemovedRef.current?.(byName ?? 'The host'));
+      void window.crewsync.leaveRoom().then(() => onRemovedRef.current?.(byName ?? 'The host', isClosed));
     };
     let retry: ReturnType<typeof setTimeout>;
     let key: string | null = null;
@@ -101,12 +101,16 @@ export function useRoom(config: CrewsyncConfig | null, onRemoved?: (byName: stri
       ws.onmessage = e => {
         const msg = JSON.parse(String(e.data)) as ServerMessage;
         if (msg.type === 'removed') {
-          removed(stateRef.current?.members.find(m => m.id === msg.by)?.name);
+          removed(stateRef.current?.members.find(m => m.id === msg.by)?.name, msg.closed);
           return;
         }
         // Coming back to a room this person was removed from (or left from another window): same thing.
         if (msg.type === 'error' && /^You left this room/.test(msg.message)) {
           removed(undefined);
+          return;
+        }
+        if (msg.type === 'error' && /^This room was closed/.test(msg.message)) {
+          removed(undefined, true);
           return;
         }
         if (msg.type === 'state') {

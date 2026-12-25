@@ -2,6 +2,7 @@
 // finish. Your role decides which free tasks are offered to you first.
 import CopyButton from './CopyButton';
 import {useEffect, useState} from 'react';
+import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {VStack, HStack, StackItem} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
 import {Button} from '@astryxdesign/core/Button';
@@ -19,6 +20,8 @@ import {ChatPicture, picturesOn} from './Pictures';
 import {ROLES, isFromIssue, issueWords, looksSecret, modelLabel, type BoardTask, type ClientMessage, type RoomState} from '@crewsync/shared';
 import {suggested, SuggestModel} from './StartTask';
 import {useLaptopSettings} from './Look';
+import Checklist, {stepsFrom} from './Checklist';
+import {moveTask} from './boardMoves';
 
 type Send = (m: ClientMessage) => boolean;
 const roleOptions = [{value: '', label: 'Anyone'}, ...ROLES.map(r => ({value: r, label: r}))];
@@ -39,6 +42,12 @@ export default function BoardPanel(props: {state: RoomState; myId: string; canSe
   useEffect(() => {
     if (marked) setShow('all');
   }, [marked]);
+  // Dragging a card does what the buttons on it do.
+  const [dragged, setDragged] = useState<string | null>(null);
+  const [over, setOver] = useState<BoardTask['status'] | null>(null);
+  const canDrag = !!laptop?.dragTasks && props.canSend;
+  const moving = dragged ? (state.board ?? []).find(t => t.id === dragged) : undefined;
+  const movesTo = (to: BoardTask['status']) => (moving ? moveTask(moving, to, myId, iHost) : null);
   const columns: Array<{status: BoardTask['status']; title: string}> = [
     {status: 'todo', title: 'To do'},
     {status: 'doing', title: 'Doing'},
@@ -67,21 +76,57 @@ export default function BoardPanel(props: {state: RoomState; myId: string; canSe
         <Button label="Report a bug" size="sm" isDisabled={!props.canSend} onClick={() => setAdding('bug')} />
         <Button label="Add a task" size="sm" variant="primary" isDisabled={!props.canSend} onClick={() => setAdding('task')} />
       </HStack>
-      <Grid columns={{minWidth: 260, max: 3, repeat: 'fit'}} gap={3}>
+      {!state.board?.length && (
+        <EmptyState
+          title="The board is empty"
+          description="Put work here so everyone, and every AI, can see what is waiting, who is on it and what is done."
+          actions={<Button label="Add the first task" variant="primary" isDisabled={!props.canSend} onClick={() => setAdding('task')} />}
+        />
+      )}
+      <Grid columns={{minWidth: 260, max: 3, repeat: 'fit'}} gap={3} style={state.board?.length ? undefined : {display: 'none'}}>
         {columns.map(col => {
           const items = board.filter(t => t.status === col.status).slice(col.status === 'done' ? -doneShown : 0).reverse();
           return (
-            <VStack key={col.status} gap={2}>
+            <VStack
+              key={col.status}
+              gap={2}
+              data-column={col.status}
+              style={{borderRadius: 'var(--radius-container)', ...(moving && movesTo(col.status) ? {outline: `2px ${over === col.status ? 'solid var(--color-border-emphasized)' : 'dashed var(--color-border)'}`, outlineOffset: 4} : {})}}
+              onDragOver={e => {
+                if (!movesTo(col.status)) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                setOver(col.status);
+              }}
+              onDragLeave={e => !e.currentTarget.contains(e.relatedTarget as Node | null) && setOver(null)}
+              onDrop={e => {
+                const moves = movesTo(col.status);
+                if (!moves) return;
+                e.preventDefault();
+                for (const m of moves) send(m);
+                setDragged(null);
+                setOver(null);
+              }}>
               <Text type="label" color="secondary">
                 {`${col.title} · ${items.length}`}
               </Text>
               {items.length === 0 && (
                 <Text type="supporting" color="secondary">
-                  {col.status === 'todo' ? 'Nothing waiting. Add a task, or let Split work fill the board.' : 'Nothing here.'}
+                  {col.status === 'todo' ? 'Nothing waiting. Add a task, or let Split work fill the board.' : col.status === 'done' ? 'Finished tasks come here.' : 'Nobody is working on a task now.'}
                 </Text>
               )}
               {items.map(t => (
-                <Card key={t.id} id={`task-${t.id}`} padding={3} variant={marked === t.id ? 'blue' : t.kind === 'bug' ? 'red' : 'default'}>
+                <Card
+                  key={t.id}
+                  id={`task-${t.id}`}
+                  draggable={canDrag && columns.some(c => moveTask(t, c.status, myId, iHost))}
+                  onDragStart={e => {
+                    e.dataTransfer.setData('text/plain', t.title);
+                    e.dataTransfer.effectAllowed = 'move';
+                    setDragged(t.id);
+                  }}
+                  onDragEnd={() => (setDragged(null), setOver(null))}
+                  padding={3} variant={marked === t.id ? 'blue' : t.kind === 'bug' ? 'red' : 'default'}>
                   <VStack gap={2}>
                     <Text weight="semibold">{t.title}</Text>
                     {t.detail && (
@@ -98,6 +143,7 @@ export default function BoardPanel(props: {state: RoomState; myId: string; canSe
                         <Text type="supporting">{t.status === 'done' ? `Done by ${name(t.owner)}` : `${name(t.owner)} ${t.owner === myId ? 'are' : 'is'} on it`}</Text>
                       </HStack>
                     )}
+                    {laptop?.checklists && !isFromIssue(t) && <Checklist task={t} canSend={props.canSend} canRemove={t.by === myId || t.owner === myId || iHost} send={send} nameOf={name} />}
                     {t.status === 'done' && t.proof && (
                       <VStack gap={1}>
                         <Text type="supporting" weight="semibold">Proof</Text>
@@ -162,9 +208,11 @@ export function SmallFixes({state, canSend, send, takes, onTakes}: {state: RoomS
 function AddDialog(props: {kind: 'task' | 'bug' | null; fixes: BoardTask | null; onClose: () => void; send: Send}) {
   const [title, setTitle] = useState(props.fixes ? `Fix: ${props.fixes.title}`.slice(0, 200) : '');
   const [detail, setDetail] = useState('');
+  const [steps, setSteps] = useState('');
+  const [laptop] = useLaptopSettings();
   const [role, setRole] = useState('');
   const [model, setModel] = useState('');
-  const secret = looksSecret(`${title}\n${detail}`);
+  const secret = looksSecret(`${title}\n${detail}\n${steps}`);
   const bug = props.kind === 'bug';
   return (
     <Dialog isOpen={!!props.kind} onOpenChange={o => !o && props.onClose()} width={520} padding={6} purpose="form">
@@ -173,6 +221,7 @@ function AddDialog(props: {kind: 'task' | 'bug' | null; fixes: BoardTask | null;
         {props.fixes && <Text color="secondary">{`Goes on the board as a bug that belongs to "${props.fixes.title}", and counts in the AI scorecard.`}</Text>}
         <TextInput label={bug ? "What's wrong" : 'Task'} value={title} onChange={setTitle} />
         <TextArea label={bug ? 'How to see it' : 'Details (optional)'} value={detail} onChange={setDetail} rows={3} />
+        {laptop?.checklists && !bug && <TextArea label="Steps (optional)" description="One per line. Each can be ticked off on the board." value={steps} onChange={setSteps} rows={3} />}
         <Selector label="Who it suits" value={role} onChange={v => setRole(v ?? '')} options={roleOptions} />
         <SuggestModel value={model} onChange={setModel} />
         {secret && <Text color="secondary">{`This looks like it contains ${secret}. The board is shared, so leave it out.`}</Text>}
@@ -182,9 +231,10 @@ function AddDialog(props: {kind: 'task' | 'bug' | null; fixes: BoardTask | null;
             variant="primary"
             isDisabled={!title.trim() || !!secret}
             onClick={() => {
-              props.send({type: 'board_add', title, kind: bug ? 'bug' : 'task', ...(detail.trim() ? {detail} : {}), ...(role ? {role} : {}), ...suggested(model), ...(props.fixes ? {fixes: props.fixes.id} : {})});
+              props.send({type: 'board_add', title, kind: bug ? 'bug' : 'task', ...(detail.trim() ? {detail} : {}), ...(role ? {role} : {}), ...suggested(model), ...(stepsFrom(steps).length ? {checks: stepsFrom(steps)} : {}), ...(props.fixes ? {fixes: props.fixes.id} : {})});
               setTitle('');
               setDetail('');
+              setSteps('');
               setRole('');
               setModel('');
               props.onClose();

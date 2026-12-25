@@ -3,6 +3,7 @@ import {VStack} from '@astryxdesign/core/Layout';
 import {Switch} from '@astryxdesign/core/Switch';
 import type {LaptopSettings} from '../electron/laptop-settings';
 import {useLaptopSettings} from './Look';
+import {matches, useSettingsWords} from './SettingsSection';
 
 type Key = {[K in keyof LaptopSettings]: LaptopSettings[K] extends boolean ? K : never}[keyof LaptopSettings];
 type Item = [Key, string, string];
@@ -21,6 +22,9 @@ const AI: Item[] = [
   ['splitWork', 'Split work', 'Describe a big job and your AI cuts it into parts and suggests who takes each.'],
   ['deadEnds', 'Dead ends', 'AIs note what they tried that did not work, and are warned before trying it again.'],
   ['freshStart', 'Fresh start', 'When a long session gets confused, your AI writes a summary and carries on in a clean one.'],
+  ['talkToAi', 'Talk to your AI', 'Say what you want instead of typing it. The words are worked out on this laptop, and you read them before they go.'],
+  ['promptHelper', 'Make it clearer', 'Your AI rewrites what you typed before you send it. Uses a little of your plan.'],
+  ['keepAwake', 'Stay awake while my AI works', 'This laptop does not go to sleep until your AI is done. The screen may still turn off.'],
   ['practice', 'Practice mode', 'Your AI works on a copy until you accept what it did.'],
 ];
 const SEE: Item[] = [
@@ -32,12 +36,20 @@ const SEE: Item[] = [
   ['unused', 'Unused files', 'Points at files nothing in the project mentions.'],
   ['searchFiles', 'Search in files too', "The search box also looks inside the project's files, on this laptop only."],
   ['scorecard', 'AI scorecard', "Shows which AI finished what kind of work, counted from the room's board."],
+  ['bigPicture', 'Big picture', 'A drawing of how the parts of your project fit together. It follows your code.'],
+  ['readmeWriter', 'README writer', 'Your AI writes a README and you check it before it is saved. Uses your plan.'],
+  ['envExample', '.env.example maker', 'Lists the names your app needs in a file others can copy. Never the values.'],
   ['projectPage', 'Project page', 'Makes one file that shows what you built and who made it.'],
 ];
 const TOGETHER: Item[] = [
   ['swapSeats', 'Swap seats', 'Trade tasks with a friend, notes and unfinished files included. Both of you say yes first.'],
   ['todo', 'My list', 'A to-do list only you see, for each project.'],
   ['templates', 'Templates', 'Start new projects from one you finished, and send it to friends.'],
+  ['sendFiles', 'Send files in chat', 'Any file up to 25 MB, straight from laptop to laptop. Secrets and files Git ignores are refused.'],
+  ['checklists', 'Checklists', 'Small steps to tick off inside a board task.'],
+  ['dragTasks', 'Drag tasks', 'Move a board task by dragging it to another column.'],
+  ['linkPreviews', 'Link previews', 'Shows the title of a page someone links to. This laptop visits that page to read it, so its owner can see that someone looked.'],
+  ['roomFile', 'Save and close a room', 'Puts the chat, notes and decisions in one file. The host can then close the room.'],
   ['calls', 'Calls and screen sharing', 'Voice and a window or screen you pick, straight between your laptops. Never on by itself.'],
   ['callNotes', 'Call notes', 'Writes down what is said in a call, on each laptop for its own voice. Only while everyone in the call has agreed.'],
   ['quoteTerminal', 'Quote a terminal', 'Pick lines in a terminal and talk about them in chat.'],
@@ -66,10 +78,12 @@ const APP: Item[] = [
 
 function Switches({items}: {items: Item[]}) {
   const [s, change] = useLaptopSettings();
+  const words = useSettingsWords();
   if (!s) return null;
+  const shown = words.length ? items.filter(i => matches(`${i[1]} ${i[2]}`, words)) : items;
   return (
     <VStack gap={4}>
-      {items.map(([key, label, description]) => (
+      {(shown.length ? shown : items).map(([key, label, description]) => (
         <Switch key={key} label={label} description={description} value={s[key]} onChange={v => change({[key]: v})} />
       ))}
     </VStack>

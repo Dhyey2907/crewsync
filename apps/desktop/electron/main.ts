@@ -25,12 +25,17 @@ import {codesignInfo, firstPrompt, isIdle, npmTool, pickShell, quote, selfTestLi
 import {CrewBrowser} from './browser';
 import {setUpAppShare} from './app-share-window';
 import {setUpPictures} from './pictures-window';
+import {Activity} from './awake';
+import {askNoTools} from './quality/ai';
+import {cleanRewrite, clearerPrompt} from './clearer';
+import {setUpCare} from './care-ipc';
+import {setUpChatFiles} from './chat-files-window';
 import {crewFolder} from './private-folder';
 import {setUpCalls} from './calls';
 import {setUpExtras} from './extras-ipc';
 import {AppErrors} from './app-errors';
 import {limitSettings, setUpMore} from './more-ipc';
-import {claudeProgram} from './programs';
+import {claudeProgram, pathWithClaude} from './programs';
 import {startAhead} from './ahead';
 import {parseSplit, splitPrompt} from './split';
 import {freshStart} from './fresh';
@@ -190,7 +195,7 @@ const mcpServer: {command: string; args: string[]; env: Record<string, string>} 
   ? {command: process.execPath, args: [join(process.resourcesPath, 'mcp.mjs')], env: {ELECTRON_RUN_AS_NODE: '1'}}
   : {command: 'node', args: [join(repoRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs'), join(repoRoot, 'packages', 'mcp', 'src', 'cli.ts')], env: {}};
 
-const CREWSYNC_TOOLS = ['image_shelf', 'room_status', 'set_task', 'add_note', 'read_notes', 'claim_files', 'release_files', 'hand_off', 'accept_handoff', 'ask_log', 'chat_read', 'chat_post', 'message_ai', 'copy_prompt', 'board', 'take_task', 'finish_task', 'add_to_board', 'share_skill', 'read_skills', 'write_tour', 'see_drawing', 'post_plan', 'explain_change', 'watch_for', 'dead_end']
+const CREWSYNC_TOOLS = ['image_shelf', 'tick_step', 'room_status', 'set_task', 'add_note', 'read_notes', 'claim_files', 'release_files', 'hand_off', 'accept_handoff', 'ask_log', 'chat_read', 'chat_post', 'message_ai', 'copy_prompt', 'board', 'take_task', 'finish_task', 'add_to_board', 'share_skill', 'read_skills', 'write_tour', 'see_drawing', 'post_plan', 'explain_change', 'watch_for', 'dead_end']
   .map(t => `mcp__crewsync__${t}`)
   .join(',');
 
@@ -238,7 +243,10 @@ ipcMain.handle('crewsync:call-summary', async (_e, lines: string) => {
   const summary = parseSummary(r.text!);
   return summary ? {ok: true, summary} : {ok: false, error: 'Your AI did not answer with a list. Try again.'};
 });
-ipcMain.handle('crewsync:doctor', () => checkSetup(process.platform, projectDir, terminalEnv()));
+ipcMain.handle('crewsync:doctor', () => {
+  process.env.PATH = pathWithClaude(); // it may have been installed since
+  return checkSetup(process.platform, projectDir, terminalEnv());
+});
 ipcMain.handle('crewsync:reach', (_e, relay: string | null) => reach(relay));
 
 /** The command that starts Claude Code in the person's terminal, connected to the room. */
@@ -323,13 +331,17 @@ ipcMain.handle('crewsync:kickoff', async (_e, about: string) => {
 
 let win: BrowserWindow | null = null;
 const appErrors = new AppErrors(l => win?.webContents.send('crewsync:app-errors-changed', l), () => laptop.get().errorCatcher);
-void app.whenReady().then(() => followPower(laptop, low => win?.webContents.send('crewsync:low-power-changed', low)));
+void app.whenReady().then(() => (lowNow = followPower(laptop, low => win?.webContents.send('crewsync:low-power-changed', low))));
 const crewBrowser = new CrewBrowser(() => win, () => projectDir, wc => appErrors.follow(wc));
 setUpAppShare(() => win, () => projectDir, crewBrowser);
 setUpPictures(() => win, () => projectDir, crewBrowser);
+setUpChatFiles(() => win, () => projectDir, () => laptop.get().sendFiles);
 setUpCalls(() => win);
 setUpExtras(() => win, () => projectDir, crewsyncHome, terminalEnv);
 setUpMore(() => win, projectDir);
+const activity = new Activity();
+let lowNow = () => false;
+setUpCare({win: () => win, settings: laptop, projectDir: () => projectDir, isLowPower: () => lowNow(), activity, settingsPath: join(crewsyncHome, 'laptop-settings.json')});
 let crew: Crew | null = null; // tray and small crew window
 
 function loadPage(w: BrowserWindow, hash = '') {
@@ -706,6 +718,7 @@ ipcMain.handle('crewsync:pty-spawn', (_e, id: string, cols: number, rows: number
     const term = pty().spawn(shell, args, {name: 'xterm-256color', cols, rows, cwd: server?.cwd ?? projectDir, env: {...terminalEnv(), ...server?.env}});
     terminals.set(id, term);
     term.onData(data => {
+      activity.saw(id, Date.now());
       win?.webContents.send('crewsync:pty-data', id, data);
       tails.set(id, ((tails.get(id) ?? '') + stripAnsi(data)).slice(-2000));
       outputWatchers.get(id)?.(data);
@@ -754,6 +767,14 @@ ipcMain.handle('crewsync:ai-start', (_e, id: string, agent: string) => {
 });
 
 // Practice mode: the person's own AI, in the copy. No room tools there, so nothing it does reaches the crew.
+// "Make it clearer" in the message box: the same request in better words. It answers with text only and sees no files.
+ipcMain.handle('crewsync:clearer', async (_e, text: unknown) => {
+  if (typeof text !== 'string' || !text.trim()) return {ok: false, error: 'There is nothing to rewrite'};
+  if (!laptop.get().promptHelper) return {ok: false, error: 'This is switched off in App settings'};
+  const r = await askNoTools(clearerPrompt(text.slice(0, 20_000)), terminalEnv(), 90_000);
+  const better = r.ok ? cleanRewrite(r.text ?? '') : '';
+  return better ? {ok: true, text: better} : {ok: false, error: r.error ?? 'Your AI did not rewrite it, so your words are as they were'};
+});
 ipcMain.handle('crewsync:practice-ai', async (_e, id: string, folder: string) => {
   for (let i = 0; i < 50 && !terminals.has(id); i++) await new Promise(r => setTimeout(r, 100));
   const term = terminals.get(id);
@@ -829,6 +850,7 @@ app.on('open-url', (e, url) => {
 app.whenReady().then(async () => {
   if (!isOnlyOne) return;
   if (app.isPackaged) process.env.PATH = (await shellPath(process.platform, process.env)) ?? process.env.PATH;
+  process.env.PATH = pathWithClaude();
   takeLink(handed.link ? [handed.link] : process.argv);
   crew = new Crew({
     win: () => win,
@@ -878,6 +900,7 @@ app.whenReady().then(async () => {
       restartIn(dir);
     },
     replace: (label, path, data) => void fileEngine().replace(label, [{path, data}]),
+    env: terminalEnv,
     replaceAll: (label, files) => void fileEngine().replace(label, files),
   });
   ipcMain.handle('crewsync:pty-idle', (_e, id: string) => !terminals.has(id) || shellIsIdle(id));

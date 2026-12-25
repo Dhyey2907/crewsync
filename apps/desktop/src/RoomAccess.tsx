@@ -271,7 +271,7 @@ export function SharingPanel(props: {
       <List density="compact">
         <ListItem label={<Text>Your name and which AI you use</Text>} />
         <ListItem label={<Text>Your task and the file names you work on</Text>} />
-        <ListItem label={<Text>Notes, claims and handoffs you make</Text>} />
+        <ListItem label={<Text>Notes, claims, handoffs, and board tasks with their steps</Text>} />
         <ListItem label={<Text>One line per edit or command your AI runs</Text>} />
         <ListItem label={<Text>Your terminal, if the switch above is on</Text>} />
         <ListItem label={<Text>Files you save, if file sharing is on (Files panel)</Text>} />
@@ -281,6 +281,7 @@ export function SharingPanel(props: {
         <ListItem label={<Text>How much your AI has used this session (cost and tokens)</Text>} />
         <ListItem label={<Text>The last few turns of your AI chat, if backups are on</Text>} />
         <ListItem label={<Text>Pictures you add to the chat, and marks you hand over from the Browser tab</Text>} />
+        <ListItem label={<Text>Files you add to the chat, to the laptops of people who press Get it</Text>} />
         <ListItem label={<Text>Your running app, while you share it from the Browser tab</Text>} />
         <ListItem label={<Text>Where your cursor is in the Editor, if file sharing is on</Text>} />
         <ListItem label={<Text>Check results, package versions, reviews and bug snapshots, if you allow or send them (Project health)</Text>} />

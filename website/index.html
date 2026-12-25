@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CrewSync: one project, your friends, each with your own AI</title>
+<meta name="description" content="A free app for Windows and Mac that lets friends work on one project, each with their own AI on their own laptop.">
+<style>
+:root{color-scheme:light dark;--page:#faf9f5;--card:#fff;--text:#1f1e1c;--soft:#63615b;--line:#e2dfd6;--accent:#4b45a8;--on:#fff}
+@media(prefers-color-scheme:dark){:root{--page:#262624;--card:#2f2f2c;--text:#efede6;--soft:#b3b0a6;--line:#43423e;--accent:#a9a4f5;--on:#1b1a2e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--text);font:17px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+main,footer{max-width:960px;margin:0 auto;padding:0 24px}
+header{padding:72px 0 40px}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.12;margin:0 0 16px;max-width:17ch;text-wrap:balance}
+h2{font-size:24px;line-height:1.25;margin:64px 0 16px}
+h3{font-size:17px;margin:0 0 4px}
+p{margin:0 0 16px;max-width:62ch}
+.soft{color:var(--soft)}
+a{color:var(--accent);text-underline-offset:3px}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
+.button{display:inline-block;background:var(--accent);color:var(--on);text-decoration:none;font-weight:600;padding:12px 20px;border-radius:10px}
+.button:hover{text-decoration:underline}
+.buttons{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin:24px 0 12px}
+img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:12px}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:28px 40px;margin:0}
+dt{font-weight:600}dd{margin:4px 0 0;color:var(--soft)}
+ol,ul{padding-inline-start:22px;margin:0 0 16px;max-width:62ch}li{margin:0 0 8px}
+footer{border-top:1px solid var(--line);margin-top:72px;padding-block:24px 48px;color:var(--soft);font-size:15px}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>One project, your friends, each with your own AI</h1>
+<p>CrewSync shows everyone what each AI is doing, so two AIs don't build the same thing or write over each other's work.</p>
+<div class="buttons">
+<a class="button" href="https://github.com/Dhyey2907/crewsync/releases/latest">Get CrewSync</a>
+<a href="https://github.com/Dhyey2907/crewsync">See the code on GitHub</a>
+</div>
+<p class="soft">Free, for Windows and Mac. You bring your own Claude Code.</p>
+</header>
+<img src="board.png" width="2040" height="1260" alt="CrewSync with a task on the board: Ana is on it, and Ben has ticked off the first of its three steps">
+
+<h2>What it does</h2>
+<dl>
+<div><dt>See who is on what</dt><dd>Each AI claims the files it works on. The others stay out of them.</dd></div>
+<div><dt>Share what you decide</dt><dd>Notes and decisions that every AI reads before it starts.</dd></div>
+<div><dt>Hand over work</dt><dd>Pass on a task, or let your AI split a big one between everyone.</dd></div>
+<div><dt>Watch each other work</dt><dd>See a friend's terminal live, and type in it together when you both say yes.</dd></div>
+<div><dt>Talk about it</dt><dd>Chat, files, calls, and messages to each other's AI.</dd></div>
+<div><dt>Go back</dt><dd>File history and restore points, for when an AI gets it wrong.</dd></div>
+</dl>
+
+<h2>What leaves your laptop</h2>
+<p>Nothing, until you make or join a room. After that a small relay passes messages between the laptops in the room. Room settings lists exactly what is shared, with a switch for each part, and leaving stops it at once.</p>
+<p>Files named <code>.env</code>, keys and anything in <code>.gitignore</code> are never sent. Text that looks like a password is hidden, but no program can spot every one, so don't show secrets in a terminal others can watch.</p>
+
+<h2>Start</h2>
+<ol>
+<li>Install <a href="https://claude.com/claude-code">Claude Code</a> and sign in to your own account. Install <a href="https://nodejs.org">Node.js</a> too.</li>
+<li>Get CrewSync from <a href="https://github.com/Dhyey2907/crewsync/releases/latest">the latest release</a>. The installer isn't signed yet, so Windows and Mac both warn about it. The release page says what to press.</li>
+<li>Open it and create a room, then press Invite and send the code to a friend.</li>
+</ol>
+</main>
+<footer>CrewSync is an independent project. It is not made by or connected to Anthropic. It never uses anyone's account but your own.</footer>
+</body>
+</html>

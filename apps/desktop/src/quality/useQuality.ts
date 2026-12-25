@@ -1,4 +1,5 @@
 // The window's side of group 4: the current view, and AI reviews of what teammates finish.
+import {popUp} from '../notify';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {packageClashes, type ClientMessage, type PackageClash, type RoomState} from '@crewsync/shared';
 import type {QualitySettings, QualityView} from '../../electron/quality';
@@ -19,11 +20,7 @@ type Room = {roomId: string; autoWorkLimit?: number} | null | undefined;
 const REVIEWS_AN_HOUR = 5;
 const notice = (title: string, body: string) => {
   if (!noticesOn()) return;
-  try {
-    new Notification(title, {body});
-  } catch {
-    // notices not available
-  }
+  popUp(title, {body});
 };
 
 export function clashText(c: PackageClash, who: string): string {

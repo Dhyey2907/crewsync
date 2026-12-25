@@ -71,6 +71,30 @@ export function NotesButton({use}: {use: UsingNotes}) {
   );
 }
 
+/** Gets the speech engine, once, when this laptop does not have it. */
+export function EngineDownload({about, onReady}: {about: string; onReady: () => void}) {
+  const [percent, setPercent] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const get = async () => {
+    setError(null);
+    setPercent(0);
+    const off = window.crewsync.calls.onSpeechProgress(setPercent);
+    const r = await window.crewsync.calls.getSpeech();
+    off();
+    setPercent(null);
+    if (!r.ok) setError(r.error ?? 'The download did not work');
+    onReady();
+  };
+  return (
+    <VStack gap={2}>
+      <Text color="secondary">{error ?? about}</Text>
+      <HStack>
+        <Button label={percent === null ? 'Download it' : `Downloading ${percent}%`} size="sm" isDisabled={percent !== null} onClick={() => void get()} />
+      </HStack>
+    </VStack>
+  );
+}
+
 function Agree({isOpen, onClose, use, title, yes}: {isOpen: boolean; onClose: () => void; use: UsingNotes; title: string; yes: string}) {
   const [lang, setLang] = useState(language);
   const [percent, setPercent] = useState<number | null>(null);

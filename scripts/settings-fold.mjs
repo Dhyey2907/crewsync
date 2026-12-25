@@ -5,7 +5,7 @@ fresh('ana');
 const ana = await host('ana', 'Ana (test)');
 await btn(ana, 'Chat').click();
 const w = ana.win;
-const APP = ['Look and window', 'Projects and saving', 'Editor, browser and terminal', 'Chat and pictures', 'Updates and invite links'];
+const APP = ['Look and window', 'Projects and saving', 'Editor, browser and terminal', 'Chat and pictures', 'Updates, news and help'];
 const ROOM = ['AIs writing to each other', 'Phone, Discord and Slack', 'Planning, Git and teamwork', 'About this room'];
 const only = async (page, mine, others) => {
   await btn(ana, page).click();

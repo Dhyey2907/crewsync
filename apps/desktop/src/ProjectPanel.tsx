@@ -2,7 +2,9 @@
 // with: claimed, named in their task, or edited in the last ten minutes. Updates as the room changes.
 import {every} from './lowPower';
 import {SaveTools} from './History';
+import ProjectDocs from './ProjectDocs';
 import {useEffect, useMemo, useState} from 'react';
+import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {VStack, HStack} from '@astryxdesign/core/Layout';
 import {Text} from '@astryxdesign/core/Text';
 import {Switch} from '@astryxdesign/core/Switch';
@@ -105,8 +107,9 @@ export default function ProjectPanel(props: {state: RoomState | null; myId: stri
         }}
       />
       <SaveTools />
+      <ProjectDocs />
       {all.length === 0 ? (
-        <Text color="secondary">This folder is empty.</Text>
+        <EmptyState title="This folder is empty" description="Ask your AI to start something, or put files in the project folder. They show up here by themselves." />
       ) : (
         <TreeList items={toItems(buildTree(all))} density="compact" />
       )}

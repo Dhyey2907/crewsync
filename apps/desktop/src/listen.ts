@@ -9,6 +9,7 @@ export const setLanguage = (l: string) => localStorage.setItem(KEY, l);
 
 let engine: {worker: Worker; waiting: Map<number, (text: string) => void>} | null = null;
 let last = 0;
+let users = 0; // a call that is written down and someone talking to their AI share one engine
 async function start(failed: (why: string) => void) {
   if (engine) return engine;
   const files = await window.crewsync.calls.speechFiles();
@@ -39,6 +40,7 @@ async function start(failed: (why: string) => void) {
 export function listen(mic: MediaStream, heard: (text: string) => void, failed: (why: string) => void): () => void {
   let isOver = false;
   let stop = () => {};
+  users++;
   void start(failed).then(e => {
     if (!e || isOver) return;
     const audio = new AudioContext({sampleRate: 16000});
@@ -65,14 +67,16 @@ export function listen(mic: MediaStream, heard: (text: string) => void, failed: 
     };
   });
   return () => {
+    if (isOver) return;
     isOver = true;
+    users--;
     stop();
   };
 }
 /** The engine takes a few hundred MB of memory, so it goes once the call is over and the last words are out. */
 export function restEngine() {
   const e = engine;
-  if (!e) return;
+  if (!e || users) return;
   if (e.waiting.size) return void setTimeout(restEngine, 5000);
   e.worker.terminate();
   engine = null;

@@ -17,6 +17,10 @@ import type {Captured, CaptureState} from './capture';
 import type {Capture} from './capture-note';
 import type {CrowdReport} from './many-visitors';
 import type {VisitReport, VisitStep} from './pretend-visitor';
+import type {SettingsFound} from './settings-copy';
+import type {EnvExample} from './env-example';
+import type {TidyOptions} from './tidy-options';
+import type {LinkPreview} from './link-preview';
 import type {LinkReport} from './link-check';
 import type {Frame, Speed, Styles, TextChange} from './browser';
 import type {Template} from './templates';
@@ -43,6 +47,29 @@ const first = ipcRenderer.sendSync('crewsync:first-choices') as Record<string, s
 for (const [k, v] of Object.entries(first ?? {})) if (localStorage.getItem(k) === null) localStorage.setItem(k, v);
 
 export const crewApi = {
+  links: {
+    preview: (url: string): Promise<LinkPreview | null> => ipcRenderer.invoke('crewsync:link-preview', url),
+    open: (url: string): Promise<void> => ipcRenderer.invoke('crewsync:link-open', url),
+  },
+  care: {
+    isAwake: (): Promise<boolean> => ipcRenderer.invoke('crewsync:is-awake'),
+    onAwake: listen<[boolean]>('crewsync:awake'),
+    whatsNew: (): Promise<string | null> => ipcRenderer.invoke('crewsync:whats-new'),
+    problem: (text: string): void => ipcRenderer.send('crewsync:problem', text),
+    report: (): Promise<string> => ipcRenderer.invoke('crewsync:problem-report'),
+    reportPage: (): Promise<void> => ipcRenderer.invoke('crewsync:problem-page'),
+    saveSettings: (prefs: Record<string, string>): Promise<{ok: boolean; error?: string; file?: string}> => ipcRenderer.invoke('crewsync:settings-save', prefs),
+    openSettings: (): Promise<SettingsFound | {ok: false; error?: string}> => ipcRenderer.invoke('crewsync:settings-open'),
+  },
+  clearer: (text: string): Promise<{ok: boolean; text?: string; error?: string}> => ipcRenderer.invoke('crewsync:clearer', text),
+  docs: {
+    env: (): Promise<EnvExample | null> => ipcRenderer.invoke('crewsync:env-example'),
+    saveEnv: (): Promise<{ok: boolean; error?: string}> => ipcRenderer.invoke('crewsync:env-example-save'),
+    readme: (): Promise<{ok: boolean; error?: string; text?: string; file?: string; isNew?: boolean}> => ipcRenderer.invoke('crewsync:readme-draft'),
+    saveReadme: (text: string): Promise<{ok: boolean; error?: string}> => ipcRenderer.invoke('crewsync:readme-save', text),
+  },
+  tidyOptions: (path: string): Promise<TidyOptions> => ipcRenderer.invoke('crewsync:tidy-options', path),
+  saveRoomFile: (html: string): Promise<{ok: boolean; error?: string; file?: string}> => ipcRenderer.invoke('crewsync:save-page', html, 'room'),
   projects: {
     view: (): Promise<ProjectsView> => ipcRenderer.invoke('crewsync:projects'),
     onChanged: listen<[ProjectsView]>('crewsync:projects-changed'),

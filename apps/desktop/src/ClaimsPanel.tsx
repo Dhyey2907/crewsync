@@ -1,5 +1,6 @@
 // Claimed files: who holds what, for how long. You can release your own.
 import {useEffect, useState} from 'react';
+import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {VStack} from '@astryxdesign/core/Layout';
 import {Text} from '@astryxdesign/core/Text';
 import {Button} from '@astryxdesign/core/Button';
@@ -21,7 +22,7 @@ export default function ClaimsPanel(props: {
   const name = (id: string) => props.state?.members.find(m => m.id === id)?.name ?? id;
 
   if (!claims.length) {
-    return <Text color="secondary">No files are claimed. An AI claims a file when it starts editing it, so nobody else edits it at the same time.</Text>;
+    return <EmptyState title="No files are claimed" description="An AI claims a file when it starts editing it, so nobody else edits it at the same time. You see it here by itself." />;
   }
   return (
     <VStack gap={2}>

@@ -1,4 +1,5 @@
 // "@Ben" in chat and notes: marked in the text, offered while typing, and a desktop notice for Ben.
+import {popUp} from './notify';
 import {useEffect, type ReactNode} from 'react';
 import {HStack} from '@astryxdesign/core/Layout';
 import {Text} from '@astryxdesign/core/Text';
@@ -55,15 +56,12 @@ function readMark(roomId: string): MentionMark | null {
 }
 
 function notify(title: string, body: string, target: MentionItem) {
-  try {
-    const n = new Notification(title, {body});
-    n.onclick = () => {
-      window.crewsync.focusWindow();
-      goTo({kind: target.kind, id: target.id});
-    };
-  } catch {
-    // notices not available
-  }
+  const n = popUp(title, {body});
+  if (!n) return;
+  n.onclick = () => {
+    window.crewsync.focusWindow();
+    goTo({kind: target.kind, id: target.id});
+  };
 }
 
 /** A desktop notice when someone names you, also for what was written while you were away. */

@@ -1,4 +1,5 @@
 // Milestone 9: online/offline notices, AI chat backups, usage. Splitting work is in SplitWork.tsx.
+import {popUp} from './notify';
 import {useEffect, useRef, useState} from 'react';
 import {VStack, HStack} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
@@ -40,7 +41,7 @@ export function useOnlineNotices(state: RoomState | null, myId: string | undefin
         const hasBackup = !!state.backups?.[m.id];
         const body = m.online ? `${m.name} is back online.` : `${m.name} went offline.${hasBackup ? ' Their last AI chat backup is kept in the room.' : ''}`;
         setRecent(r => [body, ...r].slice(0, 5));
-        if (noticesOn()) new Notification('CrewSync', {body, silent: false});
+        if (noticesOn()) popUp('CrewSync', {body, silent: false});
       }
     }
     prev.current = now;
@@ -160,11 +161,7 @@ export function useAutoWork(
     if (room.autoWorkLimit && spentToday >= room.autoWorkLimit) {
       localStorage.setItem(key, JSON.stringify(saved));
       const msg = `${from} handed you "${h.task}". Your AI has used $${spentToday.toFixed(2)} today, your daily limit for auto-work is $${room.autoWorkLimit}, so this one waits for you.`;
-      try {
-        new Notification('Auto-work paused: daily limit reached', {body: msg});
-      } catch {
-        // notices not available
-      }
+      popUp('Auto-work paused: daily limit reached', {body: msg});
       say(msg);
       return;
     }
@@ -204,11 +201,7 @@ export function useAiWaiting(state: RoomState | null, myId: string | undefined, 
   useEffect(() => {
     if (!waiting || !ai || last.current === ai.at) return;
     last.current = ai.at;
-    try {
-      new Notification('Your AI needs you', {body: waiting});
-    } catch {
-      // notices not available
-    }
+    popUp('Your AI needs you', {body: waiting});
     onWaiting(waiting);
   }, [waiting, ai, onWaiting]);
   return waiting;

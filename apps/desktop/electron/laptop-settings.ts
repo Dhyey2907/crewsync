@@ -157,6 +157,47 @@ export type LaptopSettings = {
   lowPower: 'off' | 'battery' | 'on';
   /** How much Teach me explains. */
   teachLevel: 'new' | 'some' | 'pro';
+  /** The list at the left stays short: the rest is under "More", and tools that belong together share one row. */
+  shortSidebar: boolean;
+  /** A second page beside the one in the middle, such as the chat next to the board. */
+  sideBySide: boolean;
+  /** Send any file in the chat, straight from laptop to laptop. */
+  sendFiles: boolean;
+  /** Small steps to tick off inside a board task. */
+  checklists: boolean;
+  /** Drag board tasks from one column to another. */
+  dragTasks: boolean;
+  /** Show the title of a web page someone links to. Off until chosen, because this laptop visits the page. */
+  linkPreviews: boolean;
+  /** Save a finished room as one file, and close the room. */
+  roomFile: boolean;
+  /** Say what your AI should do; the words are worked out on this laptop. */
+  talkToAi: boolean;
+  /** Your AI rewrites what you typed so it is clearer, before you send it. */
+  promptHelper: boolean;
+  /** Keep this laptop awake while your AI works. */
+  keepAwake: boolean;
+  /** A button in the editor that lines up the code neatly. */
+  tidyCode: boolean;
+  /** Do that by itself every time you press save. */
+  tidyOnSave: boolean;
+  /** Make a .env.example with the names only, never the values. */
+  envExample: boolean;
+  /** Your AI drafts a README that you check first. */
+  readmeWriter: boolean;
+  /** A drawing of how the parts of the project fit together. */
+  bigPicture: boolean;
+  /** Put together a problem report that you read first. */
+  reportProblem: boolean;
+  /** Show what is new once after an update. */
+  whatsNew: boolean;
+  /** No pop-up notices between two times of day. */
+  quiet: boolean;
+  /** When the quiet hours start and end, as HH:MM. */
+  quietFrom: string;
+  quietTo: string;
+  /** The version whose news this person has seen; empty on a new laptop. */
+  seenVersion: string;
 };
 
 export const ACCENTS = ['violet', 'blue', 'green', 'rose', 'amber'] as const;
@@ -244,7 +285,30 @@ export const DEFAULTS: LaptopSettings = {
   textSize: 100,
   lowPower: 'off',
   teachLevel: 'new',
+  shortSidebar: !process.env.CREWSYNC_FULL_SIDEBAR, // the older checks look for every row
+  sideBySide: true,
+  sendFiles: true,
+  checklists: true,
+  dragTasks: true,
+  linkPreviews: false,
+  roomFile: true,
+  talkToAi: true,
+  promptHelper: true,
+  keepAwake: true,
+  tidyCode: true,
+  tidyOnSave: false,
+  envExample: true,
+  readmeWriter: true,
+  bigPicture: true,
+  reportProblem: true,
+  whatsNew: true,
+  quiet: false,
+  quietFrom: '22:00',
+  quietTo: '08:00',
+  seenVersion: '',
 };
+
+const isTime = (v: unknown) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 
 const ALLOWED: {[K in keyof LaptopSettings]: (v: unknown) => boolean} = {
   mode: v => v === 'dark' || v === 'light' || v === 'system',
@@ -324,6 +388,27 @@ const ALLOWED: {[K in keyof LaptopSettings]: (v: unknown) => boolean} = {
   textSize: v => (TEXT_SIZES as readonly unknown[]).includes(v),
   lowPower: v => v === 'off' || v === 'battery' || v === 'on',
   teachLevel: v => v === 'new' || v === 'some' || v === 'pro',
+  shortSidebar: v => typeof v === 'boolean',
+  sideBySide: v => typeof v === 'boolean',
+  sendFiles: v => typeof v === 'boolean',
+  checklists: v => typeof v === 'boolean',
+  dragTasks: v => typeof v === 'boolean',
+  linkPreviews: v => typeof v === 'boolean',
+  roomFile: v => typeof v === 'boolean',
+  talkToAi: v => typeof v === 'boolean',
+  promptHelper: v => typeof v === 'boolean',
+  keepAwake: v => typeof v === 'boolean',
+  tidyCode: v => typeof v === 'boolean',
+  tidyOnSave: v => typeof v === 'boolean',
+  envExample: v => typeof v === 'boolean',
+  readmeWriter: v => typeof v === 'boolean',
+  bigPicture: v => typeof v === 'boolean',
+  reportProblem: v => typeof v === 'boolean',
+  whatsNew: v => typeof v === 'boolean',
+  quiet: v => typeof v === 'boolean',
+  quietFrom: isTime,
+  quietTo: isTime,
+  seenVersion: v => typeof v === 'string' && /^[\w.-]{0,30}$/.test(v),
 };
 
 /** Keeps only settings this version knows, with values it understands. */

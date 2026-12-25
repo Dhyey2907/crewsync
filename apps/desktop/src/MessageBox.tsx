@@ -1,6 +1,6 @@
 // The box under your AI's terminal. To your own AI it types into the terminal, like you would; to a teammate, their
 // AI or everyone it goes through the room chat. It never answers a question your AI is asking: that stays in the terminal.
-import {useState} from 'react';
+import {useRef, useState} from 'react';
 import {ChatComposer} from '@astryxdesign/core/Chat';
 import {Selector} from '@astryxdesign/core/Selector';
 import {HStack, VStack} from '@astryxdesign/core/Layout';
@@ -12,6 +12,7 @@ import FloatingTray, {FloatButton} from './FloatingTray';
 import {aiProgress} from './aiTalk';
 import {Button} from '@astryxdesign/core/Button';
 import {goTo} from './jump';
+import TalkButton from './Talk';
 import {PictureButton} from './Pictures';
 
 const MINE = 'mine';
@@ -34,6 +35,11 @@ export default function MessageBox(props: {
   const [note, setNote] = useState<string | null>(null);
   const [isTyping, setIsTyping] = useState(false);
   const [askedAt, setAskedAt] = useState<string | null>(null); // the newest message there was when an AI was asked from here
+  const [laptop] = useLaptopSettings();
+  const [before, setBefore] = useState<{mine: string; theirs: string} | null>(null); // your words, while the clearer ones are in the box
+  const [isClearing, setIsClearing] = useState(false);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
   const others = (props.state?.members ?? []).filter(m => m.id !== props.myId && !m.hasLeft);
   // Someone who left can't be the one it goes to.
   const target = to === MINE || to === 'all' || others.some(m => to === m.id || to === `ai:${m.id}`) ? to : MINE;
@@ -54,11 +60,24 @@ export default function MessageBox(props: {
   };
   const title = ai === 'waiting' ? 'Your AI is waiting for you' : isWorking ? 'Your AI is working' : 'Message';
 
+  const clearer = async () => {
+    const mine = draft;
+    setError(null);
+    setIsClearing(true);
+    const r = await window.crewsync.clearer(mine);
+    setIsClearing(false);
+    if (!r.ok || !r.text) return setError(r.error ?? 'Your AI gave no answer');
+    if (draftRef.current !== mine) return setNote('You went on typing, so your words stayed as they are.');
+    setBefore({mine, theirs: r.text});
+    setDraft(r.text);
+  };
+
   const submit = async (value: string) => {
     const text = value.trim();
     if (!text || secret || isTyping) return;
     setError(null);
     setNote(null);
+    setBefore(null);
     if (target === MINE) {
       setIsTyping(true);
       setDraft('');
@@ -88,7 +107,7 @@ export default function MessageBox(props: {
         onStop={() => window.crewsync.pty.write(props.terminal, '\x1b')}
         status={secret ? {type: 'error', message: `This looks like ${secret}. Messages are shared, so leave it out.`} : error ? {type: 'error', message: error} : undefined}
         footerActions={
-          <HStack gap={2} vAlign="center">
+          <HStack gap={2} vAlign="center" wrap="wrap">
             <Selector
               label="Send to"
               isLabelHidden
@@ -103,6 +122,19 @@ export default function MessageBox(props: {
               ]}
             />
             <PictureButton state={props.state} myId={props.myId} canSend={props.canSend} send={props.send} to={others.some(m => m.id === target) ? target : ''} aiFirst={target === MINE} />
+            {laptop?.talkToAi && <TalkButton heard={t => setDraft(d => (d.trim() ? `${d.trimEnd()} ${t}` : t))} failed={setError} />}
+            {laptop?.promptHelper && target === MINE && draft.trim().length > 15 && !before && <Button label={isClearing ? 'Rewriting' : 'Make it clearer'} size="sm" variant="ghost" isDisabled={isClearing} onClick={() => void clearer()} />}
+            {before && (
+              <Button
+                label="Put mine back"
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setDraft(before.mine);
+                  setBefore(null);
+                }}
+              />
+            )}
             {!props.isFloating && <FloatButton onClick={() => props.onFloat(true)} />}
           </HStack>
         }

@@ -582,3 +582,18 @@ with it, unsaved work was kept; without it, the same command threw it away.
 - Off to start with, and only in the new layout: Classic has no message box.
 
 **Proof:** `scripts/more-tray.mjs`.
+
+## 0.8.0: finding your way, files, steps and care (2026-12-25)
+
+- **Around the app:** shorter list at the left with grouped tools, two pages side by side, settings search, better empty pages.
+- **Between laptops:** files in chat, steps in tasks, dragging tasks, link previews (off to start with), a room saved as one
+  file, and the host closing a room. Closing deletes the room's contents from the relay; only the fact that it is closed stays.
+- **With your AI:** talking to it, "Make it clearer", staying awake while it works, finding Claude Code however it was installed.
+- **Code:** tidy up with Prettier (a project can not name plugins), README draft, `.env.example` with names only, the big picture.
+- **Care:** quiet hours, news after an update, problem reports, a copy of the settings.
+- "Make it clearer" only takes an answer that is marked as a rewrite. A real Claude once answered an odd message with a
+  refusal, which would otherwise have replaced what the person typed.
+- `website/index.html` is a small page about CrewSync. It is not hosted anywhere. `docs/friend-test.md` is the list for
+  trying it on two laptops, which has not been done.
+
+**Proof:** `scripts/more-around.mjs`, `scripts/more-share-files.mjs`, `scripts/more-writing.mjs`.

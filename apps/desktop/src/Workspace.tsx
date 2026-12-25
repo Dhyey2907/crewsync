@@ -8,6 +8,7 @@ import {TerminalSettings, useTerminals} from './Terminals';
 import {useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode} from 'react';
 import {Layout, LayoutContent, LayoutPanel, LayoutFooter, LayoutHeader, Stack, StackItem, HStack, VStack} from '@astryxdesign/core/Layout';
 import {AvatarGroup} from '@astryxdesign/core/AvatarGroup';
+import {DropdownMenu} from '@astryxdesign/core/DropdownMenu';
 import {MoreMenu} from '@astryxdesign/core/MoreMenu';
 import {ResizeHandle, useResizable} from '@astryxdesign/core/Resizable';
 import {Text, Heading} from '@astryxdesign/core/Text';
@@ -61,7 +62,10 @@ import {PlanNotices, RaceNotice, usePlanAnswers, useWatches} from './Plans';
 import {PhoneSettings} from './PhoneSettings';
 import {BridgeSettings, useBridge} from './BridgeSettings';
 import ChatSettings from './ChatSettings';
-import SettingsSection from './SettingsSection';
+import {AwakeSign, CareSettings, QuietSettings, WhatsNew} from './Care';
+import FinishRoom from './FinishRoom';
+import {LayoutSettings} from './Look';
+import SettingsSection, {SettingsMatch, SettingsSearch} from './SettingsSection';
 import {useMentionNotices} from './Mentions';
 import {useJump, useShown} from './jump';
 import RoomSearch from './RoomSearch';
@@ -138,6 +142,16 @@ const styles: Record<string, CSSProperties> = {
 
 /** Tools that take the middle in the new layout; the others open at the right. */
 const IN_THE_MIDDLE = ['chat', 'app', 'sharing'] as const;
+/** Pages that can also stand at the right, beside another one. Your AI keeps its own page: it has the terminal. */
+const PAGES = ['room', 'board', 'progress', 'teamwork', 'drawing', 'explore', 'terminals', 'health'] as const;
+type Page = (typeof PAGES)[number];
+const isPage = (id: string | null): id is Page => (PAGES as readonly (string | null)[]).includes(id);
+
+/** Tools that belong together share one row in the short sidebar, with tabs above them. */
+const GROUPS: Array<{label: string; views: View[]}> = [
+  {label: 'Files', views: ['project', 'files', 'claims']},
+  {label: 'Safety', views: ['rules', 'back', 'practice']},
+];
 
 type View = 'git' | 'project' | 'files' | 'notes' | 'claims' | 'chat' | 'sharing' | 'app' | 'rules' | 'back' | 'practice';
 
@@ -321,8 +335,9 @@ const statusVariant: Record<RoomStatus, 'success' | 'warning' | 'error' | 'neutr
 export default function Workspace() {
   const [config, setConfig] = useState<CrewsyncConfig | null>(null);
   const [removedNote, setRemovedNote] = useState<string | null>(null);
-  const {state, status, send, lastError, terms, sharers, peers} = useRoom(config, byName => {
-    setRemovedNote(`${byName} removed you from the room. To come back you need a new invite.`);
+  const {state, status, send, lastError, terms, sharers, peers} = useRoom(config, (byName, isClosed) => {
+    setRemovedNote(isClosed ? `${byName === config?.identity?.name ? 'You' : byName} closed the room. Everyone keeps the project files on their own laptop.` : `${byName} removed you from the room. To come back you need a new invite.`);
+    goInTour('room'); // where the note is, whatever page was open
     void window.crewsync.config().then(setConfig);
   });
   const [shareTerminal, setShareTerminal] = useState(true);
@@ -340,13 +355,16 @@ export default function Workspace() {
   // The new layout: one place in the middle, and at most one tool at the right of it.
   const isNew = shownLayout() === 'new';
   const [view, setViewNow] = useState<View>('chat');
-  const [right, setRight] = useState<View | 'browser' | 'editor' | null>(null);
+  const [right, setRight] = useState<View | Page | 'browser' | 'editor' | null>(null);
+  const rightNow = useRef(right);
+  rightNow.current = right;
   const [chatTo, setChatTo] = useState('');
   const [centerTab, setCenterNow] = useState(isNew ? 'ai' : 'room');
-  const setCenterTab = useCallback((tab: string) => (isNew && (tab === 'browser' || tab === 'editor') ? setRight(tab) : setCenterNow(tab)), [isNew]);
+  const setCenterTab = useCallback((tab: string) => (isNew && (tab === 'browser' || tab === 'editor') ? setRight(tab) : isNew && rightNow.current === tab ? undefined : setCenterNow(tab)), [isNew]); // a page already at the right stays there
   const setView = useCallback(
     (v: View) => {
       setViewNow(v);
+      if (isNew && rightNow.current === v) return;
       if (isNew) (IN_THE_MIDDLE as readonly string[]).includes(v) ? setCenterNow(v) : setRight(v);
     },
     [isNew],
@@ -364,6 +382,7 @@ export default function Workspace() {
   const notesWidth = useResizable({defaultSize: 420, minSize: 300, maxSize: 1000});
   const wideWidth = useResizable({defaultSize: 640, minSize: 360, maxSize: 1400}); // your app and your files need more room
   const startPanel = useResizable({defaultSize: 340, minSize: 260, maxSize: 420, collapsible: true, collapsedSize: 0});
+  const besideWidth = useResizable({defaultSize: 480, minSize: 340, maxSize: 1200});
   const bottomPanel = useResizable({defaultSize: 300, minSize: 120, maxSize: Infinity, direction: 'vertical', collapsible: true, collapsedSize: 40, defaultIsCollapsed: true});
   // Something asked to show one item (a pin, a notice, a search result): open the panel that has it.
   const jump = useJump();
@@ -487,9 +506,17 @@ export default function Workspace() {
   ];
 
   const titleOf = (v: View) => (v === 'sharing' ? 'Room settings' : v === 'app' ? 'App settings' : activity.find(a => a.id === v)?.label);
-  const sideFor = (view: View) => (
+  const groupOf = (v: View) => (isNew && laptop?.shortSidebar ? GROUPS.find(g => g.views.includes(v)) : undefined);
+  const sideFor = (view: View, isBeside = false) => (
     <VStack gap={4} style={styles.sidePanel}>
-      {isNew && (IN_THE_MIDDLE as readonly string[]).includes(view) ? (
+      {groupOf(view) && (
+        <TabList value={view} onChange={v => setView(v as View)} size="sm" hasDivider>
+          {activity.filter(a => groupOf(view)!.views.includes(a.id)).map(a => (
+            <Tab key={a.id} value={a.id} label={a.label} />
+          ))}
+        </TabList>
+      )}
+      {isNew && !isBeside && (IN_THE_MIDDLE as readonly string[]).includes(view) ? (
         <VisuallyHidden as="h2">{titleOf(view)}</VisuallyHidden> // the bar above already says it
       ) : (
         <Heading level={4} accessibilityLevel={2}>
@@ -520,10 +547,12 @@ export default function Workspace() {
         {view === 'rules' && <RulesPanel state={state} myId={me?.id} canSend={status === 'connected'} send={send} lastError={lastError} guard={guard} />}
         {view === 'back' && <LookBackPanel state={state} myId={me?.id} canSend={status === 'connected'} send={send} guard={guard} />}
         {view === 'app' && config && (
-          <VStack gap={6}>
+          <SettingsSearch>
             <Text color="secondary">For CrewSync on this laptop, in every project.</Text>
-            <SettingsSection id="laptop" title="Look and window" about="Colours, text size, small window, quick capture">
+            <SettingsSection id="laptop" title="Look and window" about="Colours, text size, layout, quiet hours, quick capture">
               <LookSettings />
+              {isNew && <LayoutSettings />}
+              <QuietSettings />
               {isNew && <MessageBoxSettings />}
               <TraySettings />
               <CaptureSettings />
@@ -557,14 +586,16 @@ export default function Workspace() {
               <PictureSettings onChanged={reload} />
             </SettingsSection>
             <SetupSection terminal="mine" say={setAiMessage} />
-            <SettingsSection id="updates" title="Updates and invite links" about="Version, new versions, opening links">
+            <SettingsSection id="updates" title="Updates, news and help" about="Version, invite links, report a problem, copy of your settings">
               <AppSettings />
+              <CareSettings />
             </SettingsSection>
-          </VStack>
+          </SettingsSearch>
         )}
         {view === 'sharing' && config && (
-          <VStack gap={6}>
+          <SettingsSearch>
             <Text color="secondary">{config.room ? `For ${projectName} and the room it is in.` : `For ${projectName}.`}</Text>
+            <SettingsMatch id="sharing" about="Sharing, leave the room">
             <SharingPanel
               config={config}
               shareTerminal={shareTerminal}
@@ -575,6 +606,8 @@ export default function Workspace() {
               send={send}
               onChanged={reload}
             />
+            </SettingsMatch>
+            {config.room && <FinishRoom state={state} myId={me?.id} projectName={projectName} canSend={status === 'connected'} send={send} />}
             <SettingsSection id="dev" title="Dev server" about="Start your app by itself, which script, where it opens">
               <DevServerSettings key={config.projectDir} dir={config.projectDir} dev={dev} />
             </SettingsSection>
@@ -602,7 +635,7 @@ export default function Workspace() {
                 <MetadataListItem label="App">{`Electron ${config.versions.electron}`}</MetadataListItem>
               </MetadataList>
             </SettingsSection>
-          </VStack>
+          </SettingsSearch>
         )}
       </StackItem>
     </VStack>
@@ -645,6 +678,7 @@ export default function Workspace() {
   const dialogs = (
     <>
             <Tour onGo={goInTour} />
+            <WhatsNew />
             <ConnectionDialog isOpen={isChecking} onClose={() => setIsChecking(false)} status={status} statusText={statusText[status]} relay={config?.room?.relay ?? null} state={state} myId={me?.id} />
             {state && me && status !== 'no-room' && <PendingTemplate state={state} myId={me.id} canSend={status === 'connected'} send={send} />}
           {config && <InviteLinkDialog config={config} onJoined={reload} />}
@@ -737,26 +771,27 @@ export default function Workspace() {
                               onAi={text => (setTermTab('mine'), autoSay(text))}
                             />
   );
-  const centre = (
+  /** One page. In the new layout it can also stand at the right, beside another one. */
+  const centreFor = (tab: string) => (
                         <StackItem size="fill" style={{...styles.center, ...(!isNew && isEditorShown ? {display: 'none'} : {})}}>
-                          {centerTab === 'terminals' ? (
+                          {tab === 'terminals' ? (
                             <VStack gap={0}>
                               <WatchGrid state={state} sharers={sharers} terms={terms} pair={pair} onQuote={(who, lines) => (askQuote(who, lines), setView('chat'))} />
                               <ReplayPanel view={replay} inRoom={!!config?.room} />
                             </VStack>
-                          ) : centerTab === 'browser' && browserOn() ? (
+                          ) : tab === 'browser' && browserOn() ? (
                             browserPane
-                          ) : centerTab === 'progress' && state && me && status !== 'no-room' ? (
+                          ) : tab === 'progress' && state && me && status !== 'no-room' ? (
                             <ProgressPanel state={state} myId={me.id} canSend={status === 'connected'} send={send} />
-                          ) : centerTab === 'health' && state && me && status !== 'no-room' ? (
+                          ) : tab === 'health' && state && me && status !== 'no-room' ? (
                             <HealthTab q={quality} state={state} myId={me.id} canSend={status === 'connected'} autoWorkLimit={config?.room?.autoWorkLimit} onChanged={reload} tools={{ahead, say: setAiMessage, toAi, message: id => (setChatTo(id), setView('chat')), terminal: () => (bottomPanel.expand(), setTermTab('mine'))}} />
-                          ) : centerTab === 'drawing' && laptop?.drawing ? (
+                          ) : tab === 'drawing' && laptop?.drawing ? (
                             <DrawingPage state={state} myId={me?.id} canSend={status === 'connected'} send={send} onAi={text => (setTermTab('mine'), autoSay(text))} />
-                          ) : centerTab === 'explore' && laptop?.explore ? (
+                          ) : tab === 'explore' && laptop?.explore ? (
                             <ExplorePage state={state} myId={me?.id} canSend={status === 'connected'} send={send} onOpen={editorOn ? p => (openFiles.open(p), setCenterTab('editor')) : undefined} onAi={text => (setTermTab('mine'), autoSay(text))} />
-                          ) : centerTab === 'teamwork' && hasTeamwork(tw, laptop, !!state?.extras?.plans?.length) && state && me && status !== 'no-room' ? (
+                          ) : tab === 'teamwork' && hasTeamwork(tw, laptop, !!state?.extras?.plans?.length) && state && me && status !== 'no-room' ? (
                             <TeamworkPanel state={state} myId={me.id} settings={tw} canSend={status === 'connected'} send={send} lastError={lastError} onStart={setToStart} watches={watches} onInserted={() => autoSay("It's in your AI's input box. Read it and press Enter to send it.")} />
-                          ) : centerTab === 'board' && state && me && status !== 'no-room' ? (
+                          ) : tab === 'board' && state && me && status !== 'no-room' ? (
                             <VStack gap={0}>
                               {config?.room && (
                                 <HStack paddingInline={4} paddingBlockStart={4}>
@@ -808,14 +843,14 @@ export default function Workspace() {
                             </VStack>
                           ) : state && members.length ? (
                             <VStack gap={0}>
-                              {notices}
+                              {!isAiPage && notices}
                               {me && (
                                 <VStack gap={3} paddingInline={4} paddingBlockStart={state.goal || state.milestones?.length ? 4 : 0}>
                                   <MilestoneBanner key={state.roomId} state={state} />
                                   <GoalCard state={state} myId={me.id} canSend={status === 'connected'} send={send} isQuiet />
                                 </VStack>
                               )}
-                              {inbox}
+                              {!isAiPage && inbox}
                               <VStack gap={2} paddingInline={4} paddingBlockStart={4}>
                                 <HStack gap={3} vAlign="center">
                                   <Heading level={3} accessibilityLevel={2}>
@@ -851,12 +886,9 @@ export default function Workspace() {
                           ) : (
                             <EmptyState
                               icon={<Icon icon={CommandLineIcon} size="lg" />}
-                              title={status === 'no-room' ? 'This project is not in a room yet' : `Room ${config?.room?.roomId ?? ''}`}
-                              description={
-                                status === 'no-room'
-                                  ? 'Add .crewsync/room.json to the project folder to join a room. Invites arrive in milestone 6.'
-                                  : 'Waiting for the room.'
-                              }
+                              title={status === 'offline' ? "Can't reach the room" : 'Opening the room'}
+                              description={status === 'offline' ? 'CrewSync keeps trying by itself. Your AI and your files work as usual meanwhile.' : 'This takes a moment.'}
+                              actions={status === 'offline' ? connectionButton || undefined : undefined}
                             />
                           )}
                         </StackItem>
@@ -979,7 +1011,7 @@ export default function Workspace() {
   if (isNew) {
     const todo = (state?.board ?? []).filter(t => t.status === 'todo').length;
     const inRoom = !!state && !!me && status !== 'no-room';
-    const places: NavRow[] = [
+    const all: NavRow[] = [
       {id: 'ai', label: 'Your AI', icon: SparklesIcon},
       {id: 'room', label: 'Room', icon: UserGroupIcon},
       {id: 'chat', label: 'Chat', icon: ChatBubbleLeftRightIcon},
@@ -991,24 +1023,39 @@ export default function Workspace() {
       {id: 'terminals', label: 'Terminals', icon: WindowIcon, count: sharers.length},
       {id: 'health', label: 'Project health', icon: HeartIcon, count: quality.waiting + ahead.waiting},
     ];
+    const isShort = laptop?.shortSidebar !== false;
+    const OFTEN = ['ai', 'room', 'chat', 'board'];
     const tools: NavRow[] = [
       ...(editorOn && openFiles.files.length > 0 ? [{id: 'editor', label: 'Editor', icon: DocumentTextIcon}] : []),
       ...(browserOn() ? [{id: 'browser', label: 'Browser', icon: GlobeAltIcon}] : []),
-      ...activity.filter(a => a.id !== 'chat'),
+      ...(isShort
+        ? activity.filter(a => a.id !== 'chat').flatMap(a => {
+            const group = groupOf(a.id);
+            return !group ? [a] : group.views[0] === a.id ? [{...a, label: group.label}] : [];
+          })
+        : activity.filter(a => a.id !== 'chat')),
     ];
     const settings: NavRow[] = [
       {id: 'app', label: 'App settings', icon: Cog6ToothIcon},
       {id: 'sharing', label: 'Room settings', icon: AdjustmentsHorizontalIcon},
     ];
     // The editor closes with its last file, and the browser when it is turned off.
-    const shownRight = (right === 'editor' && !isEditorShown) || (right === 'browser' && !browserOn()) ? null : right;
+    const shownRight = (right === 'editor' && !isEditorShown) || (right === 'browser' && !browserOn()) || right === page || (isPage(right) && (!inRoom || !all.some(p => p.id === right))) ? null : right;
+    const isBeside = isPage(shownRight) || shownRight === 'chat';
     const open = (id: string) => {
       if (id === page) return;
-      if ([...places, ...settings].some(p => p.id === id)) return (IN_THE_MIDDLE as readonly string[]).includes(id) ? setView(id as View) : setCenterTab(id);
+      if (id === shownRight && (isPage(id) || id === 'chat')) {
+        // A page that stood at the right moves to the middle.
+        setRight(null);
+        rightNow.current = null;
+      }
+      const group = groupOf(id as View);
+      if (group && shownRight && group.views.includes(shownRight as View)) return;
+      if ([...all, ...settings].some(p => p.id === id)) return (IN_THE_MIDDLE as readonly string[]).includes(id) ? setView(id as View) : setCenterTab(id);
       if (id === 'editor' || id === 'browser') setRight(id);
       else setView(id as View);
     };
-    const rightPanel = shownRight === 'browser' || shownRight === 'editor' ? wideWidth : notesWidth;
+    const rightPanel = shownRight === 'browser' || shownRight === 'editor' ? wideWidth : isBeside ? besideWidth : notesWidth;
     const isMiddleView = (IN_THE_MIDDLE as readonly string[]).includes(page);
     const here = config?.projectDir.toLowerCase();
     return (
@@ -1020,10 +1067,11 @@ export default function Workspace() {
           <Stack direction="vertical" height="100%" style={styles.sidebar}>
           <Sidebar
             top={<ProjectMenu name={projectName} projects={projects} onOpen={() => setProjectsOpen(true)} />}
-            places={places}
+            places={isShort ? all.filter(p => OFTEN.includes(p.id)) : all}
+            more={isShort ? all.filter(p => !OFTEN.includes(p.id)) : []}
             tools={tools}
             settings={settings}
-            isOpen={id => id === page || id === shownRight}
+            isOpen={id => id === page || id === shownRight || (!!shownRight && !!groupOf(id as View)?.views.includes(shownRight as View))}
             onGo={open}
             projects={projects.open.filter(p => !p.here && p.dir.toLowerCase() !== here).map(p => ({dir: p.dir, name: p.summary.project, needsYou: p.summary.needsYou.length > 0, unread: p.summary.unread}))}
             onProject={dir => void window.crewsync.projects.open(dir)}
@@ -1032,6 +1080,7 @@ export default function Workspace() {
             myId={me?.id}
             onPerson={() => setCenterTab('room')}
             status={
+              <VStack gap={0}>
               <HStack gap={1.5} vAlign="center" paddingInline={2} paddingBlock={1}>
                 <StatusDot variant={statusVariant[status]} label={statusText[status]} />
                 <Text type="supporting" color="secondary">
@@ -1044,14 +1093,25 @@ export default function Workspace() {
                 )}
                 {connectionButton}
               </HStack>
+              <AwakeSign />
+              </VStack>
             }
           />
           </Stack>
           <Stack direction="vertical" role="main" style={styles.middle}>
             <HStack gap={2} vAlign="center" wrap="wrap" paddingInline={4} paddingBlock={2}>
               <Text weight="semibold" maxLines={1} style={styles.whole}>
-                {[...places, ...settings].find(p => p.id === page)?.label}
+                {[...all, ...settings].find(p => p.id === page)?.label}
               </Text>
+              {inRoom && laptop?.sideBySide && (
+                <DropdownMenu
+                  button={{label: 'Show another page beside this one', isIconOnly: true, icon: <Icon icon={ViewColumnsIcon} size="sm" />, size: 'sm', variant: 'ghost', tooltip: 'Show another page beside this one'}}
+                  items={[
+                    ...all.filter(p => p.id !== 'ai' && p.id !== page).map(p => ({label: p.label, onClick: () => setRight(p.id as Page | 'chat')})),
+                    ...(isBeside ? [{label: 'Only this page', onClick: () => setRight(null)}] : []),
+                  ]}
+                />
+              )}
               <StackItem size="fill" />
               {topActions}
             </HStack>
@@ -1065,7 +1125,7 @@ export default function Workspace() {
             ) : (
               <StackItem size="fill" style={styles.center}>
                 <Stack direction="vertical" height={isMiddleView ? '100%' : undefined} style={isMiddleView ? styles.column : undefined}>
-                  {isMiddleView ? sideFor(page as View) : centre}
+                  {isMiddleView ? sideFor(page as View) : centreFor(centerTab)}
                 </Stack>
               </StackItem>
             )}
@@ -1078,7 +1138,13 @@ export default function Workspace() {
           </Stack>
           {shownRight && <ResizeHandle direction="horizontal" hasDivider isReversed isAlwaysVisible={false} resizable={rightPanel.props} label="Resize side panel" />}
           <Stack direction="vertical" width={rightPanel.size} style={{...styles.rightPane, ...(shownRight ? {} : {display: 'none'})}}>
-            <HStack hAlign="end" paddingInline={2} paddingBlockStart={2}>
+            <HStack vAlign="center" paddingInline={2} paddingBlockStart={2}>
+              {isPage(shownRight) && (
+                <Text weight="semibold" style={{paddingInlineStart: 8}}>
+                  {all.find(p => p.id === shownRight)?.label}
+                </Text>
+              )}
+              <StackItem size="fill" />
               <Button label="Close side panel" tooltip="Close side panel" isIconOnly size="sm" variant="ghost" icon={<Icon icon={XMarkIcon} size="sm" />} onClick={() => setRight(null)} />
             </HStack>
             {editorPane}
@@ -1089,7 +1155,7 @@ export default function Workspace() {
             )}
             {shownRight && shownRight !== 'browser' && shownRight !== 'editor' && (
               <StackItem size="fill" style={styles.center}>
-                {sideFor(shownRight)}
+                {isPage(shownRight) ? centreFor(shownRight) : sideFor(shownRight, true)}
               </StackItem>
             )}
           </Stack>
@@ -1224,7 +1290,7 @@ export default function Workspace() {
                         </TabList>
                         <PairBar view={pair} onShow={() => setCenterTab('terminals')} />
                         {editorPane}
-                        {centre}
+                        {centreFor(centerTab)}
                         {!bottomPanel.isCollapsed && (
                           <ResizeHandle direction="vertical" hasDivider isReversed isAlwaysVisible={false} resizable={bottomPanel.props} label="Resize terminal" />
                         )}

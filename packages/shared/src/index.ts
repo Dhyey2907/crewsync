@@ -27,3 +27,4 @@ export * from './more';
 export * from './laptop';
 export * from './ahead';
 export * from './scorecard';
+export * from './chat-files';

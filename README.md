@@ -6,10 +6,10 @@ only passes messages between you.
 
 ## Try it
 
-1. Download **CrewSync Setup** from the [latest release](https://github.com/Dhyey2907/crewsync/releases/latest)
-   (Windows only for now).
-2. Windows will say the app is from an unknown publisher, because the installer isn't signed yet.
-   Click **More info**, then **Run anyway**.
+1. Download **CrewSync Setup** (Windows) or the DMG for your Mac from the
+   [latest release](https://github.com/Dhyey2907/crewsync/releases/latest).
+2. The app isn't signed yet, so your computer warns about an unknown publisher. On Windows click **More info**, then
+   **Run anyway**. On a Mac the release page says what to press.
 3. You also need [Claude Code](https://claude.com/claude-code), signed in to **your own** account,
    and [Node.js](https://nodejs.org). CrewSync never uses anyone else's account.
 4. Open CrewSync and say where your projects should go. Every project you make or join gets its own
@@ -93,9 +93,19 @@ files and anything in `.gitignore` are never sent. Text that looks like a key or
 CrewSync can't recognise every one, so don't show secrets in a terminal others can watch. **Room settings** lists
 exactly what is shared, and **App settings** has the switches for your own laptop.
 
+New in 0.8.0:
+
+- A shorter list at the left, two pages side by side, and a search field in the settings.
+- Send any file up to 25 MB in the chat, from laptop to laptop. Link previews are there too, off until you switch them on.
+- Tasks on the board can have steps, and you can drag them between columns.
+- Talk to your AI (the words are worked out on your laptop), or let it rewrite a message before you send it.
+- Tidy up code, draft a README, make a `.env.example` with names only, and see a picture of how the folders fit together.
+- Save a finished room as one file. The host can then close it.
+- Quiet hours, a copy of your settings, and a problem report you read before you send it.
+
 ## Not tested yet
 
-Macs and Linux, real phones, real Discord and Slack channels, more than three people at once, and laptops
+0.8.0 was built for Mac but nobody has used it on one by hand. Also not tested: Linux, real phones, real Discord and Slack channels, more than three people at once, and laptops
 on different networks. Call notes were tested with computer voices in English only. The pretend visitor was tested with a
 stand-in AI, not with a real Claude visit.
 

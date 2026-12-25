@@ -1,0 +1,108 @@
+// Between two laptops: files in chat, steps in tasks, dragging tasks, link previews, the room as a file and closing it.
+import {existsSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join as path} from 'node:path';
+import {btn, check, createRoom, EV, finish, invite, join, makeApp, open, P, ROOT, roomOf, standIn, typed, until, wait} from './_g2-common.mjs';
+const text = (w, t, ms = 9000) => w.win.getByText(t).filter({visible: true}).first().waitFor({timeout: ms}).then(() => true, () => false);
+const set = (w, c) => w.win.evaluate(c => window.crewsync.laptop.set(c), c);
+const goto = async (w, name) => { await btn(w, name).or(w.win.getByRole('button', {name: new RegExp(`^${name}`)})).filter({visible: true}).first().click(); };
+const prepare = async w => {
+  w.win.setDefaultTimeout(9000);
+  w.win.on('pageerror', e => check(`page error: ${e.message}`, false));
+  await w.app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setContentSize(1360, 840));
+};
+const shot = async (w, n) => { await wait(400); await w.win.screenshot({path: `${EV}/files2-${n}.png`}); };
+const step = async (w, name, f) => { try { await f(); } catch (e) { check(`${name}: ${e.message.split('\n').slice(0, 3).join(' ')}`, false); await shot(w, `failed-${name.replace(/ /g, '-')}`); await w.win.keyboard.press('Escape'); await w.win.keyboard.press('Escape'); } };
+
+makeApp('sf-a', 5603);
+makeApp('sf-b', 5604);
+const env = {CREWSYNC_LAYOUT: 'new', CREWSYNC_FULL_SIDEBAR: ''};
+const [a, b] = await Promise.all([open('sf-a', env), open('sf-b', env)]);
+await Promise.all([prepare(a), prepare(b)]);
+await createRoom(a, 'Ana');
+await join(b, 'Ben', await invite(a));
+const r = roomOf('sf-a');
+const say = async (w, t) => { const box = w.win.getByRole('textbox', {name: /message/i}).filter({visible: true}).last(); await box.fill(t); await box.press('Enter'); };
+
+await step(a, 'a file', async () => {
+  // Outside the repo: test-folders is in .gitignore, and such files are refused.
+  const from = path(mkdtempSync(path(tmpdir(), 'crewsync-file-')), 'plan.pdf');
+  const bytes = Buffer.alloc(3_000_000, 7);
+  writeFileSync(from, bytes);
+  writeFileSync(`${ROOT}/test-folders/sf-a/.env`, 'KEY=1');
+  await a.app.evaluate(({dialog}, f) => { dialog.showOpenDialog = async () => ({canceled: false, filePaths: [f]}); }, from);
+  await goto(a, 'Chat');
+  await goto(b, 'Chat');
+  await btn(a, 'Send a file').filter({visible: true}).last().click();
+  await a.win.getByRole('textbox', {name: 'Say something about it (optional)'}).fill('The plan');
+  await shot(a, 'send');
+  await a.win.getByRole('dialog').getByRole('button', {name: 'Send', exact: true}).click();
+  check('Ben sees the file', await text(b, 'plan.pdf'));
+  check('And nothing is on his laptop yet', !(await b.win.getByRole('button', {name: 'Save as…'}).count()));
+  await btn(b, 'Get it').click();
+  await b.win.getByRole('button', {name: 'Save as…'}).waitFor({timeout: 30000});
+  const to = `${ROOT}/test-folders/sf-b/got.pdf`;
+  await b.app.evaluate(({dialog}, f) => { dialog.showSaveDialog = async () => ({canceled: false, filePath: f}); }, to);
+  await b.win.getByRole('button', {name: 'Save as…'}).click();
+  check('The file arrives whole', await until(() => existsSync(to) && readFileSync(to).equals(bytes), 8000));
+  await shot(b, 'got');
+  await a.app.evaluate(({dialog}, f) => { dialog.showOpenDialog = async () => ({canceled: false, filePaths: [f]}); }, `${ROOT}/test-folders/sf-a/.env`);
+  await btn(a, 'Send a file').filter({visible: true}).last().click();
+  check('A secret file is refused', await text(a, /can hold keys or passwords/));
+  await a.win.keyboard.press('Escape');
+});
+await step(a, 'steps and dragging', async () => {
+  await goto(a, 'Board');
+  await btn(a, 'Add the first task').click();
+  await a.win.getByRole('textbox', {name: 'Task'}).fill('Login page');
+  await a.win.getByRole('textbox', {name: 'Steps (optional)'}).fill('Form\nCheck the password\nError text');
+  await a.win.getByRole('dialog').getByRole('button', {name: /^Add/}).last().click();
+  await goto(b, 'Board');
+  check('Ben sees the steps', await text(b, 'Check the password'));
+  await b.win.getByRole('checkbox', {name: 'Form'}).click();
+  check('A tick arrives at Ana', await until(async () => (await r.state()).board[0].checks.find(c => c.text === 'Form').done, 8000));
+  const drag = async (w, col) => { await w.win.getByText('Login page').filter({visible: true}).first().dragTo(w.win.locator(`[data-column="${col}"]`)); };
+  await drag(a, 'doing');
+  check('Dragging takes the task', await until(async () => (await r.state()).board[0].status === 'doing', 8000), (await r.state()).board[0].status);
+  await shot(a, 'board');
+  await drag(a, 'done');
+  check('And finishes it', await until(async () => (await r.state()).board[0].status === 'done', 8000));
+  await drag(a, 'todo');
+  check('And puts it back', await until(async () => (await r.state()).board[0].status === 'todo', 8000));
+});
+await step(a, 'links', async () => {
+  await r.post({type: 'chat', text: 'Look at https://example.com/ and http://localhost:5603/'}).catch(() => {});
+  await goto(a, 'Chat');
+  check('The message is there', await text(a, /Look at https/));
+  await wait(1500);
+  check('Nothing is visited while previews are off', !(await a.win.locator('[data-link-preview]').count()));
+  await set(a, {linkPreviews: true});
+  check('Switched on, the title shows', await until(async () => (await a.win.locator('[data-link-preview="example.com"]').innerText().catch(() => '')).includes('Example Domain'), 12000));
+  check('Ben still has it off', !(await b.win.locator('[data-link-preview]').count()));
+  check('An address on this laptop is not visited', (await a.win.evaluate(() => window.crewsync.links.preview('http://localhost:5603/'))) === null);
+  await shot(a, 'link');
+});
+await step(a, 'the room as a file', async () => {
+  await r.post({type: 'add_note', kind: 'decision', text: 'Use Postgres'});
+  await r.post({type: 'chat', text: 'Only for Ben', to: (await r.state()).members.find(m => m.name === 'Ben').id});
+  await goto(a, 'Room settings');
+  await a.win.getByRole('textbox', {name: 'Search the settings'}).fill('close');
+  const file = `${ROOT}/test-folders/sf-a/room.html`;
+  await a.app.evaluate(({dialog}, f) => { dialog.showSaveDialog = async () => ({canceled: false, filePath: f}); }, file);
+  await btn(a, 'Save the room as a file').click();
+  check('The room is saved', await until(() => existsSync(file), 6000));
+  const html = readFileSync(file, 'utf8');
+  check('With the chat, decisions and board', ['Look at https', 'Use Postgres', 'Login page', 'plan.pdf'].every(t => html.includes(t)));
+  check('Without private messages', !html.includes('Only for Ben'));
+  await goto(b, 'Room settings');
+  await b.win.getByRole('textbox', {name: 'Search the settings'}).fill('close');
+  check('Only the host can close', !(await btn(b, 'Close the room').count()) && (await text(b, /Only the host can close/)));
+  await btn(a, 'Close the room').click();
+  await shot(a, 'close');
+  await btn(a, 'Close it for everyone').click();
+  check('Ben is told', await text(b, /Ana closed the room/));
+  check('Ana is out too', await text(a, /closed the room/));
+  await shot(b, 'closed');
+  check('The room is gone', !(await r.state().then(s => s?.members, () => null)));
+});
+await finish(a, b);

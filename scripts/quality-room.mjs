@@ -108,7 +108,7 @@ try {
   check('Ana is warned about two versions of zod', await seen(ana.win.getByText(/You picked \^3\.23\.0, Ben \(test\) picked \^4\.0\.0/)));
   check('Ben is warned too', await seen(ben.win.getByText(/You picked \^4\.0\.0, Ana \(test\) picked \^3\.23\.0/)));
   check('The same version on both sides is only mentioned', await seen(ana.win.getByText(/both have 1\.7\.0 now/)));
-  await ana.win.getByText('Packages', {exact: true}).scrollIntoViewIfNeeded();
+  await ana.win.getByText('Packages and settings', {exact: true}).scrollIntoViewIfNeeded();
   await shot(ana, 'g4-packages-ana');
   await tab(ana, 'Room').click();
   check('The Room tab says it as well', await seen(ana.win.getByText('Two different versions of a package')));

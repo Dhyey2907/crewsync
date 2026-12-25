@@ -75,7 +75,15 @@ export type BoardTask = {
   small?: boolean; // a tiny fix: goes to whichever AI takes small fixes and is free
   fixes?: string; // repairs this finished task, which was not right after all
   agent?: string; // the AI that finished it
+  checks?: TaskCheck[]; // small steps to tick off
 };
+/** One step of a task. by: who ticked it. */
+export type TaskCheck = {id: string; text: string; done: boolean; by?: string};
+export const CHECK_LIMIT = 20;
+export const CHECK_CHARS = 200;
+
+const cleanChecks = (v: unknown): string[] | null =>
+  Array.isArray(v) && v.length <= CHECK_LIMIT && v.every(x => typeof x === 'string' && x.length <= CHECK_CHARS) ? (v as string[]).map(x => x.trim()).filter(Boolean) : null;
 
 export const ROLES = ['Frontend', 'Backend', 'Tests', 'Design', 'Docs'] as const;
 
@@ -170,6 +178,7 @@ export type RoomState = {
   chat?: ChatMessage[]; // newest last, capped
   backups?: Record<string, AiBackup>; // by member id
   /** Rooms made with "Create a room" only let in their creator and people with an invite. */
+  closed?: boolean; // the host closed it for good; nothing is left in it
   inviteOnly?: boolean;
   allowed?: string[]; // member ids let in by an invite
   left?: string[]; // member ids who left; they need a new invite to come back
@@ -271,7 +280,11 @@ export type ClientMessage =
   | TrackingMessage
   | {type: 'leave'} // stop being in this room: claims released, handoffs closed, reconnects refused
   | {type: 'remove_member'; member: string} // host only: take someone out of the room
-  | {type: 'board_add'; title: string; detail?: string; kind: 'task' | 'bug'; role?: string; issue?: IssueRef; model?: ModelName; small?: boolean; fixes?: string}
+  | {type: 'board_add'; title: string; detail?: string; kind: 'task' | 'bug'; role?: string; issue?: IssueRef; model?: ModelName; small?: boolean; fixes?: string; checks?: string[]}
+  | {type: 'board_check_add'; id: string; texts: string[]} // steps for a task
+  | {type: 'board_check'; id: string; item: string; done: boolean}
+  | {type: 'board_check_remove'; id: string; item: string}
+  | {type: 'close_room'} // host only: everyone leaves and the relay forgets what was in it
   | {type: 'board_take'; id?: string} // no id: the next free task, matching this person's role first, bugs first
   | {type: 'board_done'; id: string; result?: string; proof?: Proof}
   | {type: 'board_drop'; id: string} // give a task back: it is free again
@@ -297,7 +310,7 @@ export type ServerMessage =
   | {type: 'error'; message: string}
   | PhotoMessage
   | AccessResult
-  | {type: 'removed'; by: string} // the host took you out of the room; your connection closes next
+  | {type: 'removed'; by: string; closed?: boolean} // the host took you out of the room; your connection closes next
   | {type: 'pong'};
 
 /** Most terminal output sent in one message, and kept per person for latecomers. */
@@ -415,13 +428,23 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       if (m.costUSD !== undefined && (typeof m.costUSD !== 'number' || m.costUSD < 0)) return null;
       return {type: 'usage', tokens: m.tokens, ...(m.costUSD !== undefined ? {costUSD: m.costUSD} : {}), ...parseUsageSession(m)};
     case 'leave':
-      return {type: 'leave'};
+    case 'close_room':
+      return {type: m.type};
+    case 'board_check_add': {
+      const texts = cleanChecks(m.texts);
+      return str(m.id, 64) && texts?.length ? {type: 'board_check_add', id: m.id as string, texts} : null;
+    }
+    case 'board_check':
+      return str(m.id, 64) && str(m.item, 64) && typeof m.done === 'boolean' ? {type: 'board_check', id: m.id as string, item: m.item as string, done: m.done} : null;
+    case 'board_check_remove':
+      return str(m.id, 64) && str(m.item, 64) ? {type: 'board_check_remove', id: m.id as string, item: m.item as string} : null;
     case 'board_add':
       if (!str(m.title, 200) || !(m.title as string).trim() || (m.detail !== undefined && !str(m.detail, 2000))) return null;
       if (m.kind !== 'task' && m.kind !== 'bug') return null;
       if (m.role !== undefined && !str(m.role, 40)) return null;
       if (parseIssueRef(m.issue) === null) return null;
-      return {type: 'board_add', title: (m.title as string).trim(), kind: m.kind, ...(typeof m.detail === 'string' && m.detail.trim() ? {detail: m.detail.trim()} : {}), ...(typeof m.role === 'string' && m.role ? {role: m.role} : {}), ...(m.issue ? {issue: parseIssueRef(m.issue)!} : {}), ...(isModel(m.model) ? {model: m.model} : {}), ...(m.small === true ? {small: true} : {}), ...(typeof m.fixes === 'string' && str(m.fixes, 64) ? {fixes: m.fixes} : {})};
+      if (m.checks !== undefined && !cleanChecks(m.checks)) return null;
+      return {type: 'board_add', title: (m.title as string).trim(), kind: m.kind, ...(typeof m.detail === 'string' && m.detail.trim() ? {detail: m.detail.trim()} : {}), ...(typeof m.role === 'string' && m.role ? {role: m.role} : {}), ...(m.issue ? {issue: parseIssueRef(m.issue)!} : {}), ...(isModel(m.model) ? {model: m.model} : {}), ...(m.small === true ? {small: true} : {}), ...(typeof m.fixes === 'string' && str(m.fixes, 64) ? {fixes: m.fixes} : {}), ...(cleanChecks(m.checks)?.length ? {checks: cleanChecks(m.checks)!} : {})};
     case 'board_take':
       if (m.id !== undefined && !str(m.id, 64)) return null;
       return {type: 'board_take', ...(typeof m.id === 'string' ? {id: m.id} : {})};

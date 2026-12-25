@@ -9,7 +9,7 @@ import type {ServerCard} from './dev-server';
 import type {Finding, Reach} from './doctor';
 import type {SplitTask} from './split';
 import {outsideApi} from './outside-preload';
-import {appShareApi, browserApi, picturesApi} from './preload-browser';
+import {appShareApi, browserApi, chatFilesApi, picturesApi} from './preload-browser';
 import {gitApi} from './git-bridge';
 import {guard} from './guardrails-bridge';
 import {quality} from './quality/preload';
@@ -130,6 +130,7 @@ const api = {
   browser: browserApi,
   appShare: appShareApi,
   pictures: picturesApi,
+  chatFiles: chatFilesApi,
   git: gitApi,
   onPreviewUrl: (cb: (url: string) => void) => {
     const h = (_: unknown, url: string) => cb(url);

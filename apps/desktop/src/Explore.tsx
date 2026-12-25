@@ -18,6 +18,8 @@ import UnusedFiles from './Unused';
 import WhatIf from './WhatIf';
 import {useLaptopSettings} from './Look';
 import {useJump} from './jump';
+import BigPicture from './BigPicture';
+import {every} from './lowPower';
 
 type Props = {state: RoomState | null; myId: string | undefined; canSend: boolean; send: (m: ClientMessage) => boolean; onOpen: ((path: string) => void) | undefined; onAi: (text: string) => void};
 const css: Record<string, CSSProperties> = {
@@ -43,8 +45,17 @@ function MapView({state, myId, onOpen, onAi}: Props) {
   const board = useRef<HTMLDivElement>(null);
   const [lines, setLines] = useState<Array<{x1: number; y1: number; x2: number; y2: number; out: boolean}>>([]);
   const cursors = useCursors(state);
-  const load = useCallback(() => void window.crewsync.explore.map().then(setMap), []);
+  const load = useCallback(() => void window.crewsync.explore.map().then(m => setMap(old => (JSON.stringify(old) === JSON.stringify(m) ? old : m))), []);
   useEffect(load, [load]);
+  const [view, setView] = useState('files');
+  const isBig = view === 'big' && !!laptop?.bigPicture;
+  useEffect(() => (isBig ? every(20_000, load) : undefined), [isBig, load]);
+  const views = laptop?.bigPicture && (
+    <SegmentedControl label="Show" value={isBig ? 'big' : 'files'} onChange={setView} size="sm">
+      <SegmentedControlItem value="files" label="Files" />
+      <SegmentedControlItem value="big" label="Big picture" />
+    </SegmentedControl>
+  );
 
   const usedBy = useMemo(() => {
     const m = new Map<string, string[]>();
@@ -94,8 +105,23 @@ function MapView({state, myId, onOpen, onAi}: Props) {
   if (!map.files.length) return <Text color="secondary">There are no files here yet.</Text>;
   const who = (id: string) => (id === myId ? 'You' : (state?.members.find(m => m.id === id)?.name ?? 'Someone'));
   const list = (paths: string[]) => (paths.length ? paths.map(nameOf).join(', ') : 'nothing here');
+  if (isBig)
+    return (
+      <VStack gap={4}>
+        <HStack>{views}</HStack>
+        <BigPicture
+          files={map.files}
+          left={map.left}
+          onFolder={f => {
+            setSearch(f.includes('/') || map.files.some(x => x.path.startsWith(`${f}/`)) ? `${f}/` : '');
+            setView('files');
+          }}
+        />
+      </VStack>
+    );
   return (
     <VStack gap={4}>
+      {views && <HStack>{views}</HStack>}
       <HStack gap={3} vAlign="end" wrap="wrap">
         <StackItem size="fill" style={{minWidth: 200}}>
           <TextInput label="Find a file" value={search} onChange={setSearch} />

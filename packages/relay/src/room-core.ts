@@ -3,7 +3,7 @@ import {setBridge} from './bridge';
 import {
   LOG_LIMIT,
   terminalEnd,
-  looksSecret,
+  CHECK_LIMIT, looksSecret,
   MAX_CLAIM_MINUTES,
   normalizePath,
   sameIssue,
@@ -23,7 +23,7 @@ import {endLends, handleExtras} from './extras';
 import {captureLeaving, handleTeamwork, syncPipelines} from './teamwork';
 
 /** What handle() returns: replies to send, who this connection now belongs to, and anyone to disconnect. */
-export type Handled = {replies: Reply[]; memberId: string | null; close?: string};
+export type Handled = {replies: Reply[]; memberId: string | null; close?: string; closeAll?: string[]};
 
 export type Reply = {to: 'sender' | 'all' | 'others' | {member: string}; msg: ServerMessage};
 
@@ -62,6 +62,7 @@ export class RoomCore {
 
   /** May this member make invite codes? */
   mayInvite(id: string): string | null {
+    if (this.state.closed) return 'This room was closed by its host.';
     if (!this.isMember(id)) return 'Only people in the room can invite others';
     if (this.state.hostOnlyInvites && !this.isHost(id)) return 'Only the host can invite people to this room';
     return null;
@@ -130,6 +131,7 @@ export class RoomCore {
 
   /** Who may say hello: anyone in an open room; in an invite-only room the first person (creator), members and invited people. */
   private mayJoin(id: string): string | null {
+    if (this.state.closed) return 'This room was closed by its host.';
     if (this.state.left!.includes(id)) return 'You left this room. Ask someone in it for a new invite to come back.';
     if (!this.state.inviteOnly) return null;
     if (this.isMember(id) || this.state.allowed!.includes(id)) return null;
@@ -366,11 +368,46 @@ export class RoomCore {
         this.drop(memberId, now);
         return {replies: [{to: 'others', msg: {type: 'term_stop', from: memberId}}, this.snapshot()], memberId: null};
       }
+      case 'close_room': {
+        if (!this.isHost(memberId)) return {replies: [{to: 'sender', msg: {type: 'error', message: 'Only the host can close the room'}}], memberId};
+        // Nothing stays behind on the relay but the fact that this room is closed.
+        const everyone = this.state.members.map(m => m.id);
+        for (const id of everyone) this.photos.set(id, null);
+        this.terms.clear();
+        this.state = {roomId: this.state.roomId, members: [], claims: [], notes: [], handoffs: [], log: [], allowed: [], chat: [], backups: {}, left: [], board: [], inviteOnly: true, closed: true};
+        return {replies: [{to: 'all', msg: {type: 'removed', by: memberId, closed: true}}], memberId: null, closeAll: everyone};
+      }
+      case 'board_check_add':
+      case 'board_check':
+      case 'board_check_remove': {
+        const no = (message: string): Handled => ({replies: [{to: 'sender', msg: {type: 'error', message}}], memberId});
+        const t = this.state.board!.find(x => x.id === msg.id);
+        if (!t) return no('That task is gone');
+        if (msg.type === 'board_check_add') {
+          const secret = looksSecret(msg.texts.join('\n'));
+          if (secret) return no(`Not added: it looks like it contains ${secret}.`);
+          if ((t.checks?.length ?? 0) + msg.texts.length > CHECK_LIMIT) return no(`A task can have ${CHECK_LIMIT} steps at most`);
+          t.checks = [...(t.checks ?? []), ...msg.texts.map(text => ({id: newId(now), text, done: false}))];
+          return {replies: [this.snapshot()], memberId};
+        }
+        const item = t.checks?.find(c => c.id === msg.item);
+        if (!item) return no('That step is gone');
+        if (msg.type === 'board_check') {
+          item.done = msg.done;
+          if (msg.done) item.by = memberId;
+          else delete item.by;
+        } else {
+          if (t.by !== memberId && t.owner !== memberId && !this.isHost(memberId)) return no('Only whoever added the task, whoever is on it, or the host can remove a step');
+          t.checks = t.checks!.filter(c => c !== item);
+          if (!t.checks.length) delete t.checks;
+        }
+        return {replies: [this.snapshot()], memberId};
+      }
       case 'board_add': {
-        const secret = looksSecret(`${msg.title}\n${msg.detail ?? ''}`);
+        const secret = looksSecret(`${msg.title}\n${msg.detail ?? ''}\n${(msg.checks ?? []).join('\n')}`);
         if (secret) return {replies: [{to: 'sender', msg: {type: 'error', message: `Not added: it looks like it contains ${secret}.`}}], memberId};
         if (this.state.board!.some(t => t.status !== 'done' && sameIssue(t.issue, msg.issue))) return {replies: [{to: 'sender', msg: {type: 'error', message: 'That issue is already on the board'}}], memberId};
-        this.state.board!.push({id: newId(now), title: msg.title, kind: msg.kind, status: 'todo', by: memberId, at: now, ...(msg.detail ? {detail: msg.detail} : {}), ...(msg.role ? {role: msg.role} : {}), ...(msg.issue ? {issue: msg.issue} : {}), ...(msg.model ? {model: msg.model} : {}), ...(msg.small ? {small: true} : {}), ...(msg.fixes && this.state.board!.some(t => t.id === msg.fixes && t.status === 'done') ? {fixes: msg.fixes} : {})});
+        this.state.board!.push({id: newId(now), title: msg.title, kind: msg.kind, status: 'todo', by: memberId, at: now, ...(msg.detail ? {detail: msg.detail} : {}), ...(msg.role ? {role: msg.role} : {}), ...(msg.issue ? {issue: msg.issue} : {}), ...(msg.model ? {model: msg.model} : {}), ...(msg.small ? {small: true} : {}), ...(msg.fixes && this.state.board!.some(t => t.id === msg.fixes && t.status === 'done') ? {fixes: msg.fixes} : {}), ...(msg.checks?.length ? {checks: msg.checks.map(text => ({id: newId(now), text, done: false}))} : {})});
         // Done items go first when the board is full; open ones are kept.
         while (this.state.board!.length > BOARD_LIMIT) {
           const i = this.state.board!.findIndex(t => t.status === 'done');
@@ -419,8 +456,10 @@ export class RoomCore {
           t.doneAt = now;
           this.log(memberId, `finished: ${t.title}`, now);
         } else {
+          if (t.status === 'done' && t.pipe) return {replies: [{to: 'sender', msg: {type: 'error', message: 'A finished pipeline step cannot go back'}}], memberId};
           t.status = 'todo';
-          delete t.owner;
+          // It was finished and is not any more: what it came to no longer counts.
+          for (const k of ['owner', 'doneAt', 'result', 'proof', 'agent'] as const) delete t[k];
           this.log(memberId, `put "${t.title}" back on the board`, now);
         }
         return {replies: [this.snapshot()], memberId};

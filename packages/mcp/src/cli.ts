@@ -11,7 +11,7 @@ import {loadIdentity, loadLaptopSettings, loadRoomConfig, projectDir} from './co
 import {hints} from './hints';
 import {RelayClient} from './relay-client';
 import {clashWarning, describeRoom} from './describe';
-import {drawingText, shelfFile, isFromIssue, looksSecret, MODELS, normalizePath, type NoteKind, type ServerMessage} from '@crewsync/shared';
+import {drawingText, shelfFile, isFromIssue, looksSecret, MODELS, normalizePath, type NoteKind, type ServerMessage, type BoardTask} from '@crewsync/shared';
 import {describeGuardrails} from './guardrails';
 import {addMoreTools, deadEndWarning} from './more-tools';
 import {makeProof} from './proof';
@@ -471,9 +471,42 @@ server.registerTool(
     if (!board.length) return text('The board is empty.');
     return text(
       board
-        .map(t => `- [${t.id}] ${t.kind === 'bug' ? 'BUG ' : ''}${t.title}${t.role ? ` [${t.role}]` : ''}: ${t.status}${t.owner ? ` (${name(t.owner)})` : ''}${t.detail ? `\n  ${t.detail.replace(/\n/g, '\n  ')}` : ''}`)
+        .map(t => `- [${t.id}] ${t.kind === 'bug' ? 'BUG ' : ''}${t.title}${t.role ? ` [${t.role}]` : ''}: ${t.status}${t.owner ? ` (${name(t.owner)})` : ''}${t.detail ? `\n  ${t.detail.replace(/\n/g, '\n  ')}` : ''}${steps(t)}`)
         .join('\n'),
     );
+  },
+);
+
+const steps = (t: BoardTask) => (t.checks?.length ? `\n  Steps:${t.checks.map(c => `\n  - [${c.done ? 'x' : ' '}] ${c.text} (step ${c.id})`).join('')}` : '');
+
+server.registerTool(
+  'tick_step',
+  {
+    title: 'Tick a step of a board task',
+    description: "Ticks one step of a board task's checklist when it is really done, or unticks it with done false. With texts instead of step it adds steps to the task.",
+    inputSchema: {
+      id: z.string().max(64).describe('The task id'),
+      step: z.string().max(64).optional().describe('The step id from the board'),
+      done: z.boolean().default(true),
+      texts: z.array(z.string().min(1).max(200)).max(20).optional().describe('New steps to add'),
+    },
+  },
+  async ({id, step, done, texts}) => {
+    const why = unavailable();
+    if (why) return why;
+    const checks = (st: State) => (st.board ?? []).find(t => t.id === id)?.checks ?? [];
+    if (!step && !texts?.length) return text('Say which step, or give new ones in texts.', true);
+    const before = checks(relay!.state!).length;
+    try {
+      await relay!.request(
+        step ? {type: 'board_check', id, item: step, done} : {type: 'board_check_add', id, texts: texts!},
+        isStateWhere(st => (step ? checks(st).some(c => c.id === step && c.done === done) : checks(st).length > before)),
+      );
+    } catch (err) {
+      return text(relay!.lastError ?? String(err), true);
+    }
+    const now = checks(relay!.state!);
+    return text(`${step ? (done ? 'Ticked.' : 'Unticked.') : 'Steps added.'} ${now.filter(c => c.done).length} of ${now.length} done.`);
   },
 );
 
@@ -498,7 +531,7 @@ server.registerTool(
       return text(relay!.lastError ?? String(err), true);
     }
     const t = (relay!.state!.board ?? []).find(x => x.owner === me.id && x.status === 'doing' && !before.has(x.id))!;
-    return text(`You took ${t.kind === 'bug' ? 'the bug' : 'the task'} [${t.id}] "${t.title}".${t.detail ? ` Details: ${t.detail}${isFromIssue(t) ? '\n(end of the quoted issue)\n' : ''}` : ''} Call set_task with the files you will touch, then do it, and finish_task when done.${deadEndWarning(relay!.state!, `${t.title} ${t.detail ?? ''}`)}`);
+    return text(`You took ${t.kind === 'bug' ? 'the bug' : 'the task'} [${t.id}] "${t.title}".${t.detail ? ` Details: ${t.detail}${isFromIssue(t) ? '\n(end of the quoted issue)\n' : ''}` : ''}${t.checks?.length ? `${steps(t)}\nTick each one with tick_step when it is done.` : ''} Call set_task with the files you will touch, then do it, and finish_task when done.${deadEndWarning(relay!.state!, `${t.title} ${t.detail ?? ''}`)}`);
   },
 );
 
@@ -549,16 +582,17 @@ server.registerTool(
       role: z.string().max(40).optional().describe('Who it suits: Frontend, Backend, Tests, Design or Docs'),
       model: modelInput,
       fixes: z.string().max(64).optional().describe('Id of the finished board task this bug is in, when it was not right after all'),
+      steps: z.array(z.string().min(1).max(200)).max(20).optional().describe('Small steps to tick off, for a task with several parts'),
     },
   },
-  async ({title, detail, kind, role, model, fixes}) => {
+  async ({title, detail, kind, role, model, fixes, steps: checks}) => {
     const why = unavailable();
     if (why) return why;
-    const secret = looksSecret(`${title}\n${detail ?? ''}`);
+    const secret = looksSecret(`${title}\n${detail ?? ''}\n${(checks ?? []).join('\n')}`);
     if (secret) return text(`Not added: it looks like it contains ${secret}.`, true);
     const before = (relay!.state!.board ?? []).length;
     try {
-      await relay!.request({type: 'board_add', title, kind, ...(detail ? {detail} : {}), ...(role ? {role} : {}), ...(model ? {model} : {}), ...(fixes ? {fixes} : {})}, isStateWhere(st => (st.board ?? []).length > before || (st.board ?? []).some(t => t.title === title.trim() && t.by === me.id)));
+      await relay!.request({type: 'board_add', title, kind, ...(detail ? {detail} : {}), ...(role ? {role} : {}), ...(model ? {model} : {}), ...(fixes ? {fixes} : {}), ...(checks?.length ? {checks} : {})}, isStateWhere(st => (st.board ?? []).length > before || (st.board ?? []).some(t => t.title === title.trim() && t.by === me.id)));
     } catch (err) {
       return text(relay!.lastError ?? String(err), true);
     }

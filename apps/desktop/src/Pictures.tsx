@@ -11,6 +11,8 @@ import {TextInput} from '@astryxdesign/core/TextInput';
 import {ToggleButton} from '@astryxdesign/core/ToggleButton';
 import {Selector} from '@astryxdesign/core/Selector';
 import {Switch} from '@astryxdesign/core/Switch';
+import {useLaptopSettings} from './Look';
+import {SendFilesDialog} from './ChatFiles';
 import {cleanLine, looksSecret, PICTURE_LIMIT, pictureText, readPictureText, type ChatMessage, type ClientMessage, type RoomState} from '@crewsync/shared';
 
 const KEY = 'crewsync.pictures';
@@ -259,8 +261,19 @@ export function PictureButton(room: Room) {
   const [isOver, setIsOver] = useState(false);
   const isOpen = useRef(false);
   isOpen.current = !!src;
+  const openNow = useRef<(files: File[]) => void>(() => {});
   const isOn = picturesOn();
-  const open = async (files: File[]) => {
+  // Anything that is not a picture goes as a file, from the boxes that write to the room.
+  const [laptop] = useLaptopSettings();
+  const filesOn = !!laptop?.sendFiles && !room.aiFirst;
+  const [offered, setOffered] = useState<Awaited<ReturnType<typeof window.crewsync.chatFiles.dropped>>>([]);
+  const open = async (all: File[]) => {
+    const others = filesOn ? all.filter(f => !isOn || !READABLE.test(f.type)) : [];
+    const ready = others.length ? await window.crewsync.chatFiles.dropped(others) : [];
+    if (ready.length) setOffered(ready);
+    const files = all.filter(f => !others.includes(f));
+    // Dragged out of a web page it is not a file on this laptop yet.
+    if (!files.length) return setNote(others.length && !ready.length ? 'Save that file on your laptop first, then send it.' : null);
     const good = files.filter(f => READABLE.test(f.type)).slice(0, MOST_AT_ONCE);
     setNote(good.length < files.length ? (files.length > MOST_AT_ONCE ? `Only the first ${MOST_AT_ONCE} pictures were added.` : 'Only PNG, JPG, WebP, GIF and BMP pictures can be added here.') : null);
     for (const f of good) {
@@ -272,17 +285,18 @@ export function PictureButton(room: Room) {
       });
     }
   };
+  openNow.current = files => void open(files);
   useEffect(() => {
-    if (!isOn) return;
+    if (!isOn && !filesOn) return;
     const me = Symbol('message box');
     boxes.push(me);
     const isMine = (e: Event) => boxes.at(-1) === me && !isOpen.current && !e.defaultPrevented && !document.querySelector('dialog[open]');
     const paste = (e: ClipboardEvent) => {
       const inTerminal = e.target instanceof Element && !!e.target.closest('.xterm');
       const files = [...(e.clipboardData?.files ?? [])].filter(f => f.type.startsWith('image/'));
-      if (inTerminal || !files.length || !isMine(e)) return;
+      if (inTerminal || !isOn || !files.length || !isMine(e)) return;
       e.preventDefault();
-      void open(files);
+      openNow.current(files);
     };
     const over = (e: DragEvent) => {
       if (!e.dataTransfer?.types.includes('Files') || !isMine(e)) return;
@@ -296,7 +310,7 @@ export function PictureButton(room: Room) {
       const files = [...(e.dataTransfer?.files ?? [])];
       if (!files.length || !isMine(e)) return;
       e.preventDefault();
-      void open(files);
+      openNow.current(files);
     };
     document.addEventListener('paste', paste);
     document.addEventListener('dragover', over);
@@ -309,8 +323,8 @@ export function PictureButton(room: Room) {
       document.removeEventListener('dragleave', leave);
       document.removeEventListener('drop', drop);
     };
-  }, [isOn]);
-  if (!isOn) return null;
+  }, [isOn, filesOn]);
+  if (!isOn && !filesOn) return null;
   const take = async (from: 'clipboard' | 'app' | 'screen', none: string) => {
     setNote(null);
     const got = await window.crewsync.pictures.take(from);
@@ -324,8 +338,9 @@ export function PictureButton(room: Room) {
   };
   return (
     <VStack gap={1}>
+      {offered.length > 0 && <SendFilesDialog offered={offered} room={room} onClose={() => setOffered([])} />}
       <HStack>
-        <DropdownMenu
+        {isOn && <DropdownMenu
           button={{label: 'Add a picture', size: 'sm', variant: 'ghost'}}
           items={[
             {label: 'Paste from the clipboard', onClick: () => void take('clipboard', 'There is no picture on the clipboard.')},
@@ -333,7 +348,7 @@ export function PictureButton(room: Room) {
             {label: 'Screenshot of the Browser tab', onClick: () => void take('app', 'Open your app in the Browser tab first.')},
             {label: 'Choose files…', onClick: choose},
           ]}
-        />
+        />}
       </HStack>
       {note && (
         <Text type="supporting" color="secondary">
@@ -343,7 +358,7 @@ export function PictureButton(room: Room) {
       {isOver && (
         <div style={styles.drop}>
           <Card padding={6}>
-            <Text weight="semibold">Drop your pictures to add them</Text>
+            <Text weight="semibold">{filesOn ? 'Drop your files to send them' : 'Drop your pictures to add them'}</Text>
           </Card>
         </div>
       )}

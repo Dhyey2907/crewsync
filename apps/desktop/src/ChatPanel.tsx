@@ -2,8 +2,10 @@
 import {earlierInThread} from './aiTalk';
 import {BridgeNote} from './BridgeSettings';
 import {PictureButton} from './Pictures';
+import {FileButton} from './ChatFiles';
 import {useEffect, useRef, useState} from 'react';
 import {onQuote} from './quote';
+import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {VStack, HStack, StackItem} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
 import {Button} from '@astryxdesign/core/Button';
@@ -152,7 +154,7 @@ export function ChatPanel(props: {
         style={{overflow: 'auto', minHeight: 0}}
       >
         {timeline.length === 0 ? (
-          <Text color="secondary">No messages yet. Messages wait for people who are away, and starting one with @ai has your own AI answer it.</Text>
+          <EmptyState title="No messages yet" description="Write the first one below. Messages wait for people who are away, and starting one with @ai has your own AI answer it." />
         ) : (
           <VStack gap={2}>
             {!root && timeline.length > limit && (
@@ -243,6 +245,7 @@ export function ChatPanel(props: {
         <Button label={root ? 'Reply' : 'Send'} variant="primary" size="sm" isDisabled={!props.canSend || !draft.trim() || !!secret} onClick={() => void post()} />
         {/* From a private thread, a picture goes to the same person as the thread, never to the room. */}
         <PictureButton state={props.state} myId={props.myId} canSend={props.canSend} send={props.send} to={root ? (privateTo ?? '') : toPerson} thread={root?.id} />
+        <FileButton state={props.state} canSend={props.canSend} send={props.send} to={root ? (privateTo ?? '') : toPerson} thread={root?.id} />
         {!root && pollsOn && <StartVoteButton canSend={props.canSend} send={props.send} />}
       </HStack>
     </VStack>

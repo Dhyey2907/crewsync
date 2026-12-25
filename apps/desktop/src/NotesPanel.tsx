@@ -1,5 +1,6 @@
 // Shared notes in the side panel: read everyone's, add your own.
 import {useState} from 'react';
+import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {VStack, HStack} from '@astryxdesign/core/Layout';
 import {Text} from '@astryxdesign/core/Text';
 import {Button} from '@astryxdesign/core/Button';
@@ -53,7 +54,7 @@ export default function NotesPanel(props: {
           ))}
         </List>
       ) : (
-        <Text color="secondary">No shared notes yet. Every AI in the room reads these before a task.</Text>
+        <EmptyState title="No shared notes yet" description="Write down what everyone should know, such as a decision or how something is named. Every AI in the room reads these before a task." />
       )}
       {dead.length > 0 && (
         <VStack gap={1}>

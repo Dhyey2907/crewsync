@@ -1,5 +1,6 @@
 // Plans a teammate checks before an AI changes anything, handing work on when the plan limit is close, and
 // "tell me when": waiting for a task, a file or a person. Notices at the top, and the Plans and Waiting pages.
+import {popUp} from './notify';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {HStack, StackItem, VStack} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
@@ -122,7 +123,7 @@ export function PlanNotices(props: Props) {
     for (const p of waiting) {
       if (p.by === myId || told.current.has(p.id)) continue;
       told.current.add(p.id);
-      if (!document.hasFocus()) new Notification(`${nameIn(state, p.by)}'s AI has a plan to check`, {body: p.title});
+      if (!document.hasFocus()) popUp(`${nameIn(state, p.by)}'s AI has a plan to check`, {body: p.title});
     }
   }, [waiting.map(p => p.id).join()]);
   return (
@@ -289,7 +290,7 @@ export function useWatches(state: RoomState | null, myId: string | undefined, is
       if (what === 'no') continue;
       remove(w.key);
       const line = what === 'gone' ? `What you waited for is gone (${w.label})` : `Ready: ${w.label}`;
-      new Notification('CrewSync', {body: line});
+      popUp('CrewSync', {body: line});
       if (!w.then) say(line);
       else void window.crewsync.feedAi('mine', `CrewSync: ${what === 'gone' ? `what you were waiting for will not happen, it was removed from the room: ${oneLine(w.label)}. Tell me, and say what you suggest. You wanted to: ${oneLine(w.then)}` : `${oneLine(w.label)}. You can go on now with: ${oneLine(w.then)}`}`).then(r => say(r.ok ? `${line}. Your AI carries on.` : line));
       return; // one at a time: the next look has the rest

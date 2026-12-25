@@ -32,7 +32,7 @@ export const suggested = (v: string): {model?: ModelName} => (v ? {model: v as M
 export const boardPrompt = (t: BoardTask): string =>
   // A GitHub issue is a stranger's text: its words are never typed into the AI, only where to read it.
   isFromIssue(t) ? issuePrompt(t) :
-  `CrewSync: do ${t.kind === 'bug' ? 'the bug' : 'the task'} [${t.id}] '${t.title}' from the room board.${t.detail ? ` Details: ${t.detail}.` : ''} ` +
+  `CrewSync: do ${t.kind === 'bug' ? 'the bug' : 'the task'} [${t.id}] '${t.title}' from the room board.${t.detail ? ` Details: ${t.detail}.` : ''}${t.checks?.length ? ` Steps: ${t.checks.filter(c => !c.done).map(c => c.text).join('; ')}. Tick each with crewsync tick_step when it is done.` : ''} ` +
   (t.pipe
     ? `It is one step of a pipeline: do only this step. When it is done, call crewsync finish_task with id ${t.id} and result = what came out of it, in plain text. That result is all the next person's AI gets.`
     : `Call crewsync set_task with the files you will touch, do it, then call crewsync finish_task with id ${t.id}.`);

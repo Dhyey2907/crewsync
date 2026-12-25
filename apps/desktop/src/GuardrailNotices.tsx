@@ -1,5 +1,6 @@
 // What needs an answer now, shown above every tab: a protected change waiting for the host, its answer,
 // new rules, a request to undo something, and "you are looking back in time".
+import {popUp} from './notify';
 import {useEffect, useRef, useState} from 'react';
 import {VStack, HStack} from '@astryxdesign/core/Layout';
 import {Banner} from '@astryxdesign/core/Banner';
@@ -12,11 +13,7 @@ const names = (paths: string[]) => (paths.length > 3 ? `${paths.slice(0, 3).join
 
 function notify(title: string, body: string) {
   if (!aiAlertsOn()) return;
-  try {
-    new Notification(title, {body});
-  } catch {
-    // notices not available
-  }
+  popUp(title, {body});
 }
 
 export default function GuardrailNotices(props: {

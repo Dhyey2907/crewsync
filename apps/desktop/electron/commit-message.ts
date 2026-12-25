@@ -1,7 +1,7 @@
 // A commit message: written by the person's own Claude Code from the change, or a plain one without AI.
 import {looksSecret, redactSecrets} from '@crewsync/shared';
 import type {ChangedFile} from './git';
-import {findProgram, plainOutput, run} from './programs';
+import {findClaude, plainOutput, run} from './programs';
 
 /** "Update App.tsx", "Add 3 files in src/pages", "Update README.md and 2 other files". */
 export function plainMessage(files: Array<Pick<ChangedFile, 'path' | 'kind'>>): string {
@@ -42,14 +42,14 @@ export function cleanMessage(answer: string): string | null {
  * the files say. `extra` are the options from CREWSYNC_AI_ARGS.
  */
 export async function askForMessage(o: {cwd: string; env: Record<string, string>; diff: string; recent: string[]; extra: string[]}): Promise<{ok: boolean; text?: string; error?: string}> {
-  const claude = findProgram('claude');
+  const claude = findClaude();
   if (!claude) return {ok: false, error: "Claude Code isn't installed on this laptop, so this is a plain message."};
   const base = ['-p', INSTRUCTION, '--tools', '', '--strict-mcp-config', '--output-format', 'json'];
   const input = messageInput(o.diff, o.recent);
   // Without hooks, plugins and skills it is quicker and uses less; older versions don't know these two.
   const lean = ['--safe-mode', '--no-session-persistence'];
-  let r = await run([claude], [...base, ...lean, ...o.extra], {cwd: o.cwd, env: o.env, input, timeoutMs: 120_000});
-  if (r.code !== 0 && /unknown option/i.test(r.err)) r = await run([claude], [...base, ...o.extra], {cwd: o.cwd, env: o.env, input, timeoutMs: 120_000});
+  let r = await run(claude, [...base, ...lean, ...o.extra], {cwd: o.cwd, env: o.env, input, timeoutMs: 120_000});
+  if (r.code !== 0 && /unknown option/i.test(r.err)) r = await run(claude, [...base, ...o.extra], {cwd: o.cwd, env: o.env, input, timeoutMs: 120_000});
   if (r.timedOut) return {ok: false, error: 'Claude Code took too long, so this is a plain message.'};
   try {
     const a = JSON.parse(r.out) as {result?: string; is_error?: boolean};

@@ -4,6 +4,7 @@
 // outside the project that holds only copies of files CrewSync could share anyway (no .env or key files,
 // nothing in .gitignore, nothing that looks like it holds a key). It gets three tools, Read, Grep and Glob:
 // no edits, no commands, no web, no room tools, none of the person's own settings, plugins or MCP servers.
+import {findClaude} from './programs';
 import {spawn} from 'node:child_process';
 import {existsSync, realpathSync} from 'node:fs';
 import {copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat} from 'node:fs/promises';
@@ -94,7 +95,8 @@ export async function answerQuestion(o: {
   try {
     await copyShareable(o.project, dir);
     return await new Promise<ExpertResult>(done => {
-      const child = spawn('claude', expertArgs(o), {cwd: dir, env: o.env, windowsHide: true});
+      const program = findClaude() ?? ['claude'];
+      const child = spawn(program[0], [...program.slice(1), ...expertArgs(o)], {cwd: dir, env: o.env, windowsHide: true});
       let out = '';
       let err = '';
       child.stdout.on('data', d => (out += d));

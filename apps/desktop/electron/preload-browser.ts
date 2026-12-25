@@ -1,7 +1,9 @@
 // The part of the bridge for the browser view, sharing a running app, and pictures.
-import {ipcRenderer} from 'electron';
+import {ipcRenderer, webUtils} from 'electron';
 import type {AppShareView} from './app-share';
 import type {BrowserState, NewMark} from './browser';
+import type {ChatFileRef} from '@crewsync/shared';
+import type {Got, Offered} from './chat-files';
 import type {Picture} from './pictures';
 
 type R = {ok: boolean; error?: string};
@@ -35,6 +37,21 @@ export const appShareApi = {
   leave: (): Promise<void> => ipcRenderer.invoke('crewsync:app-share-leave'),
   open: (member: string): Promise<R> => ipcRenderer.invoke('crewsync:app-share-open', member),
   onChanged: on<AppShareView>('crewsync:app-share'),
+};
+
+export const chatFilesApi = {
+  choose: (): Promise<Offered[]> => ipcRenderer.invoke('crewsync:chat-file-choose'),
+  /** Files the person dropped on the window. Their paths are read here, so the page never handles one. */
+  dropped: (files: File[]): Promise<Offered[]> => ipcRenderer.invoke('crewsync:chat-file-dropped', files.map(f => webUtils.getPathForFile(f)).filter(Boolean)),
+  has: (id: string): Promise<boolean> => ipcRenderer.invoke('crewsync:chat-file-has', id),
+  get: (file: ChatFileRef, people: string[]): Promise<Got> => ipcRenderer.invoke('crewsync:chat-file-get', file, people),
+  save: (file: ChatFileRef): Promise<{ok: boolean; error?: string; path?: string}> => ipcRenderer.invoke('crewsync:chat-file-save', file),
+  show: (path: string): Promise<void> => ipcRenderer.invoke('crewsync:chat-file-show', path),
+  onProgress: (l: (id: string, part: number) => void) => {
+    const h = (_e: unknown, id: string, part: number) => l(id, part);
+    ipcRenderer.on('crewsync:chat-file-progress', h);
+    return () => void ipcRenderer.off('crewsync:chat-file-progress', h);
+  },
 };
 
 export const picturesApi = {

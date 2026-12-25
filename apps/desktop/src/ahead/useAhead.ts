@@ -1,4 +1,5 @@
 // The window's side of the early warnings, test runs on a friend's laptop and swapped files.
+import {popUp} from '../notify';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {RoomState, Swap} from '@crewsync/shared';
 import type {AheadSettings, AheadView} from '../../electron/ahead';
@@ -10,11 +11,7 @@ export type Ahead = {view: AheadView | null; set: (c: Partial<AheadSettings>) =>
 
 const notice = (title: string, body: string) => {
   if (!noticesOn()) return;
-  try {
-    new Notification(title, {body});
-  } catch {
-    // notices not available
-  }
+  popUp(title, {body});
 };
 
 export function useAhead(state: RoomState | null, myId: string | undefined, roomId: string | undefined): Ahead {

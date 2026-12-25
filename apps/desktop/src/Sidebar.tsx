@@ -1,11 +1,12 @@
 // The list at the left of the new layout: where you can go, your projects, your crew and the project's tools.
-import type {ComponentType, ReactNode, SVGProps} from 'react';
+import {useState, type ComponentType, type ReactNode, type SVGProps} from 'react';
 import {SideNav, SideNavItem, SideNavSection} from '@astryxdesign/core/SideNav';
 import {Badge} from '@astryxdesign/core/Badge';
 import {HStack, VStack} from '@astryxdesign/core/Layout';
 import {StatusDot} from '@astryxdesign/core/StatusDot';
 import {Text} from '@astryxdesign/core/Text';
 import {systemName, type Member, type RoomState} from '@crewsync/shared';
+import {EllipsisHorizontalIcon} from '@heroicons/react/24/outline';
 import {CrewAvatar} from './Profile';
 import {aiLine} from './Together';
 
@@ -21,6 +22,8 @@ export function crewWord(m: Member, now: number): string {
 export default function Sidebar(props: {
   top: ReactNode;
   places: NavRow[];
+  /** Places used less often, folded away under one row. */
+  more: NavRow[];
   tools: NavRow[];
   settings: NavRow[];
   /** What is open now: one place in the middle, and maybe one tool at the right. */
@@ -35,6 +38,11 @@ export default function Sidebar(props: {
   status: ReactNode;
 }) {
   const now = Date.now();
+  const [isMoreOpen, setIsMoreOpen] = useState(() => localStorage.getItem('crewsync.more-places') === '1');
+  // What is open is always in sight, also while the rest is folded away.
+  const inSight = isMoreOpen ? [] : props.more.filter(r => props.isOpen(r.id));
+  const folded = isMoreOpen ? props.more : props.more.filter(r => !props.isOpen(r.id));
+  const waiting = folded.reduce((n, r) => n + (r.count ?? 0), 0);
   const row = (r: NavRow) => (
     <SideNavItem key={r.id} data-tour={r.id} size="sm" label={r.label} icon={r.icon} isSelected={props.isOpen(r.id)} onClick={() => props.onGo(r.id)} endContent={r.count ? <Badge label={String(r.count)} /> : undefined} />
   );
@@ -51,6 +59,24 @@ export default function Sidebar(props: {
     >
       <SideNavSection title="Go to" isHeaderHidden>
         {props.places.map(row)}
+        {inSight.map(row)}
+        {folded.length > 0 && (
+          <SideNavItem
+            data-tour="more"
+            size="sm"
+            label="More"
+            icon={EllipsisHorizontalIcon}
+            endContent={!isMoreOpen && waiting ? <Badge label={String(waiting)} /> : undefined}
+            collapsible={{
+              isCollapsed: !isMoreOpen,
+              onCollapsedChange: shut => {
+                setIsMoreOpen(!shut);
+                localStorage.setItem('crewsync.more-places', shut ? '0' : '1');
+              },
+            }}>
+            {folded.map(row)}
+          </SideNavItem>
+        )}
       </SideNavSection>
       {props.projects.length > 0 && (
         <SideNavSection title="Other projects">

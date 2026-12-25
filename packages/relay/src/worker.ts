@@ -145,6 +145,14 @@ export class Room implements DurableObject {
     }
   }
 
+  /** The host closed the room: everyone's connections end and their keys go. */
+  private async closeRoom(memberIds: string[], also?: WebSocket) {
+    for (const id of memberIds) {
+      await this.keys.forget(id);
+      this.closeMember(id, 4003, 'the room was closed', also);
+    }
+  }
+
   private deliver(replies: Reply[], sender: WebSocket | null, senderMember: string | null = null): ServerMessage[] {
     const toSender: ServerMessage[] = [];
     const forSender = (m: ServerMessage): ServerMessage => (m.type === 'state' ? {type: 'state', state: stateFor(m.state, senderMember)} : m);
@@ -245,10 +253,11 @@ export class Room implements DurableObject {
       if (refused) return json({error: refused}, 403);
       const known = core.state.members.some(mm => mm.id === body.memberId);
       if (!known && msg.type !== 'hello') return json({error: 'unknown member: say hello first'}, 403);
-      const {replies, close} = core.handle(body.memberId, msg, Date.now());
+      const {replies, close, closeAll} = core.handle(body.memberId, msg, Date.now());
       if (msg.type === 'hello' && core.isMember(msg.member.id)) await this.keys.refuse(msg.member.id, key, true);
       await this.save();
       const out = this.deliver(replies, null, body.memberId);
+      if (closeAll) await this.closeRoom(closeAll);
       if (close) {
       await this.keys.forget(close);
       this.closeMember(close, 4002, 'removed from the room');
@@ -272,10 +281,11 @@ export class Room implements DurableObject {
       if (refused) return this.send(ws, {type: 'error', message: refused});
     }
     const att = ws.deserializeAttachment() as Attachment;
-    const {replies, memberId, close} = core.handle(att.memberId, msg, Date.now());
+    const {replies, memberId, close, closeAll} = core.handle(att.memberId, msg, Date.now());
     if (memberId !== att.memberId) ws.serializeAttachment({memberId, roomId: att.roomId} satisfies Attachment);
     if (msg.type === 'hello' && memberId === msg.member.id && core.isMember(memberId)) await this.keys.refuse(memberId, msg.key, true);
     this.deliver(replies, ws);
+    if (closeAll) await this.closeRoom(closeAll, ws);
     if (close) {
       await this.keys.forget(close);
       this.closeMember(close, 4002, 'removed from the room');

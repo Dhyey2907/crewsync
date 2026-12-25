@@ -1,6 +1,9 @@
 // One chat message: who, when, the text, its reactions and its replies, and what you can do with it.
 import {aiProgress} from './aiTalk';
 import {PictureOr} from './Pictures';
+import {FileOr} from './ChatFiles';
+import LinkCard from './LinkCard';
+import {firstLink} from './links';
 import {HStack, VStack} from '@astryxdesign/core/Layout';
 import {Text} from '@astryxdesign/core/Text';
 import {Button} from '@astryxdesign/core/Button';
@@ -105,7 +108,10 @@ export default function ChatMessageRow(props: {
             </Text>
           )}
           <PictureOr message={c} state={props.state} myId={myId}>
-            <MentionText text={c.text} members={props.members} myId={myId} />
+            <FileOr message={c} state={props.state} myId={myId}>
+              <MentionText text={c.text} members={props.members} myId={myId} />
+              {firstLink(c.text) && <LinkCard text={c.text} />}
+            </FileOr>
           </PictureOr>
           {shown.length > 0 && (
             <HStack gap={1} wrap="wrap">

@@ -1,5 +1,7 @@
 // The code editor: open project files, type, save, and see teammates' cursors and what their AIs change.
 // Saving writes to disk; file sharing takes it from there, by its own rules.
+import {canTidy, tidy} from './tidy';
+import {KEY} from './keys';
 import {HistoryDialog} from './History';
 import {WhyDialog} from './Why';
 import type {Why} from '../electron/explore';
@@ -178,6 +180,22 @@ function FileEditor(props: {
     [bring, keepDraft, touched],
   );
 
+  /** Lines up the code as it is typed here. Another edit in the meantime wins. */
+  const tidyUp = async (isQuiet = false) => {
+    const before = text();
+    const r = await tidy(path, before, await window.crewsync.tidyOptions(path));
+    if (!view.current || text() !== before) return;
+    if (!r.ok) return setNote(r.error);
+    if (r.text !== before) bring(r.text, true);
+    if (!isQuiet) setNote(r.text === before ? 'It was tidy already.' : `Tidied up. ${KEY}+Z takes it back.`);
+  };
+  /** Ctrl+S and the Save button. Saving by itself while you type never moves your code around. */
+  const saveNow = useRef(async () => {});
+  saveNow.current = async () => {
+    if (laptop?.tidyCode && laptop.tidyOnSave && canTidy(path) && !claimRef.current && !problemRef.current) await tidyUp(true);
+    await save();
+  };
+
   const saving = useRef(false);
   const save = useCallback(
     async (over?: string): Promise<boolean> => {
@@ -259,7 +277,7 @@ function FileEditor(props: {
         state: EditorState.create({
           doc: r.draft?.text ?? r.text,
           extensions: [
-            keymap.of([{key: 'Mod-s', preventDefault: true, run: () => (void save(), true)}, indentWithTab]),
+            keymap.of([{key: 'Mod-s', preventDefault: true, run: () => (void saveNow.current(), true)}, indentWithTab]),
             basicSetup,
             languageFor(path),
             look,
@@ -347,7 +365,7 @@ function FileEditor(props: {
   };
   return (
     <VStack gap={0} style={{height: '100%', minHeight: 0, display: props.isHidden ? 'none' : 'flex'}}>
-      <HStack gap={2} vAlign="center" paddingInline={4} paddingBlock={2}>
+      <HStack gap={2} vAlign="center" wrap="wrap" paddingInline={4} paddingBlock={2}>
         <Text type="code">{path}</Text>
         <Text type="supporting" color="secondary">
           {[error ? null : dirty ? (props.autosave && !problem && !claim ? 'Saving…' : 'Not saved yet') : 'Saved', ...props.mates.map(m => `${m.name} is here`)].filter(Boolean).join(' · ')}
@@ -363,6 +381,7 @@ function FileEditor(props: {
           />
         )}
         {laptop?.why && <Button label="Why is this here?" size="sm" variant="ghost" tooltip="For the line your cursor is on" onClick={() => void askWhy()} />}
+        {laptop?.tidyCode && canTidy(path) && !claim && <Button label="Tidy up" size="sm" variant="ghost" tooltip={`Lines up the code. It does the same as before. ${KEY}+Z takes it back.`} onClick={() => void tidyUp()} />}
         <Button label="History" size="sm" variant="ghost" onClick={() => setIsHistory(true)} />
         <Button
           label="Save a copy…"
@@ -371,7 +390,7 @@ function FileEditor(props: {
           tooltip="The file as it was last saved"
           onClick={() => void window.crewsync.saved.copy(path).then(r => (r.ok ? setNote(`Copy saved in ${r.file}`) : r.error && setNote(r.error)))}
         />
-        <Button label="Save" size="sm" variant="primary" isDisabled={!dirty || !!claim || problem?.kind === 'both'} onClick={() => void save()} />
+        <Button label="Save" size="sm" variant="primary" isDisabled={!dirty || !!claim || problem?.kind === 'both'} onClick={() => void saveNow.current()} />
         <Button label="Close file" size="sm" variant="ghost" onClick={() => void close()} />
       </HStack>
       {error && (
@@ -541,6 +560,8 @@ export function EditorSettings() {
         isDisabled={!s.editor}
         onChange={v => change({shareCursor: v})}
       />
+      <Switch label="Tidy up" description="A button in the editor that lines up code the usual way, or the way the project's .prettierrc says." value={s.tidyCode} isDisabled={!s.editor} onChange={v => change({tidyCode: v})} />
+      <Switch label="Tidy up when I save" description={`Only when you press Save or ${KEY}+S, not while CrewSync saves by itself.`} value={s.tidyOnSave} isDisabled={!s.editor || !s.tidyCode} onChange={v => change({tidyOnSave: v})} />
     </VStack>
   );
 }

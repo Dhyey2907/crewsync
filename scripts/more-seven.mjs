@@ -129,7 +129,12 @@ await step('pictures', async () => {
   check('Both are in the chat', await until(async () => (await a.win.locator('img').count()) >= 2));
   await until(async () => !(await a.win.locator('dialog[open]').count()));
   await a.win.evaluate(() => { const d = new DataTransfer(); d.items.add(new File(['x'], 'a.txt', {type: 'text/plain'})); document.body.dispatchEvent(new DragEvent('drop', {dataTransfer: d, bubbles: true, cancelable: true})); });
-  check('A file that is no picture says why', await seen(a.win.getByText(/Only PNG, JPG/)));
+  check('A file that is not on this laptop says why', await seen(a.win.getByText('Save that file on your laptop first, then send it.')));
+  await a.win.evaluate(() => window.crewsync.laptop.set({sendFiles: false}));
+  await wait(400);
+  await a.win.evaluate(() => { const d = new DataTransfer(); d.items.add(new File(['x'], 'a.txt', {type: 'text/plain'})); document.body.dispatchEvent(new DragEvent('drop', {dataTransfer: d, bubbles: true, cancelable: true})); });
+  check('Without files in chat only pictures go', await seen(a.win.getByText(/Only PNG, JPG/)));
+  await a.win.evaluate(() => window.crewsync.laptop.set({sendFiles: true}));
   await a.app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setContentSize(1360, 840));
 });
 

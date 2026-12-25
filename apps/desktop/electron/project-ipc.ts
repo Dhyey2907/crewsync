@@ -1,4 +1,6 @@
 // The Projects page, older versions of files, and saving copies: what the window may ask for.
+import {isQuiet} from './quiet';
+import {setUpDocs} from './docs-ipc';
 import {app, dialog, ipcMain, Notification, clipboard, type BrowserWindow} from 'electron';
 import {cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, unwatchFile, watchFile, writeFileSync, type Dirent} from 'node:fs';
 import {homedir} from 'node:os';
@@ -40,6 +42,7 @@ type Options = {
   moved: (folder: string) => void;
   /** Put a file back, after a restore point. With file sharing on it goes to the crew like any edit. */
   replace: (label: string, path: string, data: Buffer) => void;
+  env: () => Record<string, string>;
   replaceAll: (label: string, files: Array<{path: string; data: Buffer | null}>) => void;
 };
 
@@ -222,6 +225,10 @@ export function setUpProjects(o: Options) {
 
   // ---- exploring ----
 
+  setUpDocs({root, rules, settings: o.settings, env: o.env, replace: (label, path, data) => {
+    if (path !== '.env.example') history.keep(path);
+    o.replace(label, path, data);
+  }});
   ipcMain.handle('crewsync:map', () => projectMap(root, rules.files(8000), p => rules.allows(p)));
   let search = 0;
   ipcMain.handle('crewsync:search-files', (_e, query: unknown) => {
@@ -275,9 +282,9 @@ export function setUpProjects(o: Options) {
     }
   });
 
-  ipcMain.handle('crewsync:save-page', async (_e, html: unknown): Promise<Answer & {file?: string}> => {
+  ipcMain.handle('crewsync:save-page', async (_e, html: unknown, what: unknown): Promise<Answer & {file?: string}> => {
     if (typeof html !== 'string' || html.length > 20_000_000 || !html.startsWith('<!doctype html>')) return {ok: false, error: 'The page could not be made'};
-    const r = await dialog.showSaveDialog(o.win()!, {title: 'Save the project page', defaultPath: join(exportsIn(), `${basename(root)}.html`), filters: [{name: 'Web page', extensions: ['html']}]});
+    const r = await dialog.showSaveDialog(o.win()!, {title: what === 'room' ? 'Save the room' : 'Save the project page', defaultPath: join(exportsIn(), `${basename(root)}${what === 'room' ? ' room' : ''}.html`), filters: [{name: 'Web page', extensions: ['html']}]});
     if (r.canceled || !r.filePath) return {ok: false};
     try {
       writeFileSync(r.filePath, html);
@@ -363,7 +370,7 @@ export function setUpProjects(o: Options) {
       const title = String(m.title ?? 'Prompt').slice(0, 80);
       void Promise.resolve(clipboard.writeText(prompt)).then(() => {
         tell('crewsync:prompt-copied', title);
-        if (!o.win()?.isFocused()) new Notification({title: 'Prompt copied', body: `${title}. Paste it anywhere.`}).show();
+        if (!o.win()?.isFocused() && !isQuiet(o.settings.get(), new Date())) new Notification({title: 'Prompt copied', body: `${title}. Paste it anywhere.`}).show();
       });
     } catch {
       // no note, or half-written: the next look has it

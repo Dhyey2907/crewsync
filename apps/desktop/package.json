@@ -1,6 +1,6 @@
 {
   "name": "@crewsync/desktop",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "main": "dist-electron/main.cjs",
@@ -53,6 +53,7 @@
     "electron": "^45.8.1",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
+    "prettier": "3.10.3",
     "typescript": "^7.1.2",
     "vite": "^8.4.4"
   },
@@ -100,6 +101,10 @@
         "zip"
       ],
       "category": "public.app-category.developer-tools",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "For calls with your crew, and for talking to your AI. The words are worked out on this Mac.",
+        "NSCameraUsageDescription": "CrewSync itself does not use the camera. A page you open in its browser may ask for it."
+      },
       "artifactName": "CrewSync-${version}-mac-${arch}.${ext}",
       "protocols": {
         "name": "CrewSync invite",

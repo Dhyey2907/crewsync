@@ -1,5 +1,6 @@
 // Files: share your saved changes, bring in your crew's, sort out conflicts, go back if needed.
 import {useCallback, useEffect, useState} from 'react';
+import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {VStack, HStack} from '@astryxdesign/core/Layout';
 import {Text} from '@astryxdesign/core/Text';
 import {Button} from '@astryxdesign/core/Button';
@@ -42,7 +43,7 @@ export default function FilesPanel(props: {view: FilesView; refresh: () => void;
   const openReview = (id: string) => void window.crewsync.files.review(id).then(r => r && setReview({id, ...r}));
   const act = (p: Promise<unknown>) => void p.then(props.refresh);
 
-  if (!props.inRoom) return <Text color="secondary">Join or create a room to share files.</Text>;
+  if (!props.inRoom) return <EmptyState title="No room to share with yet" description="Create a room or join one with an invite. After that you choose here whether files are shared." />;
 
   if (!view.enabled) {
     return (

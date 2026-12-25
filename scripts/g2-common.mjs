@@ -61,8 +61,8 @@ createServer((req, res) => {
 }
 
 // Each window has its own profile, so switches set here never reach the installed CrewSync's settings.
-export async function open(who, env = {}) {
-  const app = await electron.launch({executablePath: `${ROOT}/node_modules/electron/dist/electron.exe`, args: [`--user-data-dir=${ROOT}/test-folders/${who}/profile`, '.'], cwd: `${ROOT}/apps/desktop`, colorScheme: 'dark',
+export async function open(who, env = {}, args = []) {
+  const app = await electron.launch({executablePath: `${ROOT}/node_modules/electron/dist/electron.exe`, args: [`--user-data-dir=${ROOT}/test-folders/${who}/profile`, ...args, '.'], cwd: `${ROOT}/apps/desktop`, colorScheme: 'dark',
     env: {...process.env, CREWSYNC_PROJECT: P(who), CREWSYNC_HOME: `${ROOT}/test-folders/${who}/home`, CREWSYNC_NO_OPEN: '1', ...env}});
   const win = await app.firstWindow();
   win.on('pageerror', e => console.log(`[${who}] page error: ${e.message}`));
