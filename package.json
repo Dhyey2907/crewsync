@@ -5,7 +5,8 @@
   "type": "module",
   "workspaces": [
     "packages/*",
-    "apps/*"
+    "apps/*",
+    "website"
   ],
   "scripts": {
     "relay": "npm run dev -w @crewsync/relay",

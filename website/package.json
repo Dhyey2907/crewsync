@@ -1,0 +1,26 @@
+{
+  "name": "@crewsync/website",
+  "version": "0.8.1",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "theme": "astryx theme build src/theme/site.ts",
+    "dev": "vite --port 5290 --strictPort",
+    "build": "vite build && vite build --ssr src/server.tsx --outDir dist-server && node prerender.mjs && vite build --config demo/vite.config.ts",
+    "preview": "vite preview --port 5291 --strictPort",
+    "typecheck": "tsc -p . && tsc -p demo"
+  },
+  "dependencies": {
+    "@astryxdesign/core": "^0.7.28",
+    "@astryxdesign/theme-neutral": "^0.7.28",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@astryxdesign/cli": "^0.7.28",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  }
+}

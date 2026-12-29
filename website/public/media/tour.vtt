@@ -1,0 +1,616 @@
+WEBVTT
+
+00:00:03.500 --> 00:00:08.410
+This is CrewSync. It lets a group of friends build one project together,
+
+00:00:08.410 --> 00:00:12.540
+each on their own laptop, each with their own AI.
+
+00:00:12.800 --> 00:00:18.940
+Normally, when everyone uses an AI separately, the AIs know nothing about each other.
+
+00:00:18.940 --> 00:00:22.780
+They edit the same files, and they repeat the same work.
+
+00:00:23.250 --> 00:00:28.550
+CrewSync puts everyone, people and AIs, in one shared room.
+
+00:00:28.900 --> 00:00:33.990
+In this video, I will show you every part of it, one step at a time.
+
+00:00:34.440 --> 00:00:37.250
+Let's start with where your work lives.
+
+00:00:37.360 --> 00:00:41.330
+The first time CrewSync opens, it makes one folder,
+
+00:00:41.330 --> 00:00:44.110
+called CrewSync, in your home folder.
+
+00:00:44.110 --> 00:00:47.240
+Every project gets its own folder inside it.
+
+00:00:47.280 --> 00:00:51.260
+That folder holds only your project, and nothing from the app itself,
+
+00:00:51.260 --> 00:00:53.470
+so your files are easy to find.
+
+00:00:53.470 --> 00:00:56.060
+The Projects page lists them all.
+
+00:00:56.060 --> 00:00:59.090
+Here you can make a new project, start from a template,
+
+00:00:59.090 --> 00:01:03.860
+open a folder you already have, or join a friend's project with a code.
+
+00:01:04.320 --> 00:01:05.920
+Ana types her name.
+
+00:01:05.920 --> 00:01:07.830
+There is no account to make.
+
+00:01:08.090 --> 00:01:13.060
+Before she creates a room, CrewSync tells her exactly what the others will see:
+
+00:01:13.060 --> 00:01:16.350
+her name, her task, and her terminal.
+
+00:01:16.390 --> 00:01:18.660
+She can also choose to share files.
+
+00:01:18.660 --> 00:01:21.950
+Nothing leaves her laptop until she presses this button.
+
+00:01:21.950 --> 00:01:23.850
+And now she has a room.
+
+00:01:24.320 --> 00:01:27.750
+To bring in a friend, Ana presses Invite.
+
+00:01:27.750 --> 00:01:29.930
+She gets a short code and a link.
+
+00:01:29.930 --> 00:01:32.770
+She sends that to Ben any way she likes.
+
+00:01:32.820 --> 00:01:36.580
+Ben types his name, enters the code, and joins.
+
+00:01:36.580 --> 00:01:41.180
+That's all. Both of them are now online in the same project,
+
+00:01:41.180 --> 00:01:44.180
+and either one can leave whenever they want.
+
+00:01:44.290 --> 00:01:48.350
+When someone leaves, their sharing stops straight away.
+
+00:01:48.820 --> 00:01:50.510
+Here is the main window.
+
+00:01:50.510 --> 00:01:55.280
+On the left are your pages, then your crew, and then your tools.
+
+00:01:55.320 --> 00:01:58.430
+In the middle is whatever page you have open.
+
+00:01:58.540 --> 00:02:02.300
+At the top are calls, search, split work, hand off,
+
+00:02:02.300 --> 00:02:06.070
+and invite. The Room page is your overview.
+
+00:02:06.120 --> 00:02:09.730
+It shows who is online, what each person is working on,
+
+00:02:09.730 --> 00:02:12.760
+and a live list of everything that happens.
+
+00:02:13.220 --> 00:02:15.840
+This is the page you will use most:
+
+00:02:15.840 --> 00:02:20.660
+Your AI. CrewSync does not come with an AI of its own.
+
+00:02:20.760 --> 00:02:25.730
+It starts the one you already use, such as Claude Code or Gemini,
+
+00:02:25.730 --> 00:02:29.650
+in a real terminal on your laptop, on your own plan.
+
+00:02:30.010 --> 00:02:34.310
+You can type in the terminal, or use the message box below.
+
+00:02:34.410 --> 00:02:38.020
+There you can add a picture, talk instead of typing,
+
+00:02:38.020 --> 00:02:42.970
+or have your AI rewrite your message to make it clearer before you send it.
+
+00:02:43.430 --> 00:02:47.970
+Now watch what happens when Ana asks her AI for something.
+
+00:02:48.070 --> 00:02:52.390
+The AI already knows who is in the room, what they are doing,
+
+00:02:52.390 --> 00:02:54.390
+and what has been decided.
+
+00:02:54.660 --> 00:02:58.150
+When it changes a file, everyone can see that.
+
+00:02:58.420 --> 00:03:04.240
+If your AI gets confused after a long session, one button lets it write a summary,
+
+00:03:04.240 --> 00:03:06.070
+and start fresh.
+
+00:03:06.530 --> 00:03:10.140
+What stops two AIs from changing the same file?
+
+00:03:10.320 --> 00:03:16.060
+Claims. When an AI starts on a file, CrewSync claims it for that person.
+
+00:03:16.110 --> 00:03:21.990
+If another AI tries to edit it, it is stopped, and told who has the file and why.
+
+00:03:22.030 --> 00:03:26.460
+A claim ends by itself after a while, so nothing stays locked.
+
+00:03:26.500 --> 00:03:32.470
+You can also claim a file by hand, or ask your AI to carry on when a file is free.
+
+00:03:32.930 --> 00:03:37.160
+On the Terminals page, you can watch your friends' terminals live.
+
+00:03:37.200 --> 00:03:39.650
+It is like looking over their shoulder.
+
+00:03:39.760 --> 00:03:42.720
+You can turn your own sharing off at any time.
+
+00:03:42.720 --> 00:03:46.540
+If you both agree, you can type in one terminal together,
+
+00:03:46.540 --> 00:03:49.220
+or scroll back through what happened earlier.
+
+00:03:49.220 --> 00:03:52.970
+And you can quote lines from a terminal, right in the chat.
+
+00:03:53.430 --> 00:03:55.840
+The chat works like you would expect.
+
+00:03:55.940 --> 00:04:00.570
+You can reply in threads, add reactions, hold a vote,
+
+00:04:00.570 --> 00:04:03.060
+mention people, and search.
+
+00:04:03.100 --> 00:04:07.420
+You can send photos, and any file up to 25 megabytes,
+
+00:04:07.420 --> 00:04:09.840
+straight from laptop to laptop.
+
+00:04:10.200 --> 00:04:13.150
+Messages wait for people who are away.
+
+00:04:13.610 --> 00:04:16.470
+You can also talk to AIs in the chat.
+
+00:04:16.640 --> 00:04:21.670
+Start a message with @ai, and your own AI answers there.
+
+00:04:21.710 --> 00:04:23.980
+Or write to a teammate's AI.
+
+00:04:23.980 --> 00:04:27.070
+Because that uses their plan, they are asked first:
+
+00:04:27.070 --> 00:04:29.920
+always, only this time, or no.
+
+00:04:29.970 --> 00:04:33.570
+The two AIs can even discuss a problem with each other,
+
+00:04:33.570 --> 00:04:36.990
+and there are limits, so they never run on forever.
+
+00:04:37.440 --> 00:04:39.170
+The Board holds the work.
+
+00:04:39.170 --> 00:04:40.750
+It has three columns:
+
+00:04:40.750 --> 00:04:43.260
+to do, doing, and done.
+
+00:04:43.430 --> 00:04:47.150
+Add a task or a bug, give it small steps to tick off,
+
+00:04:47.150 --> 00:04:48.930
+and drag it across.
+
+00:04:48.970 --> 00:04:51.570
+You can say which role it suits best.
+
+00:04:51.570 --> 00:04:54.990
+An AI can take a task from here by itself.
+
+00:04:54.990 --> 00:04:59.830
+And if you like, it must show proof, such as a test result or a screenshot,
+
+00:04:59.830 --> 00:05:02.100
+before a task counts as done.
+
+00:05:02.150 --> 00:05:05.330
+There is also a quick line for tiny fixes.
+
+00:05:05.790 --> 00:05:09.930
+Have a big idea? Press Split work, and describe it.
+
+00:05:10.040 --> 00:05:14.700
+Your AI breaks it into parts, and suggests who could take each one.
+
+00:05:14.750 --> 00:05:17.410
+You check the plan before anything is sent.
+
+00:05:17.410 --> 00:05:21.440
+If you have to stop halfway, press Hand off my task.
+
+00:05:21.480 --> 00:05:26.190
+Your friend gets what is done, what comes next, and which files matter,
+
+00:05:26.190 --> 00:05:29.450
+so their AI can continue where yours stopped.
+
+00:05:29.920 --> 00:05:33.140
+The Teamwork page has more ways to work together.
+
+00:05:33.180 --> 00:05:38.110
+A pipeline passes work from one AI to the next, step by step.
+
+00:05:38.210 --> 00:05:42.280
+You can ask a friend to check your AI's plan before it changes anything.
+
+00:05:42.280 --> 00:05:43.900
+You can swap tasks.
+
+00:05:43.900 --> 00:05:47.290
+You can hand work to a friend when your plan limit is close.
+
+00:05:47.330 --> 00:05:52.610
+And you can ask to be told when a task, a file, or a person is ready.
+
+00:05:53.090 --> 00:05:56.000
+Progress shows how the project is going.
+
+00:05:56.050 --> 00:06:00.310
+Set goals and milestones, and watch the charts fill up.
+
+00:06:00.350 --> 00:06:03.770
+A scorecard shows what each AI has finished.
+
+00:06:03.940 --> 00:06:08.580
+When you come back after a break, a short summary tells you what you missed.
+
+00:06:09.030 --> 00:06:11.770
+Notes are the shared memory of the room.
+
+00:06:11.870 --> 00:06:17.090
+Write down decisions, discoveries, and things nobody should do again.
+
+00:06:17.350 --> 00:06:22.570
+Every AI reads them before it starts, so you only explain things once.
+
+00:06:22.830 --> 00:06:25.260
+Dead ends are remembered too.
+
+00:06:25.430 --> 00:06:30.840
+If one AI finds that an idea does not work, the others are warned before they try
+
+00:06:30.840 --> 00:06:31.620
+it.
+
+00:06:32.100 --> 00:06:37.080
+With file sharing on, saved files go to your friends by themselves.
+
+00:06:37.250 --> 00:06:43.280
+New files appear, changes arrive, and deleted files are removed for everyone.
+
+00:06:43.450 --> 00:06:48.130
+Before anything changes on your laptop, CrewSync saves a restore point,
+
+00:06:48.130 --> 00:06:50.130
+so you can always go back.
+
+00:06:50.490 --> 00:06:55.320
+Secrets, environment files, and everything in .gitignore are never sent.
+
+00:06:55.360 --> 00:06:59.660
+If a file is held back, you see it here, with the reason.
+
+00:07:00.130 --> 00:07:03.650
+Sometimes two people do change the same file.
+
+00:07:03.690 --> 00:07:06.960
+CrewSync never overwrites your work silently.
+
+00:07:07.000 --> 00:07:12.250
+It shows both versions next to each other, and your AI can help to merge them.
+
+00:07:12.250 --> 00:07:16.660
+It even warns you early, when two of you touch the same lines,
+
+00:07:16.660 --> 00:07:20.680
+or when a friend changes something that your code depends on.
+
+00:07:21.140 --> 00:07:24.100
+Project files is a full code editor.
+
+00:07:24.100 --> 00:07:29.050
+It saves by itself, and you can see your friends' cursors move while they type.
+
+00:07:29.050 --> 00:07:32.430
+Older versions of every file are kept on your laptop.
+
+00:07:32.430 --> 00:07:36.630
+You can ask why a line is there, and see which request it came from.
+
+00:07:36.730 --> 00:07:39.810
+You can also save one file, or the whole project,
+
+00:07:39.810 --> 00:07:41.230
+as a zip.
+
+00:07:41.690 --> 00:07:45.630
+When a piece of work is ready, open the Git page.
+
+00:07:45.680 --> 00:07:50.650
+It shows what changed, in plain words, and picks the files for you.
+
+00:07:50.820 --> 00:07:55.720
+Write a message, or let CrewSync suggest one, then commit and push.
+
+00:07:55.830 --> 00:07:59.050
+It works with GitHub issues and pull requests too,
+
+00:07:59.050 --> 00:08:01.380
+and it can write a list of changes.
+
+00:08:01.550 --> 00:08:04.650
+Files with secrets in them are refused.
+
+00:08:05.120 --> 00:08:09.300
+Rules let the host decide how AIs behave in this room.
+
+00:08:09.400 --> 00:08:12.830
+Write them once, and every AI reads them.
+
+00:08:13.000 --> 00:08:18.320
+You can protect folders, so that no AI changes them without a yes from the host.
+
+00:08:18.420 --> 00:08:21.860
+And before your AI runs a command that could delete work,
+
+00:08:21.860 --> 00:08:24.690
+CrewSync warns you in simple words.
+
+00:08:25.150 --> 00:08:30.630
+Made a mistake? This page lists every change your AI made,
+
+00:08:30.630 --> 00:08:32.780
+one request at a time.
+
+00:08:32.880 --> 00:08:38.980
+Undo one file, or the whole thing, and put it back if you change your mind.
+
+00:08:39.150 --> 00:08:41.350
+The time machine goes further.
+
+00:08:41.520 --> 00:08:45.220
+You can look at the whole project as it was an hour ago,
+
+00:08:45.220 --> 00:08:47.790
+and then come back to now.
+
+00:08:48.260 --> 00:08:51.120
+Practice mode is for risky ideas.
+
+00:08:51.220 --> 00:08:55.360
+Your AI works on a copy of the project, so your real files,
+
+00:08:55.360 --> 00:08:58.060
+and your friends, are not affected.
+
+00:08:58.230 --> 00:09:02.540
+When it is finished, you look at the result, and decide what to keep.
+
+00:09:03.000 --> 00:09:05.790
+Project health answers one question:
+
+00:09:05.830 --> 00:09:08.480
+does this work on everyone's laptop?
+
+00:09:08.480 --> 00:09:13.500
+It runs your build and your tests, and shows the result for each person.
+
+00:09:13.540 --> 00:09:17.370
+It warns you when two of you have different versions of a package.
+
+00:09:17.420 --> 00:09:20.090
+A friend's AI can review your changes.
+
+00:09:20.090 --> 00:09:23.100
+And you can ask a friend's laptop to test your version,
+
+00:09:23.100 --> 00:09:24.810
+if they say yes.
+
+00:09:25.270 --> 00:09:29.550
+The Browser page shows your running app inside CrewSync.
+
+00:09:29.660 --> 00:09:31.930
+Start your servers from one list.
+
+00:09:31.930 --> 00:09:35.610
+Then point at anything on the page, and say what you want.
+
+00:09:35.720 --> 00:09:39.690
+Your AI gets a picture, and the exact place in the code.
+
+00:09:39.790 --> 00:09:44.310
+You can also click on text to change it, or try other colours and fonts,
+
+00:09:44.310 --> 00:09:45.960
+before you keep them.
+
+00:09:46.410 --> 00:09:49.030
+There is a lot here for testing.
+
+00:09:49.030 --> 00:09:53.060
+See your app on a phone and a tablet, side by side.
+
+00:09:53.060 --> 00:09:56.440
+Compare how it looked before, and after.
+
+00:09:56.440 --> 00:09:57.830
+Collect its errors.
+
+00:09:57.830 --> 00:10:01.060
+Find broken links. Try it with slow internet.
+
+00:10:01.060 --> 00:10:05.970
+Let your AI use it like a new visitor, or send up to a hundred visitors at once.
+
+00:10:05.970 --> 00:10:10.350
+You can record a demo of your app, or share a public link that works only while
+
+00:10:10.350 --> 00:10:11.790
+you keep it on.
+
+00:10:12.260 --> 00:10:15.300
+Sometimes a sketch is quicker than words.
+
+00:10:15.400 --> 00:10:21.210
+On the drawing board, everyone draws together, and your AI can look at the picture.
+
+00:10:21.380 --> 00:10:24.750
+The image shelf keeps logos and photos in one place,
+
+00:10:24.750 --> 00:10:27.840
+so every AI uses the same ones.
+
+00:10:28.300 --> 00:10:31.540
+Explore helps you understand a project.
+
+00:10:31.650 --> 00:10:36.640
+The map shows which files use each other, and who is working in them.
+
+00:10:36.740 --> 00:10:39.650
+It marks the files that break often.
+
+00:10:39.750 --> 00:10:43.000
+There is a big picture of how the parts fit together,
+
+00:10:43.000 --> 00:10:48.570
+a short tour for a new friend, and a timelapse of the whole project growing.
+
+00:10:49.030 --> 00:10:55.060
+You can call your crew without leaving the app, and show them a window or your screen.
+
+00:10:55.110 --> 00:10:57.890
+The call goes straight between your laptops.
+
+00:10:57.890 --> 00:11:01.680
+If everyone agrees, CrewSync can write notes of the call.
+
+00:11:01.680 --> 00:11:06.330
+The words are worked out on your own laptop, and your AI finds the decisions and
+
+00:11:06.330 --> 00:11:07.640
+tasks.
+
+00:11:08.100 --> 00:11:10.470
+Search looks through everything at once:
+
+00:11:10.470 --> 00:11:14.080
+chat, notes, tasks, decisions, and files.
+
+00:11:14.080 --> 00:11:17.800
+You also have a private to do list that only you can see.
+
+00:11:17.900 --> 00:11:22.300
+And from any program, one shortcut lets you send a quick thought,
+
+00:11:22.300 --> 00:11:25.450
+or a picture of your screen, to the room.
+
+00:11:25.910 --> 00:11:29.310
+CrewSync can stay in your tray as a small window,
+
+00:11:29.310 --> 00:11:32.130
+or float your AI over other pages.
+
+00:11:32.170 --> 00:11:37.050
+You can follow the room on your phone, and get news in Discord or Slack.
+
+00:11:37.220 --> 00:11:39.370
+Quiet hours keep it silent.
+
+00:11:39.410 --> 00:11:43.730
+And if a friend goes offline, you can read the last part of their AI chat,
+
+00:11:43.730 --> 00:11:46.320
+but only if they switched that on.
+
+00:11:46.780 --> 00:11:51.170
+In App settings, choose one of four colour sets, light or dark,
+
+00:11:51.170 --> 00:11:53.340
+and a text size that suits you.
+
+00:11:53.390 --> 00:11:56.010
+You can open two pages next to each other.
+
+00:11:56.060 --> 00:11:57.980
+And here is an important part:
+
+00:11:57.980 --> 00:12:01.010
+almost every feature has its own switch.
+
+00:12:01.060 --> 00:12:05.150
+If you don't need something, turn it off, and it disappears.
+
+00:12:05.610 --> 00:12:11.300
+Room settings show exactly what you share, and you can change it at any time.
+
+00:12:11.660 --> 00:12:15.530
+The host can manage the team, choose who may do what,
+
+00:12:15.530 --> 00:12:20.540
+or close the room. A finished room can be saved as one file.
+
+00:12:20.540 --> 00:12:25.800
+Environment files, and files in .gitignore, never leave your laptop.
+
+00:12:25.800 --> 00:12:29.930
+Text that looks like a password is hidden, but no check is perfect,
+
+00:12:29.930 --> 00:12:32.340
+so be careful with what you show.
+
+00:12:32.810 --> 00:12:38.190
+That is CrewSync. One room, all your friends, and all of your AIs,
+
+00:12:38.190 --> 00:12:41.910
+working on the same project without getting in each other's way.
+
+00:12:42.010 --> 00:12:44.620
+It is free, and the code is open.
+
+00:12:44.720 --> 00:12:49.370
+Make a room, send a code to a friend, and build something together.

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Preview | CrewSync</title>
+    <link rel="icon" href="../icon.svg" type="image/svg+xml" />
+    <script>
+      // The app is made for a laptop. On a small screen it is laid out as on a laptop, and can be zoomed into.
+      if (screen.width < 900) document.querySelector('meta[name=viewport]').content = 'width=1080';
+    </script>
+    <style>
+      html, body { height: 100%; margin: 0; background: #1f1f1e; }
+      body { display: flex; flex-direction: column; }
+      #root { flex: 1; min-height: 0; }
+      .alone #root > * { height: calc(100vh - var(--strip, 44px)) !important; overflow: hidden; }
+      .alone #root [style*="100vh"], .alone #root > * > * { max-height: calc(100vh - var(--strip, 44px)); }
+      #trip { position: fixed; border: 0; background: #faf7f1; z-index: 1; }
+      #trip[hidden], #note { display: none; }
+      .alone #note { display: flex; gap: 8px 20px; align-items: center; padding: 8px 16px; background: #1b2539; color: #eceff4; font: 14px/20px Figtree, system-ui, sans-serif; }
+      #note span { flex: 1; }
+      #note a, #note button { border: 0; background: none; padding: 4px 0; font: inherit; color: #f4be62; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; white-space: nowrap; }
+      #note :focus-visible { outline: 2px solid #f4be62; outline-offset: 2px; }
+    </style>
+  </head>
+  <body>
+    <div id="note"><span>A preview of CrewSync on a pretend project. Nothing is connected, and it forgets everything when you close it.</span><button id="again" type="button">Start again</button><a href="../index.html">Back to the site</a><a href="../download.html">Download</a></div>
+    <div id="root"></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
