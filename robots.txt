@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://dhyey2907.github.io/crewsync/sitemap.xml
