@@ -96,19 +96,19 @@ files and anything in `.gitignore` are never sent. Text that looks like a key or
 CrewSync can't recognise every one, so don't show secrets in a terminal others can watch. **Room settings** lists
 exactly what is shared, and **App settings** has the switches for your own laptop.
 
-New in 0.8.0:
+New in 0.8.1:
 
-- A shorter list at the left, two pages side by side, and a search field in the settings.
-- Send any file up to 25 MB in the chat, from laptop to laptop. Link previews are there too, off until you switch them on.
-- Tasks on the board can have steps, and you can drag them between columns.
-- Talk to your AI (the words are worked out on your laptop), or let it rewrite a message before you send it.
-- Tidy up code, draft a README, make a `.env.example` with names only, and see a picture of how the folders fit together.
-- Save a finished room as one file. The host can then close it.
-- Quiet hours, a copy of your settings, and a problem report you read before you send it.
+- One CrewSync folder in your home folder for all your projects, with none of the app's own files in it.
+- When someone deletes a file, it goes for everyone. A restore point brings it back.
+- You see straight away when a file is not shared, with the reason, and ordinary code is no longer mistaken for a key.
+- Your AI is not told to go on with work that is already done.
+- Turn a project into a Git repository with one button, and start your AI when you take a task.
+
+You can try the app without installing it, on a pretend project: https://dhyey2907.github.io/crewsync/
 
 ## Not tested yet
 
-0.8.0 was built for Mac but nobody has used it on one by hand. Also not tested: Linux, real phones, real Discord and Slack channels, more than three people at once, and laptops
+0.8.1 was built for Mac but nobody has used it on one by hand. Also not tested: Linux, real phones, real Discord and Slack channels, more than three people at once, and laptops
 on different networks. Call notes were tested with computer voices in English only. The pretend visitor was tested with a
 stand-in AI, not with a real Claude visit.
 
