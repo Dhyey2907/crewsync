@@ -61,6 +61,10 @@ export const crewApi = {
     saveSettings: (prefs: Record<string, string>): Promise<{ok: boolean; error?: string; file?: string}> => ipcRenderer.invoke('crewsync:settings-save', prefs),
     openSettings: (): Promise<SettingsFound | {ok: false; error?: string}> => ipcRenderer.invoke('crewsync:settings-open'),
   },
+  /** Whether the text holds a value from this project's .env file. Answers at once, so a box can say so while you type. */
+  isProjectSecret: (text: string): boolean => ipcRenderer.sendSync('crewsync:is-project-secret', text) === true,
+  /** The same text with those values starred out. */
+  coverProjectSecrets: (text: string): string => String(ipcRenderer.sendSync('crewsync:cover-project-secrets', text)),
   clearer: (text: string): Promise<{ok: boolean; text?: string; error?: string}> => ipcRenderer.invoke('crewsync:clearer', text),
   docs: {
     env: (): Promise<EnvExample | null> => ipcRenderer.invoke('crewsync:env-example'),
@@ -76,6 +80,8 @@ export const crewApi = {
     /** Bring an open project forward, or open one next to this one. No folder: the person picks one. */
     open: (dir?: string): Promise<{ok: boolean}> => ipcRenderer.invoke('crewsync:switch-project', dir ?? null),
     page: (): Promise<ProjectsPage> => ipcRenderer.invoke('crewsync:projects-page'),
+    /** Opens the folder all projects are in, or the open project's own, in Explorer or Finder. */
+    showFolder: (which: 'projects' | 'project'): Promise<Answer> => ipcRenderer.invoke('crewsync:folder-show', which),
     pickFolder: (): Promise<string | null> => ipcRenderer.invoke('crewsync:projects-folder-pick'),
     setFolder: (dir: string): Promise<Answer> => ipcRenderer.invoke('crewsync:projects-folder-set', dir),
     /** A new folder with this name, opened. With an invite it is in that room from the start. */

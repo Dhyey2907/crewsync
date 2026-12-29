@@ -1,6 +1,17 @@
 // What is new, newest first. The first one is shown once after an update to that version.
 export const NEWS: Array<{version: string; items: Array<[string, string]>}> = [
   {
+    version: '0.8.1',
+    items: [
+      ['One folder for your projects', 'A CrewSync folder in your home folder holds your projects and nothing else. The files CrewSync needs for itself are kept somewhere else.'],
+      ['Deleted files are shared too', 'When someone deletes a file, it goes for everyone. A restore point brings it back.'],
+      ['Files that were kept back', 'You now see it straight away when a file is not shared, with the reason. Ordinary code is no longer mistaken for a key.'],
+      ['No more old reminders', 'Your AI is not told to go on with work that is already done.'],
+      ['Git and the board', 'Turn a project into a Git repository with one button, and start your AI when you take a task.'],
+      ['Practice', 'You can start practising again after you stopped.'],
+    ],
+  },
+  {
     version: '0.8.0',
     items: [
       ['A shorter list at the left', 'Less used pages are under More, and tools that belong together share one row. App settings (Look and window) brings the long list back.'],

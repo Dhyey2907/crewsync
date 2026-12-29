@@ -3,6 +3,7 @@
 import {_electron as electron} from 'playwright';
 import {spawnSync} from 'node:child_process';
 import {existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {priv} from './private.mjs';
 const ROOT = process.env.CREWSYNC_ROOT;
 const EV = `${ROOT}/test-folders/evidence`;
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -50,7 +51,7 @@ try {
       await w[who].win.getByText('Connected', {exact: true}).waitFor({timeout: 20000});
     }
   }
-  const room = JSON.parse(readFileSync(`${P('ana')}/.crewsync/room.json`, 'utf8'));
+  const room = JSON.parse(readFileSync(`${priv(P('ana'))}/room.json`, 'utf8'));
   const post = (who, message) => fetch(`${room.relay}/rooms/${room.roomId}/send`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({memberId: id(who), message})});
   const state = () => fetch(`${room.relay}/rooms/${room.roomId}/state?member=${id('ana')}`).then(r => r.json());
 

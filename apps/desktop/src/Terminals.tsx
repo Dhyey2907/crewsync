@@ -37,6 +37,14 @@ export function useTerminals(show: (id: string) => void) {
       show(`extra-${n}`);
       return `extra-${n}`;
     },
+    /** Closes every terminal with this name without asking (practice that is being stopped). */
+    dropNamed: (name: string) => {
+      const gone = extra.filter(t => t.name === name);
+      if (!gone.length) return;
+      setExtra(l => l.filter(t => t.name !== name));
+      if (extra.length <= gone.length) setIsSplit(false);
+      show('mine');
+    },
     toggleSplit: () => setIsSplit(s => !s),
     /** Nothing running: closes at once. Otherwise it asks. */
     close: async (id: string) => {

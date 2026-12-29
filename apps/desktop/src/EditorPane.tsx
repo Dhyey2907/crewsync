@@ -22,6 +22,7 @@ import type {ClientMessage, CursorMessage, RoomState} from '@crewsync/shared';
 import {cameIn, crewMarks, languageFor, look, setMates, type Mate} from './codemirror';
 import {lineChanges, merge} from './merge';
 import {useLaptopSettings} from './Look';
+import {editedFile} from './editedFile';
 
 type Place = Extract<CursorMessage, {path: string}>;
 export type OpenFiles = {files: string[]; active: string | null; open: (path: string) => void; close: (path: string) => void; show: (path: string) => void};
@@ -136,7 +137,7 @@ function FileEditor(props: {
   /** Who most likely made a change that came in: the teammate whose edit of this file is the newest in the room. */
   const author = () => {
     const {state, myId} = latest.current;
-    const l = [...(state?.log ?? [])].reverse().find(l => Date.now() - l.at < 90_000 && l.text.match(/^(?:edited|wrote) (.+)$/)?.[1] === path);
+    const l = [...(state?.log ?? [])].reverse().find(l => Date.now() - l.at < 90_000 && editedFile(l.text) === path);
     return l && l.by !== myId ? state?.members.find(m => m.id === l.by)?.name : undefined;
   };
 

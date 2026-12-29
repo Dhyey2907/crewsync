@@ -1,6 +1,7 @@
 // Splitting a big job, the AI scorecard, dead ends and a fresh start. A stand-in "claude" answers, so no AI plan is used.
 import {existsSync, readdirSync} from 'node:fs';
 import {btn, check, createRoom, EV, finish, id, invite, join, makeApp, open, P, roomOf, standIn, toAi, tool, typed, until, wait} from './_g2-common.mjs';
+import {priv} from './private.mjs';
 makeApp('ai-a', 5541); makeApp('ai-b', 5542);
 const env = {...standIn({
   name: 'ai-bin',
@@ -87,8 +88,8 @@ await step('fresh start', async () => {
   await shot('fresh');
   check('Then it carries on', await text(/Fresh start done/, 30000));
   const lines = typed('ai-a').split('\n').filter(l => l.startsWith('LINE')).slice(-3);
-  check('Summary, empty, carry on: in that order', /Write everything/.test(lines[0]) && lines[1] === 'LINE /clear' && /^LINE Read \.crewsync\/fresh\/\S+\.md/.test(lines[2]), lines.map(l => l.slice(0, 40)).join(' | '));
-  const dir = `${P('ai-a')}/.crewsync/fresh`;
+  check('Summary, empty, carry on: in that order', /Write everything/.test(lines[0]) && lines[1] === 'LINE /clear' && /^LINE Read \S+\/fresh\/\S+\.md/.test(lines[2]), lines.map(l => l.slice(0, 40)).join(' | '));
+  const dir = `${priv(P('ai-a'))}/fresh`;
   check('The note stays on this laptop, out of Git', existsSync(`${dir}/.gitignore`) && readdirSync(dir).some(f => f.endsWith('.md')));
 });
 

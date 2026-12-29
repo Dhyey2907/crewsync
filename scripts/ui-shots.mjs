@@ -1,6 +1,7 @@
 // Screenshots of every screen, with a room that has some content in it, for design review.
 // OUT=<folder name> (default before). Needs the local relay. Run where Playwright is installed.
 import {_electron as electron} from 'playwright';
+import {priv} from './private.mjs';
 const ROOT = process.env.CREWSYNC_ROOT ?? 'C:/dev/crewsync';
 const OUT = `${ROOT}/test-folders/ui/${process.env.OUT ?? 'before'}`;
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -37,7 +38,7 @@ await ana.win.getByText('2 online').waitFor({timeout: 20000});
 const id = who => JSON.parse(require_('fs').readFileSync(`${ROOT}/test-folders/ui-${who}/home/identity.json`, 'utf8')).id;
 function require_(m) { return globalThis.__mods[m]; }
 globalThis.__mods = {fs: await import('node:fs')};
-const room = JSON.parse(globalThis.__mods.fs.readFileSync(`${ROOT}/test-folders/ui-ana/project/.crewsync/room.json`, 'utf8'));
+const room = JSON.parse(globalThis.__mods.fs.readFileSync(`${priv(`${ROOT}/test-folders/ui-ana/project`)}/room.json`, 'utf8'));
 const send = (who, message) => fetch(`${room.relay}/rooms/${room.roomId}/send`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({memberId: id(who), message})});
 await send('ana', {type: 'set_task', task: 'Trip list page with filters', files: ['src/pages/Trips.tsx']});
 await send('ana', {type: 'claim', paths: ['src/pages/Trips.tsx', 'src/api/trips.ts'], reason: 'Trip list page', minutes: 30});

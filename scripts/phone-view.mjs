@@ -4,6 +4,7 @@
 import {_electron as electron, chromium, devices} from 'playwright';
 import {createRequire} from 'node:module';
 import {mkdirSync, readFileSync, rmSync} from 'node:fs';
+import {priv} from './private.mjs';
 const ROOT = process.env.CREWSYNC_ROOT ?? 'C:/dev/crewsync';
 const RELAY = process.env.CREWSYNC_RELAY ?? 'http://127.0.0.1:8810';
 const EV = `${ROOT}/test-folders/evidence`;
@@ -23,7 +24,7 @@ async function open(who) {
 const btn = (w, name) => w.win.getByRole('button', {name, exact: true});
 const seen = (where, text, ms = 10000) => where.getByText(text).first().waitFor({timeout: ms}).then(() => true, () => false);
 const idOf = who => JSON.parse(readFileSync(`${ROOT}/test-folders/${who}/home/identity.json`, 'utf8')).id;
-const roomOf = who => JSON.parse(readFileSync(`${ROOT}/test-folders/${who}/project/.crewsync/room.json`, 'utf8')).roomId;
+const roomOf = who => JSON.parse(readFileSync(`${priv(`${ROOT}/test-folders/${who}/project`)}/room.json`, 'utf8')).roomId;
 const send = (who, message) => fetch(`${RELAY}/rooms/${roomOf('ana')}/send`, {method: 'POST', body: JSON.stringify({memberId: idOf(who), message})}).then(r => r.json());
 
 const browser = await chromium.launch({headless: false, args: ['--window-size=460,900', '--window-position=40,20']});

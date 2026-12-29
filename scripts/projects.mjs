@@ -2,6 +2,7 @@
 // leaves the other's terminal alone. No AI needed.
 import {existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {btn, check, EV, finish, fresh, home, host, idOf, join, open, project, ROOT, seen, until, wait} from './g9-lib.mjs';
+import {priv} from './private.mjs';
 fresh('ana', 'ben');
 const TRIP = `${ROOT}/test-folders/g9-ana/trip-planner`, BAND = `${ROOT}/test-folders/g9-ana/band-site`, SHOP = `${ROOT}/test-folders/g9-ana/shop`;
 for (const d of [TRIP, BAND, SHOP]) mkdirSync(d, {recursive: true});
@@ -15,7 +16,7 @@ await btn(band, 'Create a room').click();
 await band.win.getByText('Connected', {exact: true}).waitFor();
 check('Two projects are open, each in its own room', reg().length === 2);
 const ben = await join(band, 'ben', 'Ben (test)');
-const room = JSON.parse(readFileSync(`${BAND}/.crewsync/room.json`, 'utf8'));
+const room = JSON.parse(readFileSync(`${priv(BAND)}/room.json`, 'utf8'));
 const say = message => fetch(`${room.relay}/rooms/${room.roomId}/send`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({memberId: idOf('ben'), message})});
 // Windows doesn't let one app give another the focus, so put band-site out of sight to stop "looking" at it.
 await band.app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].minimize()); await wait(500);

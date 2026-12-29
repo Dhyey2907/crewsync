@@ -2,6 +2,7 @@
 import {execFileSync} from 'node:child_process';
 import {existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {btn, check, createRoom, EV, finish, invite, join, makeApp, open, P, roomOf, standIn, toAi, typed, until, wait} from './_g2-common.mjs';
+import {priv} from './private.mjs';
 const [A, B] = ['cl-a', 'cl-b'];
 makeApp(A, 5551); makeApp(B, 5552);
 const put = (who, files) => { for (const [p, t] of Object.entries(files)) { mkdirSync(`${P(who)}/${p}`.replace(/\/[^/]*$/, ''), {recursive: true}); writeFileSync(`${P(who)}/${p}`, t); } };
@@ -96,13 +97,13 @@ await step('test on their laptop', async () => {
   await btn(b, 'Look').click();
   check('Ben sees the commands and the warning', (await text(b, /test: node check\.mjs/)) && (await text(b, /This runs Ana's code on your laptop/)));
   await shot('look', b);
-  check('Nothing has run yet', !existsSync(`${P(B)}/.crewsync/try`) || readdirSync(`${P(B)}/.crewsync/try`).filter(f => !f.startsWith('.')).length === 0);
+  check('Nothing has run yet', !existsSync(`${priv(P(B))}/try`) || readdirSync(`${priv(P(B))}/try`).filter(f => !f.startsWith('.')).length === 0);
   await btn(b, 'Yes, run it').click();
   check('The result comes back', await text(a, /On Ben's laptop: Build passed, Tests failed/, 60000));
   check('With what went wrong, from their folder', await text(a, /list is broken on .*cl-b/));
   await shot('result', a);
   check("Ben's own files stayed as they were", read(B, 'list.txt').includes('from ben') && !existsSync(`${P(B)}/extra`));
-  check('The copy is gone', await until(() => readdirSync(`${P(B)}/.crewsync/try`).filter(f => !f.startsWith('.')).length === 0, 15000));
+  check('The copy is gone', await until(() => readdirSync(`${priv(P(B))}/try`).filter(f => !f.startsWith('.')).length === 0, 15000));
   put(A, {'list.txt': lines});
   await btn(a, 'Ask a friend').click(); await btn(a, 'Ask').click();
   await btn(b, 'Look').click(); await btn(b, 'No').click();
@@ -130,7 +131,7 @@ await step('swap', async () => {
   await btn(b, 'Yes, swap').click();
   check('Both tasks change hands', await until(async () => { const m = (await r.state()).members; return m.find(x => x.name === 'Ana').task === 'Price list' && m.find(x => x.name === 'Ben').task === 'Login page'; }));
   check('Unfinished files arrive', await until(() => read(B, 'mine.txt') === 'ana was here\n' && existsSync(`${P(A)}/bens.txt`), 15000));
-  check('A file both changed is put aside', read(B, 'both.txt') === 'from ben\n' && read(B, '.crewsync/swapped/both.txt') === 'from ana\n');
+  check('A file both changed is put aside', read(B, 'both.txt') === 'from ben\n' && readFileSync(`${priv(P(B))}/swapped/both.txt`, 'utf8') === 'from ana\n');
   check('A file left out stays home', !read(B, 'other.txt').includes('ana'));
   check('It says so', await text(b, /Your own version of .*both\.txt.* differs/));
   await shot('swap-done', b);

@@ -8,7 +8,8 @@ import {Dialog} from '@astryxdesign/core/Dialog';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {List, ListItem} from '@astryxdesign/core/List';
 import {ProgressBar} from '@astryxdesign/core/ProgressBar';
-import {looksSecret, mayEndPoll, POLL_OPTIONS_MAX, pollResult, type ClientMessage, type Poll, type RoomState} from '@crewsync/shared';
+import {mayEndPoll, POLL_OPTIONS_MAX, pollResult, type ClientMessage, type Poll, type RoomState} from '@crewsync/shared';
+import {looksSecret} from './secretCheck';
 import {goTo} from './jump';
 import {CrewAvatar} from './Profile';
 

@@ -5,6 +5,7 @@ import {mkdirSync, mkdtempSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {growth, mentions, projectMap, resolveMention, riskOf, why} from '../electron/explore';
+import {privateDir} from '../../../packages/claude-plugin/hooks/private-dir.mjs';
 
 test('imports are found and point at project files, not packages', () => {
   const files = new Set(['src/a.ts', 'src/b.tsx', 'src/util/index.ts', 'src/x.css', 'app/main.py', 'app/tools.py', 'index.html', 'style.css']);
@@ -43,7 +44,8 @@ test('map, growth and why, from a real Git project', async () => {
   assert.equal(map.files.find(f => f.path === 'b.js')!.risk, 'often');
   const steps = (await growth(root, allows))!;
   assert.deepEqual([steps.length, steps[0].text, steps[0].add.sort()], [4, 'Start', ['a.js', 'b.js']]);
-  put('.crewsync/why.jsonl', `${JSON.stringify({at: 5, path: 'b.js', ask: 'the clock is wrong', lines: ['fix 3']})}\n`);
+  mkdirSync(privateDir(root), {recursive: true});
+  writeFileSync(join(privateDir(root), 'why.jsonl'), `${JSON.stringify({at: 5, path: 'b.js', ask: 'the clock is wrong', lines: ['fix 3']})}\n`);
   const w = await why(root, 'b.js', 2, 'fix 3');
   assert.deepEqual([w.asked, w.by, w.commit, w.isSaved], ['the clock is wrong', 'Ana', 'Fix the clock 3', true]);
   put('b.js', 'one\nfix 3\nnew line\n');

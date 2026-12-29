@@ -3,6 +3,7 @@
 import {existsSync} from 'node:fs';
 import {aiEdit as edit, aiPrompt as prompt} from './_g3-hooks.mjs';
 import {check, EV, get, P, put, twoWindows, until, wait} from './_g3-lib.mjs';
+import {priv} from './private.mjs';
 
 const {ana, ben, state, home, finish} = await twoWindows({'app.ts': 'export const title = "Trips";\n', 'db/schema.sql': 'create table trips;\n', '.gitignore': 'dist/\n', '.env': 'A=1\n'});
 const aiEdit = (...a) => edit(home, ...a);
@@ -96,7 +97,7 @@ try {
   await wait(2500);
   check('Nothing old went to Ben', get('ben', 'app.ts') === benHas && get('ben', 'extra.ts') === null);
   await ana.btn('Come back to now').first().click();
-  check('Back to now, exactly', await until(() => get('ana', 'app.ts') === now && get('ana', 'extra.ts') === null && !existsSync(`${P('ana')}/.crewsync/time/away.json`)));
+  check('Back to now, exactly', await until(() => get('ana', 'app.ts') === now && get('ana', 'extra.ts') === null && !existsSync(`${priv(P('ana'))}/time/away.json`)));
   await wait(2500);
   check('File sharing is on again', (put('ana', 'after.ts', '1\n'), await until(() => get('ben', 'after.ts'))));
   await ana.win.screenshot({path: `${EV}/g3-back-ana.png`});

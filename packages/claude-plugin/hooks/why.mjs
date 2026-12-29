@@ -4,12 +4,13 @@ import {appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync} from '
 import {join} from 'node:path';
 import {hideSecrets} from './hide.mjs';
 import {findProject, laptopSwitch, readStdin, toProjectPath} from './room.mjs';
+import {privateDir} from './private-dir.mjs';
 
 const MAX = 3_000_000;
 const input = await readStdin();
 const project = findProject(input.cwd);
 if (!project || laptopSwitch('why') === false) process.exit(0);
-const dir = join(project, '.crewsync');
+const dir = privateDir(project);
 const asked = join(dir, 'asked.json');
 const log = join(dir, 'why.jsonl');
 try {

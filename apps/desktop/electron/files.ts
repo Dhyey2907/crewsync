@@ -21,6 +21,8 @@ import {
   type FileEntry,
   type PeerPayload,
 } from '@crewsync/shared';
+import {holdsProjectSecret} from '../../../packages/mcp/src/env-file';
+import {privateDir} from '../../../packages/claude-plugin/hooks/private-dir.mjs';
 
 export type InboxEntry = {
   id: string;
@@ -36,36 +38,46 @@ export type InboxEntry = {
 
 export type RestorePoint = {id: string; at: number; label: string; files: Array<{path: string; existed: boolean}>};
 
+type Held = {why: string; isSurprise: boolean; at: number};
+
 export type FilesView = {
   enabled: boolean;
   auto: boolean;
   shared: number;
   inbox: InboxEntry[];
-  heldBack: Array<{path: string; why: string}>;
+  /** `isSurprise`: an ordinary file the crew would expect to have. `at`: when it was saved, 0 if it was there before sharing began. */
+  heldBack: Array<Held & {path: string}>;
   restorePoints: RestorePoint[];
 };
 
 // base: the last version this laptop had of each file (to spot real edits and not echo what came in).
 // common: the last version both sides had (to tell a clean update from a conflict).
-type SyncState = {base: Record<string, string>; common: Record<string, string>; auto: boolean; inbox: InboxEntry[]};
+// gone: the version each file had when it was deleted here or by a teammate (so nobody's old copy brings it back).
+// kept: a version someone else deleted that this person wants to have all the same.
+type SyncState = {base: Record<string, string>; common: Record<string, string>; gone: Record<string, string>; kept: Record<string, string>; auto: boolean; inbox: InboxEntry[]};
 
 // .gemini holds CrewSync's Gemini settings, with paths that only make sense on this laptop.
 export const ALWAYS_SKIPPED_DIRS = new Set(['.git', 'node_modules', '.crewsync', '.gemini']);
 export const SECRET_FILE = /(^|\/)(\.env(\..*)?|id_rsa[^/]*|id_ed25519[^/]*|[^/]+\.(pem|key|p12|pfx|keystore|jks))$/i;
+/** Lists the names of the settings an app needs, for others to fill in. Its text is still checked for real values. */
+export const EXAMPLE_ENV = /(^|\/)\.env\.(example|sample|template|dist)$/i;
 
 /** CrewSync's own copy of the project brain (electron/brain.ts); each laptop keeps its own. */
 const BRAIN_FILE = '.claude/rules/crewsync-brain.md';
 
 const sha256 = (b: Buffer) => createHash('sha256').update(b).digest('hex');
+const GONE_LIMIT = 500;
 const isText = (b: Buffer) => !b.subarray(0, 8000).includes(0);
 
 export class FileSync {
   private state: SyncState;
   private watcher: FSWatcher | null = null;
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
+  private deleting = new Set<string>();
+  private deleteTimer: ReturnType<typeof setTimeout> | undefined;
   private partial = new Map<string, {parts: string[]; got: number}>();
   private gitignore: Ignore = ignore();
-  private held = new Map<string, string>();
+  private held = new Map<string, Held>();
   enabled = false;
   /** Keep a copy of the last version both sides had of each text file (the merge helper needs it). */
   static keepCommon = true;
@@ -87,7 +99,7 @@ export class FileSync {
   // ---------- files on disk ----------
 
   private dir(...p: string[]) {
-    return join(this.project, '.crewsync', ...p);
+    return join(privateDir(this.project), ...p);
   }
   private abs(path: string) {
     return join(this.project, ...path.split('/'));
@@ -95,9 +107,9 @@ export class FileSync {
   private loadState(): SyncState {
     try {
       const s = JSON.parse(readFileSync(this.dir('sync.json'), 'utf8')) as Partial<SyncState>;
-      return {base: s.base ?? {}, common: s.common ?? {}, auto: !!s.auto, inbox: s.inbox ?? []};
+      return {base: s.base ?? {}, common: s.common ?? {}, gone: s.gone ?? {}, kept: s.kept ?? {}, auto: !!s.auto, inbox: s.inbox ?? []};
     } catch {
-      return {base: {}, common: {}, auto: false, inbox: []};
+      return {base: {}, common: {}, gone: {}, kept: {}, auto: false, inbox: []};
     }
   }
   private saveState() {
@@ -115,7 +127,7 @@ export class FileSync {
     const parts = path.split('/');
     if (parts.some(p => ALWAYS_SKIPPED_DIRS.has(p))) return 'skipped folder';
     if (path === BRAIN_FILE) return 'kept by CrewSync';
-    if (SECRET_FILE.test(path)) return 'secret file (.env or key)';
+    if (SECRET_FILE.test(path) && !EXAMPLE_ENV.test(path)) return 'secret file (.env or key)';
     try {
       if (this.gitignore.ignores(path)) return 'in .gitignore';
     } catch {
@@ -126,9 +138,9 @@ export class FileSync {
   }
 
   /** Reads a file and decides whether it can be shared. */
-  private read(path: string): {data: Buffer; hash: string} | {why: string} | null {
+  private read(path: string): {data: Buffer; hash: string} | {why: string; isSurprise: boolean} | null {
     const reason = this.skipReason(path);
-    if (reason) return {why: reason};
+    if (reason) return {why: reason, isSurprise: false};
     const file = this.abs(path);
     let st;
     try {
@@ -137,11 +149,13 @@ export class FileSync {
       return null; // gone
     }
     if (!st.isFile()) return null;
-    if (st.size > FILE_SIZE_LIMIT) return {why: 'over 2 MB'};
+    if (st.size > FILE_SIZE_LIMIT) return {why: 'over 2 MB', isSurprise: true};
     const data = readFileSync(file);
     if (isText(data)) {
-      const secret = looksSecret(data.toString('utf8'));
-      if (secret) return {why: `looks like it contains ${secret}`};
+      const text = data.toString('utf8');
+      const secret = looksSecret(text);
+      if (secret) return {why: `looks like it contains ${secret}`, isSurprise: true};
+      if (holdsProjectSecret(text, this.project)) return {why: 'contains a value from your .env file', isSurprise: true};
     }
     return {data, hash: sha256(data)};
   }
@@ -152,7 +166,7 @@ export class FileSync {
         if (ALWAYS_SKIPPED_DIRS.has(ent.name)) continue;
         const rel = relative(this.project, join(dir, ent.name)).split(sep).join('/');
         if (this.gitignore.ignores(rel + '/')) {
-          this.held.set(rel + '/', 'in .gitignore');
+          this.held.set(rel + '/', {why: 'in .gitignore', isSurprise: false, at: 0});
           continue;
         }
         this.walk(join(dir, ent.name), out);
@@ -169,12 +183,13 @@ export class FileSync {
     if (this.enabled) return;
     this.enabled = true;
     this.loadGitignore();
+    const before = this.savedHeld();
     this.held.clear();
     // Whatever is on disk now is the starting point: nothing is sent just for turning sharing on.
     for (const path of this.walk()) {
       const r = this.read(path);
       if (!r) continue;
-      if ('why' in r) this.held.set(path, r.why);
+      if ('why' in r) this.held.set(path, {...r, at: r.isSurprise ? (before.find(h => h.path === path)?.at ?? 0) : 0});
       else {
         this.state.base[path] ??= r.hash;
         this.state.common[path] ??= r.hash;
@@ -183,6 +198,7 @@ export class FileSync {
     }
     this.cleanCommon();
     this.saveState();
+    this.saveHeld();
     this.watcher = watch(this.project, {recursive: true}, (_ev, name) => {
       if (!name) return;
       const path = name.toString().split(sep).join('/');
@@ -199,8 +215,23 @@ export class FileSync {
     this.watcher = null;
     for (const t of this.timers.values()) clearTimeout(t);
     this.timers.clear();
+    clearTimeout(this.deleteTimer);
+    this.deleting.clear();
     this.partial.clear();
     this.changed();
+  }
+
+  /** Files saved while sharing is on that the crew did not get, for this person's own AI (it reads the file when it finishes a task). */
+  private saveHeld() {
+    const list = [...this.held].filter(([, h]) => h.isSurprise && h.at).map(([path, {why, at}]) => ({path, why, at}));
+    writeFileSync(this.dir('held.json'), JSON.stringify(list));
+  }
+  private savedHeld(): Array<{path: string; at: number}> {
+    try {
+      return JSON.parse(readFileSync(this.dir('held.json'), 'utf8')) as Array<{path: string; at: number}>;
+    } catch {
+      return [];
+    }
   }
 
   setAuto(on: boolean) {
@@ -221,21 +252,87 @@ export class FileSync {
     this.timers.delete(path);
     if (!this.enabled || path.startsWith('.crewsync/') || path === '.crewsync') return;
     const r = this.read(path);
-    if (!r) return; // deleted or a folder: deletions are not shared yet
+    if (!r || !existsSync(this.abs(path))) {
+      if (this.held.delete(path)) this.heldChanged();
+      if (!existsSync(this.abs(path))) this.noteDeleted(path);
+      return;
+    }
+    delete this.state.gone[path];
     if ('why' in r) {
-      if (!this.held.has(path)) {
-        this.held.set(path, r.why);
-        this.changed();
+      if (r.isSurprise || !this.held.has(path)) {
+        this.held.set(path, {...r, at: Date.now()});
+        this.heldChanged();
       }
       return;
     }
-    this.held.delete(path);
+    if (this.held.delete(path)) this.heldChanged();
     const prev = this.state.base[path] ?? null;
     if (prev === r.hash) return; // unchanged, or a version we just brought in
     this.state.base[path] = r.hash;
     this.saveState();
     this.sendFile(path, r.data, r.hash, prev, 'changed');
     this.activity(`shared a new version of ${path}`);
+    this.changed();
+  }
+
+  /** A deleted folder may be reported by its own name only, so everything that was in it counts. */
+  private noteDeleted(path: string) {
+    for (const p of Object.keys(this.state.base)) if (p === path || p.startsWith(path + '/')) this.deleting.add(p);
+    if (!this.deleting.size) return;
+    clearTimeout(this.deleteTimer);
+    // Editors and Git swap files by deleting and writing again: only what is still gone after a moment is a deletion.
+    this.deleteTimer = setTimeout(() => this.sendDeleted(), 1500);
+  }
+
+  private sendDeleted() {
+    const paths = [...this.deleting].filter(p => this.state.base[p] && !existsSync(this.abs(p)));
+    this.deleting.clear();
+    // The whole project folder moved or unplugged is not a wish to delete it for everyone.
+    if (!this.enabled || !paths.length || !existsSync(this.project)) return;
+    const files = paths.filter(p => !this.neverShared(p)).map(p => ({path: p, was: this.state.base[p]}));
+    this.markGone(paths);
+    for (let i = 0; i < files.length; i += 200) this.withdraw(files.slice(i, i + 200));
+    if (files.length) this.activity(files.length === 1 ? `deleted ${files[0].path}` : `deleted ${files.length} files (${files.map(f => f.path).join(', ').slice(0, 120)})`);
+    this.changed();
+  }
+
+  /** For someone who was away: what was deleted meanwhile. It only counts for exactly these versions. */
+  private sendGone(to: string) {
+    const files = Object.entries(this.state.gone)
+      .filter(([p]) => !existsSync(this.abs(p)) && !this.neverShared(p))
+      .map(([path, was]) => ({path, was}));
+    if (files.length) this.send({kind: 'withdrawn', files: files.slice(-200)}, to);
+  }
+
+  /** This person keeps their copy of a file someone deleted: don't ask or remove it again. */
+  keep(path: string, hash: string) {
+    this.state.kept[path] = hash;
+    this.saveState();
+  }
+  isKept(path: string, hash: string) {
+    return this.state.kept[path] === hash;
+  }
+
+  private markGone(paths: string[]) {
+    for (const p of paths) {
+      if (this.state.base[p]) this.state.gone[p] = this.state.base[p];
+      delete this.state.base[p];
+      delete this.state.common[p];
+    }
+    const all = Object.entries(this.state.gone);
+    if (all.length > GONE_LIMIT) this.state.gone = Object.fromEntries(all.slice(-GONE_LIMIT));
+    this.saveState();
+  }
+
+  /** Remove files a teammate deleted, after a restore point, without telling the room again. */
+  removeTheirs(label: string, files: Array<{path: string; was: string}>) {
+    for (const f of files) this.state.base[f.path] = f.was;
+    this.markGone(files.map(f => f.path));
+    this.replace(label, files.map(f => ({path: f.path, data: null})));
+  }
+
+  private heldChanged() {
+    this.saveHeld();
     this.changed();
   }
 
@@ -263,9 +360,14 @@ export class FileSync {
     switch (payload.kind) {
       case 'manifest_request':
         this.send({kind: 'manifest', files: this.manifest()}, from);
+        this.sendGone(from);
         return;
       case 'manifest': {
+        // Someone who was away still has files that were deleted meanwhile: tell them, don't take them back in.
+        const deleted = payload.files.filter(f => this.state.gone[f.path] === f.hash && !existsSync(this.abs(f.path)));
+        if (deleted.length) this.send({kind: 'withdrawn', files: deleted.slice(0, 200).map(f => ({path: f.path, was: f.hash}))}, from);
         const want = payload.files
+          .filter(f => !deleted.includes(f))
           .filter(f => isSafeSharedPath(f.path) && !this.skipReason(f.path))
           .filter(f => this.localHash(f.path) !== f.hash && !this.state.inbox.some(e => e.path === f.path && e.hash === f.hash))
           .map(f => f.path);
@@ -310,6 +412,7 @@ export class FileSync {
   }
 
   private receive(from: string, path: string, data: Buffer, hash: string, prevHash: string | null, reason: 'changed' | 'catch-up') {
+    delete this.state.gone[path];
     const local = this.localHash(path);
     if (local === hash) {
       // Already the same here: remember it as the common version.
@@ -518,6 +621,7 @@ export class FileSync {
       if (f.existed) {
         const data = readFileSync(join(root, ...f.path.split('/')));
         this.state.base[f.path] = sha256(data);
+        this.state.kept[f.path] = sha256(data);
         mkdirSync(dirname(target), {recursive: true});
         writeFileSync(target, data);
       } else {
@@ -593,7 +697,7 @@ export class FileSync {
       auto: this.state.auto,
       shared: this.enabled ? Object.keys(this.state.base).length : 0,
       inbox: this.state.inbox,
-      heldBack: [...this.held].map(([path, why]) => ({path, why})).sort((a, b) => a.path.localeCompare(b.path)),
+      heldBack: [...this.held].map(([path, h]) => ({path, ...h})).sort((a, b) => a.path.localeCompare(b.path)),
       restorePoints: this.restorePoints(),
     };
   }

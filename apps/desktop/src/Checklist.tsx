@@ -7,7 +7,8 @@ import {HStack, StackItem, VStack} from '@astryxdesign/core/Layout';
 import {Text} from '@astryxdesign/core/Text';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {XMarkIcon} from '@heroicons/react/24/outline';
-import {CHECK_CHARS, CHECK_LIMIT, looksSecret, type BoardTask, type ClientMessage} from '@crewsync/shared';
+import {CHECK_CHARS, CHECK_LIMIT, type BoardTask, type ClientMessage} from '@crewsync/shared';
+import {looksSecret} from './secretCheck';
 
 /** One step per line; a pasted list may keep its dashes and boxes. */
 export const stepsFrom = (text: string): string[] =>

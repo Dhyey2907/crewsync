@@ -7,7 +7,8 @@ import {HStack, VStack} from '@astryxdesign/core/Layout';
 import {ProgressBar} from '@astryxdesign/core/ProgressBar';
 import {Heading, Text} from '@astryxdesign/core/Text';
 import {TextInput} from '@astryxdesign/core/TextInput';
-import {chatFileText, fileSize, looksSecret, readChatFileText, runsWhenOpened, type ChatFileRef, type ChatMessage, type ClientMessage, type RoomState} from '@crewsync/shared';
+import {chatFileText, fileSize, readChatFileText, runsWhenOpened, type ChatFileRef, type ChatMessage, type ClientMessage, type RoomState} from '@crewsync/shared';
+import {looksSecret} from './secretCheck';
 import {useLaptopSettings} from './Look';
 
 type Offered = {ok: true; file: ChatFileRef} | {ok: false; error: string};

@@ -27,7 +27,8 @@ export async function freshStart(t: Term, onSummary: () => void, times = {step: 
   try {
     const name = `${new Date().toISOString().replace(/[:.]/g, '-')}.md`;
     const file = join(dir, name);
-    const asked = await t.feed(summaryPrompt(`.crewsync/fresh/${name}`));
+    const shown = file.replace(/\\/g, '/');
+    const asked = await t.feed(summaryPrompt(shown));
     if (!asked.ok) return asked;
     const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
     const written = () => existsSync(file) && statSync(file).size > 40;
@@ -50,8 +51,8 @@ export async function freshStart(t: Term, onSummary: () => void, times = {step: 
     t.write('\r');
     await wait(times.quiet);
     for (const old of readdirSync(dir).filter(f => f.endsWith('.md')).sort().slice(0, -KEEP)) rmSync(join(dir, old), {force: true});
-    const r = await t.feed(carryOnPrompt(`.crewsync/fresh/${name}`));
-    return r.ok ? {ok: true, file: `.crewsync/fresh/${name}`} : r;
+    const r = await t.feed(carryOnPrompt(shown));
+    return r.ok ? {ok: true, file: shown} : r;
   } finally {
     busy.delete(dir);
   }

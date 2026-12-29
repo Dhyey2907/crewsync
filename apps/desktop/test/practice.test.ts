@@ -38,14 +38,14 @@ test('work on the copy changes nothing until it is accepted, file by file', () =
   assert.equal(p.view().changes.length, 0);
 });
 
-test('a file you changed yourself in the meantime is marked', () => {
+test('a file you changed yourself in the meantime is marked', async () => {
   const {p, root} = setup();
   p.start();
   writeFileSync(join(p.folder, 'b.txt'), 'theirs\n');
   assert.equal(p.view().changes[0].clash, false);
   writeFileSync(join(root, 'b.txt'), 'mine\n');
   assert.equal(p.view().changes[0].clash, true);
-  p.stop();
+  await p.stop();
   assert.deepEqual(p.view(), {on: false, changes: []});
   assert.equal(readFileSync(join(root, 'b.txt'), 'utf8'), 'mine\n');
 });

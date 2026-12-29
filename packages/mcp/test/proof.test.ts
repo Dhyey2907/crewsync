@@ -4,6 +4,7 @@ import {mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync} from 'node:f
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {makeProof} from '../src/proof';
+import {privateDir} from '../../claude-plugin/hooks/private-dir.mjs';
 
 test('a task needs proof only when its person wants it, and a screenshot stays inside the project', () => {
   const top = mkdtempSync(join(tmpdir(), 'crew-proof-'));
@@ -23,7 +24,7 @@ test('a task needs proof only when its person wants it, and a screenshot stays i
     assert.match((makeProof(dir, true, undefined, 'gone.png') as {error: string}).error, /no file/);
     const r = makeProof(dir, true, undefined, 'shot.png');
     assert.ok(r.ok && r.proof?.picture);
-    assert.ok(readdirSync(join(dir, '.crewsync', 'pictures')).includes(`${r.proof.picture}.png`));
+    assert.ok(readdirSync(join(privateDir(dir), 'pictures')).includes(`${r.proof.picture}.png`));
   } finally {
     rmSync(top, {recursive: true, force: true});
   }

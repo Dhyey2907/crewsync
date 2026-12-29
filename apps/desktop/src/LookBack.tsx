@@ -10,6 +10,7 @@ import {Divider} from '@astryxdesign/core/Divider';
 import type {ClientMessage, RoomState} from '@crewsync/shared';
 import type {UndoResult, UndoTurn} from '../electron/undo';
 import {clock, type Guard} from './useGuard';
+import {editedFile} from './editedFile';
 
 type Props = {state: RoomState | null; myId: string | undefined; canSend: boolean; send: (m: ClientMessage) => boolean; guard: Guard};
 
@@ -111,7 +112,7 @@ function MyAi({guard}: Props) {
 function TheirAi({state, myId, canSend, send}: Props & {state: RoomState}) {
   const rows = [...state.log]
     .reverse()
-    .map(l => ({l, path: l.text.match(/^(?:edited|wrote) (\S.*)$/)?.[1]}))
+    .map(l => ({l, path: editedFile(l.text)}))
     .filter((x): x is {l: (typeof state.log)[number]; path: string} => !!x.path && x.l.by !== myId && state.members.some(m => m.id === x.l.by && !m.hasLeft))
     .slice(0, 5);
   if (!rows.length) return null;

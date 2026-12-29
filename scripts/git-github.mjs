@@ -155,6 +155,7 @@ try {
   await shot(ana, 'board');
   check('Nothing was posted to GitHub so far', posted().length === 0);
   await btn(ana, 'Take it').first().click();
+  await dlg(ana).getByRole('button', {name: 'Not now'}).click(); // taking a task offers to start your AI
   await ana.win.getByRole('button', {name: 'Done', exact: true}).first().click();
   await wait(1000);
 

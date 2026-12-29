@@ -1,6 +1,7 @@
 // Proof for "point and change": two real windows; with AI=1 the last step uses real Claude Code.
 import {existsSync, readFileSync} from 'node:fs';
 import {btn, check, clickInPage, createRoom, finish, inPage, invite, join, makeApp, open, P, pageUrl, roomOf, shoot, until, wait} from './_g2-common.mjs';
+import {priv} from './private.mjs';
 const AI = process.env.AI === '1';
 makeApp('g2-ana', 5422);
 makeApp('g2-ben', 5423);
@@ -39,7 +40,7 @@ await ana.win.getByRole('textbox', {name: 'What to change at 1'}).fill('Fix the 
 await ana.win.getByRole('textbox', {name: 'What to change at 2'}).fill('Make this button green');
 await ana.win.getByRole('textbox', {name: 'What to change at 3'}).fill('Call this link "About us"');
 await shoot(ana, 'g2-pick');
-const marks = await ana.app.evaluate(({}, dir) => process.getBuiltinModule('node:fs').readdirSync(dir), `${P('g2-ana')}/.crewsync/marks`);
+const marks = await ana.app.evaluate(({}, dir) => process.getBuiltinModule('node:fs').readdirSync(dir), `${priv(P('g2-ana'))}/marks`);
 check('each mark has a cropped screenshot and a details file', marks.filter(f => f.endsWith('.png')).length === 3 && marks.filter(f => f.endsWith('.md')).length === 3);
 
 // A menu opened over the page must stay visible.

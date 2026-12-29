@@ -9,7 +9,8 @@ import {Dialog} from '@astryxdesign/core/Dialog';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {DateInput} from '@astryxdesign/core/DateInput';
 import {ProgressBar} from '@astryxdesign/core/ProgressBar';
-import {dayIn, endOfDay, goalView, looksSecret, type ClientMessage, type RoomState} from '@crewsync/shared';
+import {dayIn, endOfDay, goalView, type ClientMessage, type RoomState} from '@crewsync/shared';
+import {looksSecret} from './secretCheck';
 import {dayLabel, myTimeZone, useNow, usePref} from './trackingPrefs';
 
 type Props = {state: RoomState; myId: string; canSend: boolean; send: (m: ClientMessage) => boolean};

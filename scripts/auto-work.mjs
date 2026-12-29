@@ -4,6 +4,7 @@
 // Run where Playwright is installed.
 import {_electron as electron} from 'playwright';
 import {existsSync, readFileSync} from 'node:fs';
+import {priv} from './private.mjs';
 const ROOT = process.env.CREWSYNC_ROOT ?? 'C:/dev/crewsync';
 const EV = `${ROOT}/test-folders/evidence`;
 const P = who => `${ROOT}/test-folders/${who}/project`;
@@ -28,7 +29,7 @@ async function trustIfAsked(w) {
 }
 async function state(who) {
   const id = JSON.parse(readFileSync(`${ROOT}/test-folders/${who}/home/identity.json`, 'utf8')).id;
-  const room = JSON.parse(readFileSync(`${P(who)}/.crewsync/room.json`, 'utf8'));
+  const room = JSON.parse(readFileSync(`${priv(P(who))}/room.json`, 'utf8'));
   return fetch(`${room.relay}/rooms/${room.roomId}/state?member=${id}`).then(r => r.json());
 }
 

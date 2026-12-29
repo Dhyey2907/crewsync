@@ -5,6 +5,7 @@ import {_electron as electron} from 'playwright';
 import {spawn} from 'node:child_process';
 import {existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {delimiter} from 'node:path';
+import {priv} from './private.mjs';
 const ROOT = process.env.CREWSYNC_ROOT ?? 'C:/dev/crewsync';
 const T = `${ROOT}/test-folders/eight`;
 const EV = `${ROOT}/test-folders/evidence`;
@@ -89,7 +90,7 @@ stopOthers();
 // ---- a room, and Ben joins into a folder of his own ----
 await btn(ana, 'Create a room').click();
 await ana.win.getByText('Connected', {exact: true}).waitFor({timeout: 20000});
-check('Files are shared from the start, as the switch said', JSON.parse(readFileSync(`${ana.project}/.crewsync/room.json`, 'utf8')).files === true);
+check('Files are shared from the start, as the switch said', JSON.parse(readFileSync(`${priv(ana.project)}/room.json`, 'utf8')).files === true);
 const invite = async () => (await ana.win.evaluate(() => window.crewsync.makeInvite())).data.code;
 const ben0 = await open('ben', `${T}/ben/first`);
 await ben0.win.getByRole('textbox', {name: 'Your name'}).fill('Ben');
@@ -105,7 +106,7 @@ await ben0.win.getByRole('dialog').getByRole('textbox', {name: 'Invite code'}).f
 await btn(ben0, 'Join and open').click();
 const benOpen = await until(() => reg('ben').find(e => e.dir.endsWith('Site with Ana')), 25000);
 if (benOpen) others.push(benOpen.pid);
-check('Joining makes a folder that is in the room', benOpen && JSON.parse(readFileSync(`${BENS}/.crewsync/room.json`, 'utf8')).files === true);
+check('Joining makes a folder that is in the room', benOpen && JSON.parse(readFileSync(`${priv(BENS)}/room.json`, 'utf8')).files === true);
 await wait(1500);
 stopOthers();
 apps.splice(apps.indexOf(ben0.app), 1);

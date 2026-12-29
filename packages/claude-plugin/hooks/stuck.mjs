@@ -4,6 +4,7 @@ import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {hideSecrets} from './hide.mjs';
 import {findProject, laptopSwitch, loadIdentity, loadRoom, readStdin, send} from './room.mjs';
+import {privateDir} from './private-dir.mjs';
 
 const TIMES = 3;
 const input = await readStdin();
@@ -14,7 +15,7 @@ if (!room || !room.sharing || !me || laptopSwitch('stuckAlarm') === false) proce
 const command = String(input.tool_input?.command ?? '').split('\n')[0].trim();
 if (!command || input.is_interrupt) process.exit(0);
 
-const file = join(project, '.crewsync', 'stuck.json');
+const file = join(privateDir(project), 'stuck.json');
 let s = {fails: {}, told: null};
 try {
   s = {...s, ...JSON.parse(readFileSync(file, 'utf8'))};
@@ -43,7 +44,7 @@ if (failed) {
 }
 s.fails = Object.fromEntries(Object.entries(s.fails).slice(-30));
 try {
-  mkdirSync(join(project, '.crewsync'), {recursive: true});
+  mkdirSync(privateDir(project), {recursive: true});
   writeFileSync(file, JSON.stringify(s));
   if (message) await send(room, me, message);
 } catch {

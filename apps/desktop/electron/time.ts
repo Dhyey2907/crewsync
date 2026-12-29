@@ -16,6 +16,7 @@ import ignore, {type Ignore} from 'ignore';
 import {looksSecret, safeEntry} from '@crewsync/shared';
 import {BRAIN_FILE} from './brain';
 import {ALWAYS_SKIPPED_DIRS, SECRET_FILE, type FileSync} from './files';
+import {privateDir} from '../../../packages/claude-plugin/hooks/private-dir.mjs';
 
 const MAX_FILE = 2_000_000;
 
@@ -70,7 +71,7 @@ export class TimeMachine {
   ) {}
 
   private dir(...p: string[]) {
-    return join(this.project, '.crewsync', 'time', ...p);
+    return join(privateDir(this.project), 'time', ...p);
   }
   private abs(path: string) {
     return join(this.project, ...path.split('/'));

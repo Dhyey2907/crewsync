@@ -69,7 +69,8 @@ export class Practice {
       this.saveBase(base);
       return {ok: true};
     } catch (e) {
-      return {ok: false, error: `The copy could not be made: ${(e as Error).message}`};
+      const inUse = /^(EPERM|EBUSY|ENOTEMPTY)$/.test((e as NodeJS.ErrnoException).code ?? '');
+      return {ok: false, error: inUse ? 'The last copy is still open in a terminal or program. Close it, then try again.' : `The copy could not be made: ${(e as Error).message}`};
     }
   }
 
@@ -113,8 +114,14 @@ export class Practice {
     return files.length;
   }
 
-  /** Throws the copy away. */
-  stop() {
-    rmSync(this.dir, {recursive: true, force: true, maxRetries: 3});
+  /** Throws the copy away. A program that was just closed in it can hold the folder for a moment, so it tries for a while. */
+  async stop(patience = 6000) {
+    for (const end = Date.now() + patience; ; await new Promise(r => setTimeout(r, 200))) {
+      try {
+        return rmSync(this.dir, {recursive: true, force: true});
+      } catch (e) {
+        if (Date.now() > end) throw e;
+      }
+    }
   }
 }

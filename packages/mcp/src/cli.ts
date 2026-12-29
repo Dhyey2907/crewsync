@@ -14,9 +14,11 @@ import {clashWarning, describeRoom} from './describe';
 import {drawingText, shelfFile, isFromIssue, looksSecret, MODELS, normalizePath, type NoteKind, type ServerMessage, type BoardTask} from '@crewsync/shared';
 import {describeGuardrails} from './guardrails';
 import {addMoreTools, deadEndWarning} from './more-tools';
+import {heldForAi, heldForCrew, heldSince} from './held';
 import {makeProof} from './proof';
 import {isAbsolute, join, relative} from 'node:path';
 import {existsSync, mkdirSync, readFileSync, renameSync, unwatchFile, watchFile, writeFileSync} from 'node:fs';
+import {privateDir} from '../../claude-plugin/hooks/private-dir.mjs';
 
 const me = loadIdentity();
 let room = loadRoomConfig();
@@ -25,7 +27,7 @@ if (relay) await relay.connect();
 
 // The room settings can change while the AI is running: leaving deletes them and pausing sets
 // sharing to false. Watch the file and drop the connection at once when that happens.
-const roomFile = join(projectDir(), '.crewsync', 'room.json');
+const roomFile = join(privateDir(projectDir()), 'room.json');
 watchFile(roomFile, {interval: 1000}, () => {
   const next = loadRoomConfig();
   const same = next && room && next.roomId === room.roomId && next.relay === room.relay && next.sharing === room.sharing;
@@ -45,7 +47,7 @@ const text = (t: string, isError = false) => ({content: [{type: 'text' as const,
 
 /** Why the room can't be used right now, or null if it can. */
 function unavailable() {
-  if (!room) return text(`This project is not in a CrewSync room (no .crewsync/room.json in ${projectDir()}).`);
+  if (!room) return text(`This project is not in a CrewSync room (${projectDir()}).`);
   if (!room.sharing) return text('Sharing is turned off for this project, so nothing is sent to the room.');
   if (!relay?.state) return text(relay?.lastError ?? 'Not connected to the room yet.', true);
   return null;
@@ -87,7 +89,8 @@ server.registerTool(
     } catch (err) {
       return text(String(err), true);
     }
-    const warn = (task && files.length ? clashWarning(relay!.state!, me.id, files) : '') + (task ? deadEndWarning(relay!.state!, task, files) : '');
+    const held = task ? '' : heldForAi(heldSince(projectDir(), lastFinish));
+    const warn = held + (task && files.length ? clashWarning(relay!.state!, me.id, files) : '') + (task ? deadEndWarning(relay!.state!, task, files) : '');
     return text((task ? `The room now sees you working on: ${task}${files.length ? ` (files: ${files.join(', ')})` : ''}.` : 'The room now sees you as free.') + warn);
   },
 );
@@ -440,7 +443,7 @@ server.registerTool(
   },
   async ({title, prompt}) => {
     // The app looks for this file, copies the text and removes the file. Nothing goes to the room.
-    const dir = join(projectDir(), '.crewsync');
+    const dir = privateDir(projectDir());
     const file = join(dir, 'copy-prompt.json');
     try {
       mkdirSync(dir, {recursive: true});
@@ -535,6 +538,8 @@ server.registerTool(
   },
 );
 
+let lastFinish = Date.now(); // files kept back after this belong to the task being finished
+
 server.registerTool(
   'finish_task',
   {
@@ -555,17 +560,20 @@ server.registerTool(
     if (secret) return text(`Not finished yet: the result looks like it contains ${secret}. Rewrite it without the secret.`, true);
     const shown = give_back ? {ok: true as const, proof: undefined} : makeProof(projectDir(), loadLaptopSettings().proofOfDone !== false, proof, screenshot);
     if (!shown.ok) return text(shown.error, true);
+    const held = give_back ? [] : heldSince(projectDir(), lastFinish);
+    const outcome = [result, heldForCrew(held)].filter(Boolean).join('\n\n').slice(0, 2000);
     // A pipeline step that is given back leaves the board; other tasks become free again.
     const gone = (st: State) => give_back && !(st.board ?? []).some(t => t.id === id);
     try {
       await relay!.request(
-        give_back ? {type: 'board_drop', id} : {type: 'board_done', id, ...(result ? {result} : {}), ...(shown.proof ? {proof: shown.proof} : {})},
+        give_back ? {type: 'board_drop', id} : {type: 'board_done', id, ...(outcome ? {result: outcome} : {}), ...(shown.proof ? {proof: shown.proof} : {})},
         isStateWhere(st => gone(st) || (st.board ?? []).some(t => t.id === id && t.status === (give_back ? 'todo' : 'done'))),
       );
     } catch (err) {
       return text(relay!.lastError ?? String(err), true);
     }
-    return text(give_back ? 'Given back: it is free on the board again.' : 'Marked done on the board.');
+    if (!give_back) lastFinish = Date.now();
+    return text(give_back ? 'Given back: it is free on the board again.' : `Marked done on the board.${heldForAi(held)}`);
   },
 );
 
@@ -672,13 +680,13 @@ server.registerTool(
     if (why) return why;
     const all = relay!.state!.extras?.shelf ?? [];
     if (!all.length) return text('The image shelf is empty.');
-    const fileOf = (s: (typeof all)[number]) => ['png', 'jpg'].map(e => `.crewsync/shelf/${shelfFile(s.name, s.id)}.${e}`).find(f => existsSync(join(projectDir(), f)));
+    const fileOf = (s: (typeof all)[number]) => ['png', 'jpg'].map(e => join(privateDir(projectDir()), 'shelf', `${shelfFile(s.name, s.id)}.${e}`).replace(/\\/g, '/')).find(f => existsSync(f));
     if (!name) return text(all.map(s => `- ${s.name}: ${fileOf(s) ?? 'not on this laptop yet (CrewSync fetches it when whoever has it is online)'}`).join('\n'));
     const s = all.find(k => k.name.toLowerCase() === name.toLowerCase()) ?? all.find(k => k.name.toLowerCase().includes(name.toLowerCase()));
     if (!s) return text('No image with that name on the shelf.');
     const file = fileOf(s);
     if (!file) return text(`"${s.name}" is not on this laptop yet. CrewSync fetches it when whoever has it is online.`);
-    return {content: [{type: 'text' as const, text: `"${s.name}" is at ${file}. Copy it into the project to use it.`}, {type: 'image' as const, data: readFileSync(join(projectDir(), file)).toString('base64'), mimeType: file.endsWith('.jpg') ? 'image/jpeg' : 'image/png'}]};
+    return {content: [{type: 'text' as const, text: `"${s.name}" is at ${file}. Copy it into the project to use it.`}, {type: 'image' as const, data: readFileSync(file).toString('base64'), mimeType: file.endsWith('.jpg') ? 'image/jpeg' : 'image/png'}]};
   },
 );
 
@@ -698,7 +706,7 @@ server.registerTool(
     const note = `The drawing has ${strokes.length} parts.${words.length ? ` Words on it: ${words.join(' | ')}` : ''}`;
     try {
       // The app keeps a picture of the board next to the room's settings while it is open.
-      const data = readFileSync(join(projectDir(), '.crewsync', 'drawing.png')).toString('base64');
+      const data = readFileSync(join(privateDir(projectDir()), 'drawing.png')).toString('base64');
       return {content: [{type: 'text' as const, text: note}, {type: 'image' as const, data, mimeType: 'image/png'}]};
     } catch {
       return text(`${note} The picture itself is only there while CrewSync is open.`);

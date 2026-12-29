@@ -8,7 +8,8 @@ import {TextArea} from '@astryxdesign/core/TextArea';
 import {CheckboxInput} from '@astryxdesign/core/CheckboxInput';
 import {Dialog} from '@astryxdesign/core/Dialog';
 import {Banner} from '@astryxdesign/core/Banner';
-import {looksSecret, SWAP_NOTE, type ClientMessage, type Member, type RoomState, type Swap} from '@crewsync/shared';
+import {SWAP_NOTE, type ClientMessage, type Member, type RoomState, type Swap} from '@crewsync/shared';
+import {looksSecret} from '../secretCheck';
 import {isMine, type Ahead} from './useAhead';
 import {andMore, filesText, swapPrompt} from './words';
 

@@ -3,7 +3,7 @@ import {clipboard, desktopCapturer, ipcMain, screen, type BrowserWindow} from 'e
 import {existsSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {isPictureId, SHELF_LIMIT, shelfFile, type PeerPayload, type ShelfImage} from '@crewsync/shared';
-import {privateFolder} from './private-folder';
+import {privateFolder, privatePath} from './private-folder';
 import {Pictures} from './pictures';
 
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -30,7 +30,7 @@ export function setUpPictures(win: () => BrowserWindow | null, projectDir: () =>
       const file = `${base}.${got.path.split('.').pop()}`;
       names.add(file);
       if (!existsSync(join(dir, file))) writeFileSync(join(dir, file), Buffer.from(got.src.slice(got.src.indexOf(',') + 1), 'base64'));
-      have[s.id] = {src: got.src, path: `.crewsync/shelf/${file}`};
+      have[s.id] = {src: got.src, path: privatePath(projectDir(), 'shelf', file)};
     }
     for (const f of readdirSync(dir)) if (!names.has(f) && /-[0-9a-f]{6}\.(png|jpg)$/.test(f)) rmSync(join(dir, f), {force: true});
     return have;

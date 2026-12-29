@@ -3,6 +3,7 @@
 // The test people live in <root>/test-folders/g9-<name>, each with their own Electron profile.
 import {createRequire} from 'node:module';
 import {mkdirSync, readFileSync, rmSync} from 'node:fs';
+import {priv} from './private.mjs';
 export const {_electron: electron} = createRequire('C:/dev/shared-room/video/x.js')('playwright');
 export const ROOT = process.env.CREWSYNC_ROOT ?? process.cwd().replace(/\\/g, '/');
 export const EV = `${ROOT}/test-folders/evidence`;
@@ -32,7 +33,7 @@ export const btn = (w, name) => w.win.getByRole('button', {name, exact: true});
 export const seen = (w, text, ms = 10000) => w.win.getByText(text).first().waitFor({timeout: ms}).then(() => true, () => false);
 export const until = async (f, ms = 10000) => { const end = Date.now() + ms; for (;;) { const v = await f(); if (v) return v; if (Date.now() > end) return v; await wait(150); } };
 export const idOf = who => JSON.parse(readFileSync(`${home(who)}/identity.json`, 'utf8')).id;
-export const roomOf = who => JSON.parse(readFileSync(`${project(who)}/.crewsync/room.json`, 'utf8'));
+export const roomOf = who => JSON.parse(readFileSync(`${priv(project(who))}/room.json`, 'utf8'));
 /** Send a room message the way a person's hooks do. */
 export const post = (who, message) => { const r = roomOf(who); return fetch(`${r.relay}/rooms/${r.roomId}/send`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({memberId: idOf(who), message})}).then(x => x.json()); };
 export async function host(who, name, env) {

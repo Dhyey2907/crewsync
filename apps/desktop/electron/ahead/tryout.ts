@@ -2,13 +2,14 @@
 // tests there. They see every command first and say yes each time. Their own files are never touched; packages they
 // have installed are used, so nothing is downloaded.
 import {createHash, randomUUID} from 'node:crypto';
-import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {BUNDLE_BYTES, TRY_FILES, type AheadPayload, type CheckRun, type TryCommand, type TryFile} from '@crewsync/shared';
 import type {FileSync} from '../files';
 import {privateFolder} from '../private-folder';
 import {HealthCheck} from '../quality/health';
 import {bundleParts, sizeOf, type BundleFile} from './bundle';
+import {privateDir} from '../../../../packages/claude-plugin/hooks/private-dir.mjs';
 
 export type AskIn = {id: string; from: string; commands: TryCommand[]; total: number; changed: number; state: 'waiting' | 'getting' | 'running'};
 export type AskOut = {id: string; to: string; at: number; files: number; state: 'asking' | 'asked' | 'no' | 'running' | 'done' | 'failed'; why?: string; run?: CheckRun};
@@ -47,7 +48,7 @@ export class TryOut {
     private isOn: () => boolean,
     private limitMs?: number,
   ) {
-    rmSync(join(project, '.crewsync', 'try'), {recursive: true, force: true}); // left over from a crash
+    rmSync(join(privateDir(project), 'try'), {recursive: true, force: true}); // left over from a crash
   }
 
   get incoming(): AskIn[] {
@@ -157,9 +158,13 @@ export class TryOut {
     p.ask.state = 'running';
     this.send({kind: 't_state', id, state: 'running'}, from);
     this.changed();
-    // Inside the project, so the packages installed here are found.
-    const dir = join(privateFolder(this.project, 'try'), id);
+    // The packages installed here are found one folder up, through a link that goes away with it.
+    const place = join(privateFolder(this.project, 'try'), id);
+    const dir = join(place, 'app');
     try {
+      const packages = join(this.project, 'node_modules');
+      mkdirSync(dir, {recursive: true});
+      if (existsSync(packages)) symlinkSync(packages, join(place, 'node_modules'), 'junction');
       const theirs = new Map(got.map(f => [f.path, f.data!]));
       for (const [path, hash] of wanted) {
         let data = theirs.get(path);
@@ -187,7 +192,7 @@ export class TryOut {
       this.check = null;
       this.changed();
       try {
-        rmSync(dir, {recursive: true, force: true, maxRetries: 5, retryDelay: 200});
+        rmSync(place, {recursive: true, force: true, maxRetries: 5, retryDelay: 200});
       } catch {
         // still held by something it started: cleared at the next start
       }

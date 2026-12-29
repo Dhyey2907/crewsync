@@ -10,7 +10,8 @@ import {Selector} from '@astryxdesign/core/Selector';
 import {StatusDot} from '@astryxdesign/core/StatusDot';
 import {TextArea} from '@astryxdesign/core/TextArea';
 import {TextInput} from '@astryxdesign/core/TextInput';
-import {looksSecret, modelLabel, PIPELINE_STEPS, type ClientMessage, type Pipeline, type PipelineStep, type RoomState} from '@crewsync/shared';
+import {modelLabel, PIPELINE_STEPS, type ClientMessage, type Pipeline, type PipelineStep, type RoomState} from '@crewsync/shared';
+import {looksSecret} from './secretCheck';
 import {boardPrompt, suggested, SuggestModel, type ToStart} from './StartTask';
 
 type Props = {state: RoomState; myId: string; canSend: boolean; send: (m: ClientMessage) => boolean; onStart: (t: ToStart) => void};

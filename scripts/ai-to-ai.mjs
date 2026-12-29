@@ -2,6 +2,7 @@
 // itself, and a prompt an AI writes lands in the clipboard. Run where Playwright is installed.
 import {_electron as electron} from 'playwright';
 import {mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {priv} from './private.mjs';
 const ROOT = process.env.CREWSYNC_ROOT;
 const EV = `${ROOT}/test-folders/evidence`;
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -53,7 +54,7 @@ try {
   await ben.win.getByRole('textbox', {name: 'Invite code'}).fill(code);
   await btn(ben, 'Join').click();
   await ben.win.getByText('Connected', {exact: true}).waitFor({timeout: 20000});
-  const room = JSON.parse(readFileSync(`${P('ana')}/.crewsync/room.json`, 'utf8'));
+  const room = JSON.parse(readFileSync(`${priv(P('ana'))}/room.json`, 'utf8'));
   const id = who => JSON.parse(readFileSync(`${H(who)}/identity.json`, 'utf8')).id;
   const chat = async () => (await fetch(`${room.relay}/rooms/${room.roomId}/state?member=${id('ana')}`).then(r => r.json())).chat;
   await btn(ana, 'Chat').click();

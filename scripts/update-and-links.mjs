@@ -5,6 +5,7 @@ import {_electron as electron, chromium} from 'playwright';
 import {createServer} from 'node:http';
 import {execFileSync, spawn, spawnSync} from 'node:child_process';
 import {existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import {priv} from './private.mjs';
 const T = 'C:/dev/crewsync/test-folders/upd';
 const win32 = p => p.replace(/\//g, '\\');
 const DIR = win32(`${T}/installed`);
@@ -90,7 +91,7 @@ try {
   check('Clicking a link while CrewSync is open asks in that window', await asks.waitFor({timeout: 15000}).then(() => true, () => false));
   await w.keyboard.press('Enter');
   await wait(400);
-  check('Nothing is joined before you say yes, even if you were just pressing Enter', !existsSync(`${T}/project/.crewsync/room.json`));
+  check('Nothing is joined before you say yes, even if you were just pressing Enter', !existsSync(`${priv(`${T}/project`)}/room.json`));
   check('It warns that this relay is not the usual one', await w.getByText(/uses a different relay, http:\/\/127\.0\.0\.1:8787/).isVisible());
   await wait(500);
   await shot(w, 'join-link');
@@ -112,7 +113,7 @@ try {
   await app.close();
 
   // CrewSync closed: Windows itself starts it from the link.
-  rmSync(`${T}/project/.crewsync`, {recursive: true, force: true});
+  rmSync(`${priv(`${T}/project`)}`, {recursive: true, force: true});
   app = await electron.launch({executablePath: EXE, args: [next], env, colorScheme: 'dark'});
   w = await app.firstWindow();
   check('Started by a link: it asks as well', await w.getByText('Join this room?').waitFor({timeout: 15000}).then(() => true, () => false));

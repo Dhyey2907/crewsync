@@ -13,7 +13,8 @@ import {Selector} from '@astryxdesign/core/Selector';
 import {Switch} from '@astryxdesign/core/Switch';
 import {useLaptopSettings} from './Look';
 import {SendFilesDialog} from './ChatFiles';
-import {cleanLine, looksSecret, PICTURE_LIMIT, pictureText, readPictureText, type ChatMessage, type ClientMessage, type RoomState} from '@crewsync/shared';
+import {cleanLine, PICTURE_LIMIT, pictureText, readPictureText, type ChatMessage, type ClientMessage, type RoomState} from '@crewsync/shared';
+import {looksSecret} from './secretCheck';
 
 const KEY = 'crewsync.pictures';
 export const picturesOn = () => localStorage.getItem(KEY) !== 'off';

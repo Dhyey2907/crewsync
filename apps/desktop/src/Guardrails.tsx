@@ -8,7 +8,8 @@ import {TextArea} from '@astryxdesign/core/TextArea';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {List, ListItem} from '@astryxdesign/core/List';
 import {Divider} from '@astryxdesign/core/Divider';
-import {looksSecret, RULES_LIMIT, safeEntry, type ClientMessage, type RoomState} from '@crewsync/shared';
+import {RULES_LIMIT, safeEntry, type ClientMessage, type RoomState} from '@crewsync/shared';
+import {looksSecret} from './secretCheck';
 import {clock, type Guard} from './useGuard';
 
 type Props = {state: RoomState | null; myId: string | undefined; canSend: boolean; send: (m: ClientMessage) => boolean; lastError: string | null; guard: Guard};

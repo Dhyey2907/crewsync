@@ -7,6 +7,7 @@ import {basename, isAbsolute, join, relative} from 'node:path';
 import {CHAT_FILE_CHUNK, CHAT_FILE_LIMIT, chatFileChunks, cleanFileName, isChatFileRef, looksSecret, parseChatFilePayload, type ChatFilePayload, type ChatFileRef} from '@crewsync/shared';
 import {SECRET_FILE} from './files';
 import {privateFolder, pruneFolder} from './private-folder';
+import {crewsyncHome, privateDir} from '../../../packages/claude-plugin/hooks/private-dir.mjs';
 
 const KEEP = 40;
 const AT_ONCE = 4;
@@ -32,7 +33,7 @@ export class ChatFiles {
 
   /** Where a file is on this laptop. */
   path(id: string) {
-    return join(this.projectDir(), '.crewsync', 'chat-files', `${id}.bin`);
+    return join(privateDir(this.projectDir()), 'chat-files', `${id}.bin`);
   }
   has(id: string) {
     return /^[0-9a-f]{32}$/.test(id) && existsSync(this.path(id));
@@ -64,6 +65,9 @@ export class ChatFiles {
     if (SECRET_FILE.test(basename(given)) || SECRET_FILE.test(basename(file))) return no(`${name} can hold keys or passwords, so it is never sent`);
     const inProject = relative(realpathSync(this.projectDir()), file);
     if (!inProject.startsWith('..') && !isAbsolute(inProject) && /^(\.git|\.crewsync|\.gemini)([\\/]|$)/.test(inProject)) return no(`${name} belongs to this laptop only, so it is not sent`);
+    // CrewSync's own files: which rooms this person is in, their settings, restore points.
+    const inOurs = existsSync(crewsyncHome()) ? relative(realpathSync(crewsyncHome()), file) : '..';
+    if (!inOurs.startsWith('..') && !isAbsolute(inOurs)) return no(`${name} belongs to this laptop only, so it is not sent`);
     if ((await this.isIgnored(file)) || (file !== given && (await this.isIgnored(given)))) return no(`${name} is in .gitignore, so it is never sent`);
     const data = readFileSync(file);
     if (data.length !== at.size) return no(`${name} is changing right now. Try again.`);

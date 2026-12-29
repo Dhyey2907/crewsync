@@ -165,7 +165,13 @@ export function useRoom(config: CrewsyncConfig | null, onRemoved?: (byName: stri
       setLastError('Not connected to the room');
       return false;
     }
-    socket.current.send(JSON.stringify(msg));
+    // The last check for everything that goes out, also what an AI wrote: never a value from the .env file.
+    const text = JSON.stringify(msg);
+    if (window.crewsync.isProjectSecret(text)) {
+      setLastError('Not sent: it contains a value from your .env file');
+      return false;
+    }
+    socket.current.send(text);
     return true;
   }, []);
 

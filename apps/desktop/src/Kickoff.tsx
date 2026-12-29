@@ -11,7 +11,8 @@ import {Selector} from '@astryxdesign/core/Selector';
 import {Dialog} from '@astryxdesign/core/Dialog';
 import {Divider} from '@astryxdesign/core/Divider';
 import {List, ListItem} from '@astryxdesign/core/List';
-import {looksSecret, planMessages, ROLES, TEMPLATES, type ClientMessage, type NoteKind, type Plan, type RoomState} from '@crewsync/shared';
+import {planMessages, ROLES, TEMPLATES, type ClientMessage, type NoteKind, type Plan, type RoomState} from '@crewsync/shared';
+import {looksSecret} from './secretCheck';
 import {usePref} from './trackingPrefs';
 
 type Send = (m: ClientMessage) => boolean;

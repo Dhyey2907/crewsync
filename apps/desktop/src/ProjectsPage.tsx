@@ -53,6 +53,7 @@ export function FolderChoice({folder, onPick, description}: {folder: string; onP
         <StackItem size="fill" style={{minWidth: 0, overflowWrap: 'anywhere'}}>
           <Text type="code">{folder}</Text>
         </StackItem>
+        <Button label="Open" size="sm" style={{flexShrink: 0}} onClick={() => void window.crewsync.projects.showFolder('projects')} />
         <Button label="Change…" size="sm" style={{flexShrink: 0}} onClick={() => void window.crewsync.projects.pickFolder().then(d => d && onPick(d))} />
       </HStack>
     </VStack>
@@ -119,6 +120,7 @@ export default function ProjectsPage({isOpen, onClose, relay}: {isOpen: boolean;
           {!doing && (
             <>
               {settings?.templates && <Button label="Templates" variant="ghost" onClick={() => begin('templates')} />}
+              <Button label="This project's files" variant="ghost" onClick={() => void window.crewsync.projects.showFolder('project')} />
               <Button label="Open a folder…" variant="ghost" onClick={() => open()} />
               <Button label="Join with a code" onClick={() => begin('join')} />
               <Button label="New project" variant="primary" onClick={() => begin('new')} />

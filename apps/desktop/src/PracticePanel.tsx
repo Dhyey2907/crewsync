@@ -13,7 +13,7 @@ import {claimedByOther} from './EditorPane';
 
 const KIND = {new: 'New file', changed: 'Changed', gone: 'Removed'};
 
-export default function PracticePanel({openTerminal, canOpen, state, myId}: {openTerminal: () => string; canOpen: boolean; state: RoomState | null; myId: string | undefined}) {
+export default function PracticePanel({openTerminal, closeTerminals, canOpen, state, myId}: {openTerminal: () => string; closeTerminals: () => void; canOpen: boolean; state: RoomState | null; myId: string | undefined}) {
   // A file someone is working on stays theirs, like in the editor.
   const heldBy = (path: string) => claimedByOther(state, path, myId)?.name;
   const [view, setView] = useState<PracticeView | null>(null);
@@ -53,6 +53,7 @@ export default function PracticePanel({openTerminal, canOpen, state, myId}: {ope
   };
   const stop = async () => {
     setIsStopping(false);
+    closeTerminals(); // a terminal left open in the copy would hold its folder
     const r = await window.crewsync.practice.stop();
     setSaid(r.ok ? 'The copy is gone. Your project is as it was.' : (r.error ?? 'That did not work'));
     void load();

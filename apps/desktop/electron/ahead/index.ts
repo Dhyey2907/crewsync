@@ -14,6 +14,7 @@ import {brokenShapes, hasShapes, offers, say, stillBroken, usesOf, type Sig, typ
 import {packFiles, unpackFiles, type SwapResult} from './swap-files';
 import {TryOut, type AskIn, type AskOut, type TryDraft} from './tryout';
 import {atStart, unfinished, type Unfinished} from './unfinished';
+import {privateDir} from '../../../../packages/claude-plugin/hooks/private-dir.mjs';
 
 export type AheadSettings = {clash: boolean; contract: boolean; versions: boolean; secrets: boolean; tryout: boolean};
 const DEFAULTS: AheadSettings = {clash: false, contract: false, versions: false, secrets: false, tryout: true};
@@ -49,7 +50,7 @@ export function startAhead(o: {
   quote: (s: string) => string;
 }) {
   const project = o.project();
-  const file = join(project, '.crewsync', 'ahead.json');
+  const file = join(privateDir(project), 'ahead.json');
   const roomId = () => (o.room()?.sharing === false ? null : (o.room()?.roomId ?? null));
   const rules = new Rules(project);
   const reader = new FileSync(project, () => {}, () => {}, () => {}); // only for its rules on single files; never started
@@ -74,7 +75,7 @@ export function startAhead(o: {
   const save = (c: Partial<Saved>) => {
     const id = o.room()?.roomId;
     if (!id) return;
-    mkdirSync(join(project, '.crewsync'), {recursive: true});
+    mkdirSync(privateDir(project), {recursive: true});
     writeFileSync(file, JSON.stringify({...saved(), ...c, roomId: id}, null, 2));
   };
   const settings = (): AheadSettings => {

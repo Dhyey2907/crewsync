@@ -17,7 +17,8 @@ import {Dialog} from '@astryxdesign/core/Dialog';
 import {Switch} from '@astryxdesign/core/Switch';
 import {useShown} from './jump';
 import {ChatPicture, picturesOn} from './Pictures';
-import {ROLES, isFromIssue, issueWords, looksSecret, modelLabel, type BoardTask, type ClientMessage, type RoomState} from '@crewsync/shared';
+import {ROLES, isFromIssue, issueWords, modelLabel, type BoardTask, type ClientMessage, type RoomState} from '@crewsync/shared';
+import {looksSecret} from './secretCheck';
 import {suggested, SuggestModel} from './StartTask';
 import {useLaptopSettings} from './Look';
 import Checklist, {stepsFrom} from './Checklist';
@@ -31,6 +32,14 @@ export default function BoardPanel(props: {state: RoomState; myId: string; canSe
   const [show, setShow] = useState<'all' | 'task' | 'bug'>('all');
   const [adding, setAdding] = useState<'task' | 'bug' | null>(null);
   const [fixing, setFixing] = useState<BoardTask | null>(null);
+  // Once the room says the task is yours, ask whether your AI should start on it.
+  const [taking, setTaking] = useState<string | null>(null);
+  const taken = taking ? props.state.board?.find(t => t.id === taking && t.status === 'doing') : undefined;
+  useEffect(() => {
+    if (!taken) return;
+    setTaking(null);
+    if (taken.owner === props.myId) props.onStart?.(taken);
+  }, [taken?.id]);
   const [laptop] = useLaptopSettings();
   const repaired = new Set((state.board ?? []).map(t => t.fixes).filter(Boolean));
   const me = state.members.find(m => m.id === myId);
@@ -153,7 +162,7 @@ export default function BoardPanel(props: {state: RoomState; myId: string; canSe
                     )}
                     <HStack gap={1.5} wrap="wrap">
                       {t.status === 'doing' && t.owner === myId && props.onStart && <Button label="Start my AI on it" size="sm" onClick={() => props.onStart!(t)} />}
-                      {t.status === 'todo' && <Button label="Take it" size="sm" isDisabled={!props.canSend} onClick={() => send({type: 'board_take', id: t.id})} />}
+                      {t.status === 'todo' && <Button label="Take it" size="sm" isDisabled={!props.canSend} onClick={() => send({type: 'board_take', id: t.id}) && setTaking(t.id)} />}
                       {t.status === 'doing' && (t.owner === myId || iHost) && (
                         <>
                           <Button label="Done" size="sm" variant="primary" isDisabled={!props.canSend} onClick={() => send({type: 'board_done', id: t.id})} />

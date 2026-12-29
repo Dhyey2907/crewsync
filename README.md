@@ -12,8 +12,10 @@ only passes messages between you.
    **Run anyway**. On a Mac the release page says what to press.
 3. You also need [Claude Code](https://claude.com/claude-code), signed in to **your own** account,
    and [Node.js](https://nodejs.org). CrewSync never uses anyone else's account.
-4. Open CrewSync and say where your projects should go. Every project you make or join gets its own
-   folder there. A folder you already have works too: click the project's name, then **Open a folder**.
+4. Open CrewSync. It makes a folder called **CrewSync** in your home folder, and every project you make or join
+   gets its own folder in there, with only that project's files. You can pick another place in the app settings.
+   A folder you already have works too: click the project's name, then **Open a folder**. CrewSync's own files
+   are kept apart, in `.crewsync` in your home folder.
 5. One person clicks **Create a room**, then **Invite**, and sends the code to a friend. Each code
    works once and expires after 24 hours. The friend clicks their project's name, then **Join with a code**.
 
@@ -30,7 +32,8 @@ only passes messages between you.
   time: always, only this time, or no. Each message uses Ben's plan, so there are limits per day and per hour.
 - When your AI writes a prompt for you, it lands in your clipboard, ready to paste.
 - Several terminals at once, side by side if you like. Extra ones are only for you.
-- Share files between laptops without Git, with restore points. Your editor saves by itself, older versions of
+- Share files between laptops without Git, with restore points. Files deleted while sharing is on are deleted for
+  the others too, and a restore point keeps a copy. Your editor saves by itself, older versions of
   each file are kept on your laptop, and you can save a copy of a file or the whole project as a zip.
 - A task board with roles, a kick-off plan for new projects, goals, milestones and progress charts.
 - Room rules and a project brain that every AI reads, protected folders, undo for what your AI did, and

@@ -9,7 +9,8 @@ import {Dialog} from '@astryxdesign/core/Dialog';
 import {Selector} from '@astryxdesign/core/Selector';
 import {TextArea} from '@astryxdesign/core/TextArea';
 import {TextInput} from '@astryxdesign/core/TextInput';
-import {looksSecret, modelLabel, type ClientMessage, type Handoff, type RoomState} from '@crewsync/shared';
+import {modelLabel, type ClientMessage, type Handoff, type RoomState} from '@crewsync/shared';
+import {looksSecret} from './secretCheck';
 import {suggested, SuggestModel} from './StartTask';
 
 type Props = {state: RoomState; myId: string; canSend: boolean; send: (m: ClientMessage) => boolean};

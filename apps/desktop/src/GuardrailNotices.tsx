@@ -150,12 +150,26 @@ export default function GuardrailNotices(props: {
           }
         />
       ))}
-      {guard.leftovers.map(l => (
+      {guard.leftovers.length > 3 && (
+        <Banner
+          status="info"
+          title={`${name(guard.leftovers[0].from)} deleted ${guard.leftovers.length} files`}
+          description={`${guard.leftovers.slice(0, 4).map(l => l.path).join(', ')} and more. You still have your copies. Removing them saves a restore point first.`}
+          collapsible={false}
+          endContent={
+            <HStack gap={2}>
+              <Button label="Keep mine" size="sm" variant="ghost" onClick={() => void window.crewsync.guard.leftover('*', false).then(guard.refresh)} />
+              <Button label="Remove mine too" size="sm" onClick={() => void window.crewsync.guard.leftover('*', true).then(guard.refresh)} />
+            </HStack>
+          }
+        />
+      )}
+      {(guard.leftovers.length > 3 ? [] : guard.leftovers).map(l => (
         <Banner
           key={l.path}
           status="info"
-          title={`${name(l.from)} took back ${l.path}`}
-          description="Their AI had made this file. You still have the copy you brought in."
+          title={`${name(l.from)} deleted ${l.path}`}
+          description="You still have your copy. Removing it saves a restore point first."
           collapsible={false}
           endContent={
             <HStack gap={2}>

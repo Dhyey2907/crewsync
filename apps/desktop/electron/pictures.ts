@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {existsSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {isPictureId, parsePicturePayload, PICTURE_CHUNK, PICTURE_LIMIT, pictureType, type PicturePayload} from '@crewsync/shared';
-import {privateFolder, pruneFolder} from './private-folder';
+import {privateFolder, privatePath, pruneFolder} from './private-folder';
 
 const KEEP = 200;
 type Waiting = {from: string; parts: string[]; got: number; done: (ok: boolean) => void};
@@ -22,8 +22,8 @@ export class Pictures {
 
   private find(id: string): Picture | null {
     for (const type of ['png', 'jpg'] as const) {
-      const path = `.crewsync/pictures/${id}.${type}`;
-      const file = join(this.projectDir(), path);
+      const path = privatePath(this.projectDir(), 'pictures', `${id}.${type}`);
+      const file = path;
       if (existsSync(file)) return {ok: true, path, src: `data:image/${type === 'jpg' ? 'jpeg' : 'png'};base64,${readFileSync(file).toString('base64')}`};
     }
     return null;
@@ -38,7 +38,7 @@ export class Pictures {
     const dir = privateFolder(this.projectDir(), 'pictures');
     writeFileSync(join(dir, `${id}.${type}`), data);
     pruneFolder(dir, KEEP);
-    return {ok: true, id, path: `.crewsync/pictures/${id}.${type}`};
+    return {ok: true, id, path: privatePath(this.projectDir(), 'pictures', `${id}.${type}`)};
   }
 
   /** The picture with this name, from this laptop or else from one of these people, asked in turn. */

@@ -4,6 +4,7 @@ import {existsSync, readFileSync, renameSync, rmSync, unwatchFile, watchFile, wr
 import {join} from 'node:path';
 
 import {readLimits, readWatches} from './left-notes';
+import {privateDir} from '../../../packages/claude-plugin/hooks/private-dir.mjs';
 
 /** A settings file that adds the limit meter to Claude Code's status line; the person's own line still shows. */
 export function limitSettings(home: string, pluginDir: string): string {
@@ -15,8 +16,8 @@ export function limitSettings(home: string, pluginDir: string): string {
 }
 
 export function setUpMore(win: () => BrowserWindow | null, root: string) {
-  const limits = join(root, '.crewsync', 'limit.json');
-  const watches = join(root, '.crewsync', 'watch.jsonl');
+  const limits = join(privateDir(root), 'limit.json');
+  const watches = join(privateDir(root), 'watch.jsonl');
   const started = Date.now();
   const now = () => (existsSync(limits) ? readLimits(readFileSync(limits, 'utf8')) : null);
   ipcMain.handle('crewsync:limits', now);

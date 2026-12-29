@@ -2,6 +2,7 @@
 // (Ana, Ben, Cat), no Claude. Run where Playwright is installed, with CREWSYNC_ROOT and CREWSYNC_RELAY set.
 import {_electron as electron} from 'playwright';
 import {mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {priv} from './private.mjs';
 const ROOT = process.env.CREWSYNC_ROOT ?? 'C:/dev/crewsync';
 const T = `${ROOT}/test-folders/g5`;
 const EV = `${ROOT}/test-folders/evidence`;
@@ -63,7 +64,7 @@ async function join(who, name) {
 const ben = await join('ben', 'Ben');
 const cat = await join('cat', 'Cat');
 await ana.win.getByText('3 of 3 online').waitFor({timeout: 20000});
-const room = JSON.parse(readFileSync(`${T}/ana/project/.crewsync/room.json`, 'utf8'));
+const room = JSON.parse(readFileSync(`${priv(`${T}/ana/project`)}/room.json`, 'utf8'));
 const post = (who, message) => fetch(`${room.relay}/rooms/${room.roomId}/send`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({memberId: id(who), message})}).then(r => r.json());
 const state = who => fetch(`${room.relay}/rooms/${room.roomId}/state?member=${id(who)}`).then(r => r.json());
 const composer = w => w.win.getByRole('textbox', {name: 'Message the room'});

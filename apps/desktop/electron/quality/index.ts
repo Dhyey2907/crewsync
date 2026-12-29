@@ -14,6 +14,7 @@ import {MERGE_LIMIT, mergePrompt, mergeText, parseMergeAnswer} from './merge';
 import {ReceivedChanges, reviewPrompt} from './reviews';
 import {secretValues} from './safe-text';
 import {prepareSnapshot, SnapshotBox, snapshotParts, type SavedSnapshot, type SnapshotDraft} from './snapshots';
+import {privateDir} from '../../../../packages/claude-plugin/hooks/private-dir.mjs';
 
 /** This person's own switches, for this room only: joining another room starts from the defaults again. */
 export type QualitySettings = {
@@ -51,7 +52,7 @@ export function startQuality(o: {
   files: () => FileSync | null;
 }) {
   const project = o.project();
-  const file = join(project, '.crewsync', 'quality.json');
+  const file = join(privateDir(project), 'quality.json');
   const roomId = () => o.room()?.roomId ?? null;
   const people = new Map<string, PersonQuality>();
   const received = new ReceivedChanges();
@@ -84,7 +85,7 @@ export function startQuality(o: {
     if (c.checks === false) health.stop('Stopped: checks were turned off on this laptop.');
     if (c.reviews === true) s.reviewsSince = Date.now();
     if (c.reviews === false) received.clear();
-    mkdirSync(join(project, '.crewsync'), {recursive: true});
+    mkdirSync(privateDir(project), {recursive: true});
     writeFileSync(file, JSON.stringify(s, null, 2));
     FileSync.keepCommon = s.merge ?? DEFAULTS.merge;
     look();

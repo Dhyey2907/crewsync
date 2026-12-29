@@ -11,7 +11,8 @@ import {Divider} from '@astryxdesign/core/Divider';
 import {MentionPicker, MentionText} from './Mentions';
 import {useMarked} from './jump';
 import {useLaptopSettings} from './Look';
-import {deadEndText, isDeadEnd, looksSecret, type ClientMessage, type NoteKind, type RoomState} from '@crewsync/shared';
+import {deadEndText, isDeadEnd, type ClientMessage, type NoteKind, type RoomState} from '@crewsync/shared';
+import {looksSecret} from './secretCheck';
 
 const kinds: Array<{value: NoteKind; label: string; variant: 'info' | 'success' | 'warning'}> = [
   {value: 'decision', label: 'Decision', variant: 'info'},

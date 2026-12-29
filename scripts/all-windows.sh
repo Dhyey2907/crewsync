@@ -12,7 +12,7 @@ RELAY=$!
 trap 'taskkill //PID $(cat /proc/$RELAY/winpid 2>/dev/null) //T //F > /dev/null 2>&1' EXIT
 for i in $(seq 80); do curl -s -m 1 $CREWSYNC_RELAY/health > /dev/null && break; sleep 0.5; done
 [ $# = 0 ] && set -- member-keys layout more-tray more-seven more-servers more-nine more-ai more-clash more-visitors more-around+more-writing more-share-files more-look+more-capture more-call-notes extras-ai extras-see extras-together call-again more-plans+more-wait more-friends+more-safety more-links+more-page more-video+more-share eight g2-point g2-share g2-pictures g3-look-back g3-buttons quality-room chat-people g6-teamwork kickoff-templates tracking-seeded git-github look mini projects replay pair editor bridge-view phone-view typing-view host-team settings-fold
-for f in scripts/*.mjs; do cp $f "$V/_$(basename $f)"; done
+for f in scripts/*.mjs; do cp $f "$V/_$(basename $f)"; done; cp scripts/private.mjs $V/private.mjs
 one() {
   local s=$1 dir file AS t=$SECONDS code
   case $s in layout|extras-*|more-*|eight|ai-to-ai|real-*|call-again|g2-*|chat-people|quality-*|g6-*|kickoff-*|tracking-*|git-github|bridge-view|phone-view|typing-view|host-team|g3-*) dir=$V; file=_$s.mjs;; *) dir=.; file=scripts/$s.mjs;; esac

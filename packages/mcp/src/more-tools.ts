@@ -6,6 +6,7 @@ import {z} from 'zod';
 import {deadEndText, deadEndsFor, looksSecret, normalizePath, PLAN_TEXT, planOf, TOLD_TEXT, type RoomState, type ServerMessage} from '@crewsync/shared';
 import {loadLaptopSettings, projectDir} from './config';
 import type {RelayClient} from './relay-client';
+import {privateDir} from '../../claude-plugin/hooks/private-dir.mjs';
 
 type Reply = {content: Array<{type: 'text'; text: string}>; isError?: boolean};
 type Tools = {
@@ -146,7 +147,7 @@ export function addMoreTools({server, me, unavailable, relay, isStateWhere, text
       if (typeof found === 'string') return text(found);
       try {
         // The app picks this up; nothing goes to the room.
-        const dir = join(projectDir(), '.crewsync');
+        const dir = privateDir(projectDir());
         mkdirSync(dir, {recursive: true});
         appendFileSync(join(dir, 'watch.jsonl'), JSON.stringify({...found, at: Date.now()}) + '\n');
       } catch (err) {

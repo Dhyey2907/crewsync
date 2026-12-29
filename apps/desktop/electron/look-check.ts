@@ -6,7 +6,7 @@ import {randomUUID} from 'node:crypto';
 import {readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {cleanLine, localAddress} from '@crewsync/shared';
-import {privateFolder} from './private-folder';
+import {privateFolder, privatePath} from './private-folder';
 import {chooseStops, lookPrompt, type LookPage} from './look-prompt';
 
 const SIZES = [
@@ -75,7 +75,7 @@ export async function lookCheck(address: string, projectDir: string, isStopped: 
         if (!shot || shot.isEmpty()) continue;
         const file = `${pages.length + 1}-${s.name}.jpg`;
         writeFileSync(join(dir, file), shot.resize({width: s.width}).toJPEG(80));
-        pictures.push(`.crewsync/look/${file}`);
+        pictures.push(privatePath(projectDir, 'look', file));
       }
       pages.push({title: cleanLine(title, 80) || path, path, pictures, problems});
     };

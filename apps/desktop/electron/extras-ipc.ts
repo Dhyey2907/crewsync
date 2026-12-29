@@ -7,12 +7,13 @@ import {lookCheck} from './look-check';
 import {linkCheck} from './link-check';
 import {manyVisitors} from './many-visitors';
 import {pretendVisitor} from './pretend-visitor';
+import {privateDir} from '../../../packages/claude-plugin/hooks/private-dir.mjs';
 
 export function setUpExtras(win: () => BrowserWindow | null, projectDir: () => string, homeDir: string, env: () => Record<string, string>) {
   ipcMain.handle('crewsync:drawing-keep', (_e, png: unknown) => {
     // Next to room.json, where the AI's tools look for it; the folder is kept out of Git.
-    const file = join(projectDir(), '.crewsync', 'drawing.png');
-    if (!existsSync(join(projectDir(), '.crewsync'))) return;
+    const file = join(privateDir(projectDir()), 'drawing.png');
+    if (!existsSync(privateDir(projectDir()))) return;
     if (png instanceof Uint8Array && png.length < 8_000_000) writeFileSync(file, png);
     else rmSync(file, {force: true});
   });

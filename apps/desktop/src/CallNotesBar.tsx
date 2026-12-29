@@ -207,7 +207,7 @@ function Notes({view, text, name, canSend, send, onClose, onForget}: {view: Note
       <VStack gap={4}>
         <VStack gap={1}>
           <Heading level={3}>Notes of the call</Heading>
-          <Text type="supporting" color="secondary">{`On this laptop, in .crewsync/calls/${view.id}.md. The speech engine gets some words wrong.`}</Text>
+          <Text type="supporting" color="secondary">{`Kept on this laptop only, away from the project. The speech engine gets some words wrong.`}</Text>
         </VStack>
         {found?.length ? (
           <VStack gap={2} style={{maxHeight: '45vh', overflowY: 'auto'}}>

@@ -1,6 +1,6 @@
 // Where the MCP server learns which room it is in and who it is.
 //
-// Project settings live in <project>/.crewsync/room.json (never shared, ignored by Git):
+// Project settings live in room.json in the project's private folder (hooks/private-dir.mjs; never shared):
 //   {"relay": "http://127.0.0.1:8787", "roomId": "trip-planner", "sharing": true}
 // The person's identity lives in <CREWSYNC_HOME or ~/.crewsync>/identity.json:
 //   {"id": "...", "name": "Ana", "agent": "claude-code"}
@@ -10,6 +10,7 @@ import {homedir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import type {AgentKind} from '@crewsync/shared';
+import {privateDir} from '../../claude-plugin/hooks/private-dir.mjs';
 
 export type RoomConfig = {relay: string; roomId: string; sharing: boolean};
 export type Identity = {id: string; name: string; agent: AgentKind};
@@ -23,7 +24,7 @@ export function crewsyncHome(): string {
 }
 
 export function loadRoomConfig(dir = projectDir()): RoomConfig | null {
-  const file = join(dir, '.crewsync', 'room.json');
+  const file = join(privateDir(dir), 'room.json');
   if (!existsSync(file)) return null;
   const raw = JSON.parse(readFileSync(file, 'utf8')) as Partial<RoomConfig>;
   if (!raw.relay || !raw.roomId) return null;

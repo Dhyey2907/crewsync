@@ -111,7 +111,7 @@ import {PairBar, PairRequest, PairSettings, usePair} from './PairMode';
 import {ReplayAsks, ReplayKeepers, ReplayPanel, ReplaySettings, useCrewNow, useReplayView} from './Replay';
 import ClaimsPanel from './ClaimsPanel';
 import ProjectPanel from './ProjectPanel';
-import FilesPanel, {IncomingNotice, useFiles} from './FilesPanel';
+import FilesPanel, {HeldNotice, IncomingNotice, useFiles} from './FilesPanel';
 import {CodeBracketIcon} from '@heroicons/react/24/outline';
 import GitPanel, {GitOnCard, GitSwitches} from './GitPanel';
 import {useGitShare} from './gitHooks';
@@ -175,7 +175,7 @@ function useTerminalSharing(isOn: boolean, send: (m: ClientMessage) => boolean) 
       timer.current = setTimeout(() => {
         timer.current = null;
         if (!on.current || !screen.current) return;
-        for (const data of screen.current.update()) send({type: 'term', data});
+        for (const data of screen.current.update()) send({type: 'term', data: window.crewsync.coverProjectSecrets(data)});
       }, 120);
     },
     [send],
@@ -539,7 +539,7 @@ export default function Workspace() {
             }
           />
         )}
-        {view === 'practice' && laptop?.practice && <PracticePanel state={state} myId={me?.id} canOpen={dock.canAdd} openTerminal={() => (bottomPanel.expand(), dock.add('Practice'))} />}
+        {view === 'practice' && laptop?.practice && <PracticePanel state={state} myId={me?.id} canOpen={dock.canAdd} openTerminal={() => (bottomPanel.expand(), dock.add('Practice'))} closeTerminals={() => dock.dropNamed('Practice')} />}
         {view === 'files' && <FilesPanel view={files.view} refresh={files.refresh} state={state} inRoom={!!config?.room} onChanged={reload} />}
         {view === 'notes' && <NotesPanel state={state} canSend={status === 'connected'} send={send} lastError={lastError} />}
         {view === 'claims' && <ClaimsPanel state={state} myId={me?.id} canSend={status === 'connected'} send={send} />}
@@ -726,6 +726,7 @@ export default function Workspace() {
   const notices = state && (
     <>
                               <IncomingNotice view={files.view} state={state} onOpen={() => setView('files')} />
+                              <HeldNotice view={files.view} onOpen={() => setView('files')} />
                               <QualityNotices q={quality} state={state} onOpen={() => setCenterTab('health')} />
                               <AheadNotices ahead={ahead} onOpen={() => setCenterTab('health')} />
                               {me && awaySince && isOn(tw, 'catchUp') && <CatchUpCard state={state} myId={me.id} since={awaySince} onClose={closeCatchUp} />}

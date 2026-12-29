@@ -5,6 +5,7 @@ import {existsSync, mkdirSync, readFileSync, readdirSync, rmdirSync, rmSync, wri
 import {dirname, join} from 'node:path';
 import type {Member, Note} from '@crewsync/shared';
 import {BRAIN_MARK, brainText} from '../../../packages/claude-plugin/hooks/brain.mjs';
+import {privateDir} from '../../../packages/claude-plugin/hooks/private-dir.mjs';
 
 /** Claude Code reads every file in .claude/rules when it starts in a project. */
 export const BRAIN_FILE = '.claude/rules/crewsync-brain.md';
@@ -15,7 +16,7 @@ export class Brain {
   private copy: string;
   private file: string;
   constructor(project: string) {
-    this.copy = join(project, '.crewsync', 'project-brain.md');
+    this.copy = join(privateDir(project), 'project-brain.md');
     this.file = join(project, ...BRAIN_FILE.split('/'));
   }
 

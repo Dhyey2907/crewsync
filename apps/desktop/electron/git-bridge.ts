@@ -12,6 +12,7 @@ export const gitApi = {
   settings: (): Promise<GitSettings> => ipcRenderer.invoke('crewsync:git-settings'),
   setSettings: (change: Partial<GitSettings>): Promise<GitSettings> => ipcRenderer.invoke('crewsync:git-settings-set', change),
   view: (): Promise<GitView> => ipcRenderer.invoke('crewsync:git-view'),
+  init: (): Promise<Done> => ipcRenderer.invoke('crewsync:git-init'),
   counts: (): Promise<{branch: string; changed: number; unpushed: number | null} | null> => ipcRenderer.invoke('crewsync:git-counts'),
   diff: (path: string): Promise<{patch: string; isText: boolean} | null> => ipcRenderer.invoke('crewsync:git-diff', path),
   message: (paths: string[], useAi: boolean): Promise<{text: string; byAi?: boolean; error?: string}> => ipcRenderer.invoke('crewsync:git-message', paths, useAi),

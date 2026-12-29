@@ -4,6 +4,7 @@ import {createHmac, randomBytes} from 'node:crypto';
 import {existsSync, readFileSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {dirname, isAbsolute, join, relative, resolve} from 'node:path';
+import {privateDir} from './private-dir.mjs';
 
 export async function readStdin() {
   let data = '';
@@ -15,12 +16,12 @@ export async function readStdin() {
   }
 }
 
-/** The project folder that holds .crewsync/room.json, searching up from `start`. */
+/** The project folder that is in a room, searching up from `start`. */
 export function findProject(start) {
   if (process.env.CREWSYNC_PROJECT) return resolve(process.env.CREWSYNC_PROJECT);
   let dir = resolve(start || process.cwd());
   for (;;) {
-    if (existsSync(join(dir, '.crewsync', 'room.json'))) return dir;
+    if (existsSync(join(privateDir(dir), 'room.json'))) return dir;
     const up = dirname(dir);
     if (up === dir) return null;
     dir = up;
@@ -29,7 +30,7 @@ export function findProject(start) {
 
 export function loadRoom(project) {
   try {
-    const raw = JSON.parse(readFileSync(join(project, '.crewsync', 'room.json'), 'utf8'));
+    const raw = JSON.parse(readFileSync(join(privateDir(project), 'room.json'), 'utf8'));
     if (!raw.relay || !raw.roomId) return null;
     return {relay: String(raw.relay).replace(/\/+$/, ''), roomId: raw.roomId, sharing: raw.sharing !== false, aiBackup: raw.aiBackup === true, aiStatus: raw.aiStatus !== false};
   } catch {

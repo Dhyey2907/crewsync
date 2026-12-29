@@ -1,6 +1,7 @@
 // Plans checked by a teammate, and passing work on near the plan limit.
 import {writeFileSync} from 'node:fs';
 import {btn, check, createRoom, EV, finish, invite, join, makeApp, open, P, roomOf, id, standIn, tool, typed, until, wait} from './_g2-common.mjs';
+import {priv} from './private.mjs';
 const shot = async (w, name) => { await wait(450); await w.win.screenshot({path: `${EV}/more-${name}.png`}); };
 const sees = (w, t, ms = 9000) => w.win.getByText(t).first().waitFor({timeout: ms}).then(() => true, () => false);
 const claude = standIn();
@@ -43,7 +44,7 @@ check('Ana can go ahead herself', await until(() => /LINE .*the person you work 
 
 // ---- near the limit ----
 await tool('ana', 'set_task', {task: 'Build the login page', files: ['public/login.html']});
-const limit = used => writeFileSync(`${P('ana')}/.crewsync/limit.json`, JSON.stringify({five: {used, resets: Date.now() + 3600_000}, week: null, at: Date.now()}));
+const limit = used => writeFileSync(`${priv(P('ana'))}/limit.json`, JSON.stringify({five: {used, resets: Date.now() + 3600_000}, week: null, at: Date.now()}));
 limit(60); await wait(2500);
 check('Nothing is said at 60%', !(await ana.win.getByText(/of its 5-hour limit/).count()));
 limit(92);

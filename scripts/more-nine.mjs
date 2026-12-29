@@ -3,6 +3,7 @@
 import {spawn} from 'node:child_process';
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {btn, check, createRoom, EV, finish, invite, join, makeApp, open, P, pageUrl, ROOT, roomOf, standIn, tool, typed, until, wait} from './_g2-common.mjs';
+import {priv} from './private.mjs';
 const up = port => fetch(`http://127.0.0.1:${port}/`).then(r => r.ok, () => false);
 makeApp('nine-a', 5531); makeApp('nine-b', 5532);
 const quiet = (name, port) => ({name, runtimeExecutable: 'node', runtimeArgs: ['quiet.mjs', String(port)], port});
@@ -29,10 +30,10 @@ await a.win.keyboard.press('Escape');
 
 await step('starter', async () => {
   await btn(a, 'Your AI').first().click();
-  await until(() => existsSync(`${P('nine-a')}/.crewsync/starter/starter.md`));
+  await until(() => existsSync(`${priv(P('nine-a'))}/starter/starter.md`));
   await btn(a, 'Start Claude Code').click();
   check('The AI is started with the prompt', await until(() => /--append-system-prompt-file \S*starter\.md/.test(typed('nine-a').replace(/\\/g, '/'))));
-  const p = () => readFileSync(`${P('nine-a')}/.crewsync/starter/starter.md`, 'utf8');
+  const p = () => readFileSync(`${priv(P('nine-a'))}/starter/starter.md`, 'utf8');
   check('It names the crew', await until(() => /Ben/.test(p()) && /room_status/.test(p())));
 });
 

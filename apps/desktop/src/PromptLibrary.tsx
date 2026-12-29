@@ -9,7 +9,8 @@ import {Dialog} from '@astryxdesign/core/Dialog';
 import {List, ListItem} from '@astryxdesign/core/List';
 import {TextArea} from '@astryxdesign/core/TextArea';
 import {TextInput} from '@astryxdesign/core/TextInput';
-import {looksSecret, type ClientMessage, type RoomState, type SharedPrompt} from '@crewsync/shared';
+import {type ClientMessage, type RoomState, type SharedPrompt} from '@crewsync/shared';
+import {looksSecret} from './secretCheck';
 
 export default function PromptsPanel(props: {state: RoomState; myId: string; canSend: boolean; send: (m: ClientMessage) => boolean; onInserted: () => void}) {
   const {state, myId, send} = props;

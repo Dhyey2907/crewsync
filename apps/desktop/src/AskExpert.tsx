@@ -7,7 +7,8 @@ import {Button} from '@astryxdesign/core/Button';
 import {Card} from '@astryxdesign/core/Card';
 import {RadioList, RadioListItem} from '@astryxdesign/core/RadioList';
 import {TextArea} from '@astryxdesign/core/TextArea';
-import {findExperts, looksSecret, redactSecrets, type ClientMessage, type RoomState, type TeamworkSettings} from '@crewsync/shared';
+import {findExperts, redactSecrets, type ClientMessage, type RoomState, type TeamworkSettings} from '@crewsync/shared';
+import {looksSecret} from './secretCheck';
 import {AUTO_LIMIT, autoKey} from './Together';
 
 type Send = (m: ClientMessage) => boolean;

@@ -17,6 +17,7 @@ import {detectAgents, removeGeminiSettings, writeGeminiSettings} from './agents'
 import {inviteLink, parseAppLink, parsePlan, planPrompt, type PeerPayload, type TeamworkSettings} from '@crewsync/shared';
 import {teamworkMain, type FeedHow, type StartOptions} from './teamwork';
 import {isAsking, withModel} from './ai-text';
+import {coverProjectSecrets, holdsProjectSecret} from '../../../packages/mcp/src/env-file';
 import {memberKey} from '../../../packages/mcp/src/member-key';
 import {Updates} from './updates';
 import {registerPhones} from './phones';
@@ -30,7 +31,7 @@ import {askNoTools} from './quality/ai';
 import {cleanRewrite, clearerPrompt} from './clearer';
 import {setUpCare} from './care-ipc';
 import {setUpChatFiles} from './chat-files-window';
-import {crewFolder} from './private-folder';
+import {crewFolder, privatePath, settleProject} from './private-folder';
 import {setUpCalls} from './calls';
 import {setUpExtras} from './extras-ipc';
 import {AppErrors} from './app-errors';
@@ -50,6 +51,7 @@ import {startHere, takeHandedOver} from './start';
 import {homedir} from 'node:os';
 import {basename, dirname, join, relative, resolve, sep} from 'node:path';
 import type {IPty} from 'node-pty';
+import {privateDir} from '../../../packages/claude-plugin/hooks/private-dir.mjs';
 
 // Node-pty is loaded lazily so a missing native add-on shows an error in the
 // window instead of stopping the app.
@@ -81,13 +83,19 @@ function pickStartProject() {
     return rememberProject(projectDir);
   }
   if (process.env.CREWSYNC_PROJECT || !app.isPackaged) return;
+  // One folder for all projects, there from the first start. The person can choose another one.
+  if (!laptop.get().projectsFolder) {
+    const folder = suggestedFolder(homedir());
+    mkdirSync(folder, {recursive: true});
+    laptop.set({projectsFolder: folder});
+  }
   const last = readJson<{dir: string}>(lastProjectFile())?.dir;
   if (last && existsSync(last)) {
     projectDir = last;
     return;
   }
-  // Nothing opened before: start in a first project, in the place CrewSync suggests (the welcome page asks).
-  projectDir = join(laptop.get().projectsFolder ?? suggestedFolder(app.getPath('documents'), homedir()), FIRST_PROJECT);
+  // Nothing opened before: start in a first project there.
+  projectDir = join(laptop.get().projectsFolder!, FIRST_PROJECT);
   mkdirSync(projectDir, {recursive: true});
   rememberProject(projectDir);
 }
@@ -217,7 +225,7 @@ function writeClaudeMcp(): string {
 }
 
 // The starter prompt, for an AI to have from the start. It is background for the AI, so it costs no turn of its own.
-const starterFile = () => join(projectDir, '.crewsync', 'starter', 'starter.md');
+const starterFile = () => join(privateDir(projectDir), 'starter', 'starter.md');
 let hasStarter = false;
 ipcMain.handle('crewsync:starter', (_e, text: string | null) => {
   hasStarter = !!text;
@@ -228,13 +236,13 @@ const speech = new Speech(process.env.CREWSYNC_SPEECH_DIR ?? join(crewsyncHome, 
 ipcMain.handle('crewsync:speech-ready', () => speech.isReady());
 ipcMain.handle('crewsync:speech-get', () => speech.download(p => win?.webContents.send('crewsync:speech-progress', p)));
 ipcMain.handle('crewsync:speech-files', () => speech.read());
-const callFile = (id: unknown) => (typeof id === 'string' && /^[\d-]{10,30}$/.test(id) ? `.crewsync/calls/${id}.md` : null);
+const callFile = (id: unknown) => (typeof id === 'string' && /^[\d-]{10,30}$/.test(id) ? privatePath(projectDir, 'calls', `${id}.md`) : null);
 ipcMain.handle('crewsync:call-notes-keep', (_e, id: unknown, text: string | null) => {
   const file = callFile(id);
   if (!file) return null;
   privateFolder(projectDir, 'calls');
-  if (text === null) rmSync(join(projectDir, file), {force: true});
-  else writeFileSync(join(projectDir, file), String(text).slice(0, 2_000_000));
+  if (text === null) rmSync(file, {force: true});
+  else writeFileSync(file, String(text).slice(0, 2_000_000));
   return file;
 });
 ipcMain.handle('crewsync:call-summary', async (_e, lines: string) => {
@@ -257,7 +265,7 @@ function claudeCommand(prompt?: string, o: StartOptions = {}): string {
   const first = prompt ? ` ${psQuote(prompt)}` : '';
   const meter = laptop.get().relayRace ? ` --settings ${psQuote(limitSettings(crewsyncHome, pluginDir))}` : '';
   const starter = hasStarter && laptop.get().autoStarter && existsSync(starterFile()) ? ` --append-system-prompt-file ${psQuote(starterFile())}` : '';
-  return `claude${first}${starter} --plugin-dir ${psQuote(pluginDir)} --mcp-config ${psQuote(mcpFile)} ${meter.trimStart()}${meter ? ' ' : ''}--allowedTools ${psQuote(CREWSYNC_TOOLS)}${extra}`;
+  return `claude${first}${starter} --add-dir ${psQuote(crewFolder(projectDir))} --plugin-dir ${psQuote(pluginDir)} --mcp-config ${psQuote(mcpFile)} ${meter.trimStart()}${meter ? ' ' : ''}--allowedTools ${psQuote(CREWSYNC_TOOLS)}${extra}`;
 }
 /**
  * One background question to the person's own Claude Code, with only read-only room tools.
@@ -392,7 +400,7 @@ function createWindow() {
 // ---- identity and room settings (all local files; the relay only gets what each call needs) ----
 
 const identityFile = () => join(crewsyncHome, 'identity.json');
-const roomFile = () => join(projectDir, '.crewsync', 'room.json');
+const roomFile = () => join(privateDir(projectDir), 'room.json');
 // The installed app uses the online relay; development uses one on this laptop.
 const DEFAULT_RELAY = process.env.CREWSYNC_RELAY ?? (app.isPackaged ? 'https://crewsync-relay.sattvic.workers.dev' : 'http://127.0.0.1:8787');
 
@@ -404,6 +412,14 @@ function writeRoom(room: RoomSettings) {
   syncFiles();
   guardrails.sync();
 }
+
+ipcMain.on('crewsync:is-project-secret', (e, text: unknown) => {
+  e.returnValue = typeof text === 'string' && holdsProjectSecret(text, projectDir);
+});
+
+ipcMain.on('crewsync:cover-project-secrets', (e, text: unknown) => {
+  e.returnValue = typeof text === 'string' ? coverProjectSecrets(text, projectDir) : '';
+});
 
 // ---- file sharing (milestone 7): on only when the room settings say files: true ----
 
@@ -501,7 +517,7 @@ ipcMain.handle('crewsync:room-leave', async () => {
   await guardrails.leave();
   rmSync(roomFile(), {force: true});
   syncFiles();
-  rmSync(join(projectDir, '.crewsync', 'claude-mcp.json'), {force: true});
+  rmSync(join(privateDir(projectDir), 'claude-mcp.json'), {force: true});
   removeGeminiSettings(projectDir);
   return {ok: true};
 });
@@ -631,7 +647,7 @@ ipcMain.handle('crewsync:member-key', () => {
 
 ipcMain.handle('crewsync:config', () => ({
   projectDir,
-  room: readJson<{relay: string; roomId: string; sharing?: boolean}>(join(projectDir, '.crewsync', 'room.json')),
+  room: readJson<{relay: string; roomId: string; sharing?: boolean}>(join(privateDir(projectDir), 'room.json')),
   identity: readJson<{id: string; name: string; agent: string}>(join(crewsyncHome, 'identity.json')),
   versions: {electron: process.versions.electron, node: process.versions.node},
   platform: process.env.CREWSYNC_PLATFORM ?? process.platform, // the checks show a Mac and a Windows laptop side by side
@@ -834,6 +850,7 @@ ipcMain.on('crewsync:pty-kill', (_e, id: string) => {
 // The installed app runs once: opening it again, or clicking an invite link, comes to the open window.
 // (Runs that are given their folder, as the tests do, may be side by side.)
 pickStartProject();
+settleProject(projectDir);
 const isOnlyOne = startHere(crewsyncHome, projectDir, !!handed.dir);
 app.on('second-instance', (_e, argv) => {
   crew?.tray.show();

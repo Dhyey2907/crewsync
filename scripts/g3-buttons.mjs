@@ -2,7 +2,8 @@
 // "Undo the rest", "Undo anyway", "Put back", a teammate's leftover file, "Keep this version", and leaving. No AI.
 import {existsSync, readdirSync} from 'node:fs';
 import {aiEdit as edit, aiPrompt as prompt, hook} from './_g3-hooks.mjs';
-import {check, EV, get, P, put, twoWindows, until, wait} from './_g3-lib.mjs';
+import {check, EV, get, getOwn, P, put, twoWindows, until, wait} from './_g3-lib.mjs';
+import {priv} from './private.mjs';
 
 const {ana, ben, state, home, finish} = await twoWindows({'one.ts': '1\n', 'two.ts': '2\n', 'db/a.sql': 'a\n', 'db/b.sql': 'b\n', 'db/c.sql': 'c\n', 'db/d.sql': 'd\n', 'CLAUDE.md': 'mine\n'});
 const aiEdit = (...a) => edit(home, ...a);
@@ -37,7 +38,7 @@ try {
   check('Rules switched off: the AI no longer gets them', !/French/.test(reminded('ben')));
   if (await ana.btn('Room').isVisible()) await ana.btn('Room').click(); // the new layout has the log on the Room page
   check('And the crew sees it', await ana.sees(/switched off the room rules for their AI/));
-  await until(() => get('ben', '.crewsync/project-brain.md'));
+  await until(() => getOwn('ben', 'project-brain.md'));
   check('The brain reaches a starting AI', /Lisbon/.test(started('ben')));
   await flip(ben, 'Also keep it as a file in the project');
   check('Kept as a project file', !!(await until(() => get('ben', BRAIN)?.includes('Lisbon'))));
@@ -107,7 +108,7 @@ try {
   await ana.btn('Undo and look back').click();
   await ana.sees('Add two files');
   await ana.btn('Undo').first().click();
-  check('Ben is asked, not overruled', (await ben.sees(/took back new1.ts/)) && !!get('ben', 'new1.ts'));
+  check('Ben is asked, not overruled', (await ben.sees(/deleted new1.ts/)) && !!get('ben', 'new1.ts'));
   await ben.win.screenshot({path: `${EV}/g3-leftover-ben.png`});
   await ben.btn('Keep mine').first().click();
   await until(async () => (await ben.btn('Remove mine too').count()) === 1);
@@ -125,12 +126,12 @@ try {
   await row.first().getByRole('button', {name: 'Look'}).click();
   await until(() => get('ana', 'one.ts') === 'old\n');
   await ana.btn('Keep this version').click();
-  check('Keep this version: the old one is current', (await until(() => !existsSync(`${P('ana')}/.crewsync/time/away.json`))) && get('ana', 'one.ts') === 'old\n');
+  check('Keep this version: the old one is current', (await until(() => !existsSync(`${priv(P('ana'))}/time/away.json`))) && get('ana', 'one.ts') === 'old\n');
   await wait(1500);
   await flip(ana, 'Keep snapshots for the time machine');
   await ana.btn('Delete the snapshots').click();
   await wait(1000);
-  const left = existsSync(`${P('ana')}/.crewsync/time`) ? readdirSync(`${P('ana')}/.crewsync/time`, {recursive: true}).join(' ') : '';
+  const left = existsSync(`${priv(P('ana'))}/time`) ? readdirSync(`${priv(P('ana'))}/time`, {recursive: true}).join(' ') : '';
   check('Switched off and deleted', !/[0-9a-f]{20}/.test(left), left.slice(0, 200));
   check('No old message or size stays behind', (await ana.win.getByText(/as (it was|they were) then/).count()) === 0 && (await ana.sees(/0 snapshots, 0 MB/)));
   await ana.win.screenshot({path: `${EV}/g3-timeoff-ana.png`});

@@ -43,7 +43,7 @@ function term(write: 'note' | 'nothing' | 'quits') {
       write: (d: string) => void typed.push(d),
       feed: async (text: string) => {
         typed.push(text);
-        const name = text.match(/fresh\/(\S+\.md)/)![1];
+        const name = text.match(/fresh-[^/]+\/(\S+\.md)/)![1];
         if (write === 'note' && /Write everything/.test(text)) setTimeout(() => writeFileSync(join(dir, name), 'Where we are: '.repeat(10)), 40);
         if (write === 'quits') on = false;
         return {ok: true};
@@ -60,7 +60,7 @@ test('a fresh start clears the session only after the summary is there', async (
   assert.equal(r.ok, true);
   assert.equal(step, 1);
   assert.deepEqual(x.typed.slice(1, 3), ['/clear', '\r']);
-  assert.match(x.typed[3], /^Read \.crewsync\/fresh\//);
+  assert.match(x.typed[3], /^Read \S*\/fresh-[^/]+\/\S+\.md:/);
   assert.equal(readdirSync(x.dir).length, 10, 'old notes are tidied up');
   rmSync(x.dir, {recursive: true});
 });

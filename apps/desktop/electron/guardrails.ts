@@ -8,6 +8,7 @@ import {Brain} from './brain';
 import type {FileSync} from './files';
 import {TimeMachine} from './time';
 import {Undo} from './undo';
+import {privateDir} from '../../../packages/claude-plugin/hooks/private-dir.mjs';
 
 /** Optional keys in room.json. Missing means the default below. */
 export type GuardrailSettings = {
@@ -150,7 +151,7 @@ export function setupGuardrails<R extends Room>(host: GuardrailHost<R>) {
       p.time.stop();
       p.brain.remove();
       last = null;
-      rmSync(join(p.project, '.crewsync', 'guardrails.json'), {force: true});
+      rmSync(join(privateDir(p.project), 'guardrails.json'), {force: true});
     },
   };
 }

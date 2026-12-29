@@ -3,6 +3,7 @@
 // Checks what actually lands in Ben's folder. Run where Playwright is installed.
 import {_electron as electron} from 'playwright';
 import {existsSync, readFileSync, writeFileSync, appendFileSync, readdirSync} from 'node:fs';
+import {priv} from './private.mjs';
 const ROOT = process.env.CREWSYNC_ROOT ?? 'C:/dev/crewsync';
 const EV = `${ROOT}/test-folders/evidence`;
 const P = who => `${ROOT}/test-folders/${who}/project`;
@@ -51,7 +52,7 @@ const arrived = await until(() => read('ben', 'src/a.ts') === read('ana', 'src/a
 check("Ana's src/a.ts is now in Ben's folder, byte for byte", arrived);
 const never = ['.env', 'dist/bundle.js', 'private-notes.txt', 'src/config.ts'].filter(f => existsSync(`${P('ben')}/${f}`));
 check('.env, the ignored files and the file with a key never reached Ben', never.length === 0, never.join(', ') || 'none of them');
-const blobs = existsSync(`${P('ben')}/.crewsync/incoming`) ? readdirSync(`${P('ben')}/.crewsync/incoming`).map(f => readFileSync(`${P('ben')}/.crewsync/incoming/${f}`, 'utf8')).join('') : '';
+const blobs = existsSync(`${priv(P('ben'))}/incoming`) ? readdirSync(`${priv(P('ben'))}/incoming`).map(f => readFileSync(`${priv(P('ben'))}/incoming/${f}`, 'utf8')).join('') : '';
 check("nothing secret sits in Ben's incoming folder either", !/hunter2|sk-ant-/.test(blobs));
 await btn(ana, 'Files').click();
 await ana.win.getByRole('button', {name: 'Show', exact: true}).click();

@@ -28,9 +28,8 @@ test('new projects never land in a folder that is already there, and hidden fold
   assert.deepEqual(projectsIn(join(t, 'gone')), []);
 });
 
-test('the suggested place is not one that is copied to a cloud', () => {
-  assert.equal(suggestedFolder(join('x', 'Documents'), 'home'), join('x', 'Documents', 'CrewSync'));
-  assert.equal(suggestedFolder(join('x', 'OneDrive', 'Documents'), 'home'), join('home', 'CrewSync'));
+test('all projects go in one folder right in the person\'s own folder', () => {
+  assert.equal(suggestedFolder('home'), join('home', 'CrewSync'));
 });
 
 test('history keeps what a file was, groups quick saves, and skips secrets', () => {

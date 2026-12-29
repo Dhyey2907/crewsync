@@ -3,6 +3,7 @@
 // Playwright is installed.
 import {_electron as electron} from 'playwright';
 import {existsSync, readFileSync} from 'node:fs';
+import {priv} from './private.mjs';
 const ROOT = process.env.CREWSYNC_ROOT ?? 'C:/dev/crewsync';
 const EV = `${ROOT}/test-folders/evidence`;
 const P = who => `${ROOT}/test-folders/${who}/project`;
@@ -74,7 +75,7 @@ await wait(800);
 await ben.win.getByRole('combobox', {name: 'Daily limit for auto-work'}).click().catch(() => ben.win.getByText('No limit').click());
 await ben.win.getByRole('option', {name: '$1 a day'}).click();
 await wait(800);
-const room = JSON.parse(readFileSync(`${P('ben')}/.crewsync/room.json`, 'utf8'));
+const room = JSON.parse(readFileSync(`${priv(P('ben'))}/room.json`, 'utf8'));
 const post = (who, message) => fetch(`${room.relay}/rooms/${room.roomId}/send`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({memberId: id(who), message})});
 const before = (JSON.parse(await ben.win.evaluate(() => localStorage.getItem('crewsync.spend') ?? 'null')))?.total ?? 0;
 await post('ben', {type: 'usage', tokens: 1000, costUSD: 1.5 + before}); // stands in for Claude's own report

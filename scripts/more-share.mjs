@@ -2,6 +2,7 @@
 import {existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {btn, check, createRoom, EV, finish, inPage, makeApp, open, P, roomOf, ROOT, shoot, standIn, tool, until, wait} from './_g2-common.mjs';
+import {priv} from './private.mjs';
 const A = 'ana8';
 makeApp(A, 5401);
 const root = P(A);
@@ -96,7 +97,7 @@ await ana.win.getByRole('textbox', {name: 'Project name'}).fill('Second app');
 await btn(ana, 'Make it').click();
 const second = `${ROOT}/test-folders/${A}/home/projects/Second app`;
 check('A new project starts with the files of the template', await until(() => existsSync(`${second}/public/index.html`) && existsSync(`${second}/server.mjs`), 15000), existsSync(second) ? readdirSync(second).join(' ') : 'no folder');
-check('and has no room or secrets from the old one', !existsSync(`${second}/.env`) && !existsSync(`${second}/private.txt`) && !(existsSync(`${second}/.crewsync/room.json`)));
+check('and has no room or secrets from the old one', !existsSync(`${second}/.env`) && !existsSync(`${second}/private.txt`) && !(existsSync(`${priv(second)}/room.json`)));
 await set({templates: false, projectPage: false});
 check('Switched off, the project page is gone', await until(async () => !(await ana.win.getByRole('radio', {name: 'Project page'}).count())));
 // The new project runs in a process of its own, which ends with its window.

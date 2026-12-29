@@ -12,6 +12,7 @@ import {TreeList, type TreeListItemData} from '@astryxdesign/core/TreeList';
 import {Avatar} from '@astryxdesign/core/Avatar';
 import {AvatarGroup} from '@astryxdesign/core/AvatarGroup';
 import type {RoomState} from '@crewsync/shared';
+import {editedFile} from './editedFile';
 
 const SHOW_KEY = 'crewsync.fileFaces';
 const RECENT = 10 * 60_000;
@@ -31,8 +32,8 @@ function busyFiles(state: RoomState | null, myId: string | undefined, now: numbe
   for (const c of state.claims) add(c.path, c.owner, `${name(c.owner)} claimed it: ${c.reason}`);
   for (const m of state.members) if (!m.hasLeft) for (const f of m.files) add(f, m.id, m.id === myId ? 'In your task' : `In ${name(m.id)}'s task`);
   for (const l of state.log) {
-    const hit = now - l.at < RECENT && l.text.match(/^(?:edited|wrote) (.+)$/);
-    if (hit) add(hit[1], l.by, `${l.by === myId ? 'Your' : `${name(l.by)}'s`} AI ${l.text}`);
+    const path = now - l.at < RECENT && editedFile(l.text);
+    if (path) add(path, l.by, `${l.by === myId ? 'Your' : `${name(l.by)}'s`} AI ${l.text}`);
   }
   return out;
 }

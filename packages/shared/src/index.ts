@@ -1,4 +1,5 @@
 export * from './protocol';
+export * from './secrets';
 export * from './phone';
 export * from './bridge';
 export * from './chat';

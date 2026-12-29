@@ -7,7 +7,8 @@ import {Dialog} from '@astryxdesign/core/Dialog';
 import {List, ListItem} from '@astryxdesign/core/List';
 import {TextArea} from '@astryxdesign/core/TextArea';
 import {TextInput} from '@astryxdesign/core/TextInput';
-import {looksSecret, SKILL_TEXT, type ClientMessage, type RoomState, type Skill} from '@crewsync/shared';
+import {SKILL_TEXT, type ClientMessage, type RoomState, type Skill} from '@crewsync/shared';
+import {looksSecret} from './secretCheck';
 
 export default function SkillsPanel({state, myId, canSend, send}: {state: RoomState; myId: string; canSend: boolean; send: (m: ClientMessage) => boolean}) {
   const [open, setOpen] = useState<Partial<Skill> | null>(null);

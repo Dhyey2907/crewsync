@@ -3,6 +3,7 @@
 import {existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import {_electron as electron} from 'playwright-core';
 import {btn, check, createRoom, EV, finish, inPage, invite, join, makeApp, P, ROOT, roomOf, id, standIn, toAi, tool, typed, until, wait} from './_g2-common.mjs';
+import {priv} from './private.mjs';
 const shot = async (w, name) => { await wait(450); await w.win.screenshot({path: `${EV}/extras-${name}.png`}); };
 const sees = (w, t, ms = 9000) => w.win.getByText(t).first().waitFor({timeout: ms}).then(() => true, () => false);
 const claude = standIn();
@@ -74,7 +75,7 @@ const b = await sheet.boundingBox();
 await ana.win.mouse.click(b.x + 310, b.y + 120);
 check('Ben sees the drawing', await sees(ben, 'Map goes here') && await ben.win.getByRole('img', {name: 'Drawing board with 3 parts'}).isVisible());
 await shot(ben, 'drawing');
-check("Each laptop has a picture for its AI", await until(() => ['ana', 'ben'].every(w => existsSync(`${P(w)}/.crewsync/drawing.png`) && statSync(`${P(w)}/.crewsync/drawing.png`).size > 3000)));
+check("Each laptop has a picture for its AI", await until(() => ['ana', 'ben'].every(w => existsSync(`${priv(P(w))}/drawing.png`) && statSync(`${priv(P(w))}/drawing.png`).size > 3000)));
 const drawn = await tool('ben', 'see_drawing', {});
 check("Ben's AI can look at it", drawn.includes('[image]') && drawn.includes('Map goes here'));
 await btn(ana, 'Undo mine').click();
@@ -86,7 +87,7 @@ await ana.win.getByRole('radio', {name: 'Images'}).click();
 await ana.win.locator('input[type=file][aria-label="Image file"]').setInputFiles({name: 'Trip logo.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><circle cx="32" cy="32" r="28" fill="#7c6cf0"/></svg>')});
 await btn(ana, 'Put it on the shelf').click();
 check('The logo is on the shelf', await until(async () => await ana.win.getByRole('img', {name: 'Trip logo'}).isVisible()));
-const kept = () => { const d = `${P('ben')}/.crewsync/shelf`; return existsSync(d) ? readdirSync(d).filter(f => f.startsWith('trip-logo')) : []; };
+const kept = () => { const d = `${priv(P('ben'))}/shelf`; return existsSync(d) ? readdirSync(d).filter(f => f.startsWith('trip-logo')) : []; };
 check("It arrives on Ben's laptop by itself", await until(() => kept().length === 1, 15000), kept().join());
 const listed = await tool('ben', 'image_shelf', {name: 'trip logo'});
 check("Ben's AI can see and use it", listed.includes('[image]') && listed.includes('shelf/trip-logo'));
@@ -117,8 +118,8 @@ const asked = () => typed('ana');
 await until(() => /Look check/.test(asked()));
 check('The wide table and the missing picture are found', /wider than the screen/.test(asked()) && /(picture is missing|404 for)[^\n]*gone\.png/.test(asked()));
 check('It did not log out', !/logout/.test(asked()));
-const look = readdirSync(`${root}/.crewsync/look`).filter(f => f.endsWith('.jpg'));
-check('The AI has a picture of each page on both screens', look.length === 6 && look.every(f => statSync(`${root}/.crewsync/look/${f}`).size > 2000), look.join());
+const look = readdirSync(`${priv(root)}/look`).filter(f => f.endsWith('.jpg'));
+check('The AI has a picture of each page on both screens', look.length === 6 && look.every(f => statSync(`${priv(root)}/look/${f}`).size > 2000), look.join());
 
 // ---- public link ----
 await more('Public link…');

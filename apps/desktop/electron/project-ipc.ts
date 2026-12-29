@@ -1,7 +1,7 @@
 // The Projects page, older versions of files, and saving copies: what the window may ask for.
 import {isQuiet} from './quiet';
 import {setUpDocs} from './docs-ipc';
-import {app, dialog, ipcMain, Notification, clipboard, type BrowserWindow} from 'electron';
+import {app, dialog, ipcMain, shell, Notification, clipboard, type BrowserWindow} from 'electron';
 import {cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, unwatchFile, watchFile, writeFileSync, type Dirent} from 'node:fs';
 import {homedir} from 'node:os';
 import {basename, dirname, extname, join, relative, sep} from 'node:path';
@@ -28,6 +28,8 @@ import {Practice} from './practice';
 import {growth, projectMap, why, type Why} from './explore';
 import {searchFiles, unusedFiles} from './find';
 import {changeColours, changeText, findText, isSource, STYLE_SOURCE, TEXT_SOURCE, type Source, type TextFound} from './source-edit';
+import {settleProject} from './private-folder';
+import {privateDir} from '../../../packages/claude-plugin/hooks/private-dir.mjs';
 
 type Options = {
   home: string;
@@ -100,7 +102,7 @@ export function setUpProjects(o: Options) {
 
   const changedAt = (dir: string) => {
     try {
-      return statSync(join(dir, '.crewsync')).mtimeMs;
+      return statSync(privateDir(dir)).mtimeMs;
     } catch {
       try {
         return statSync(dir).mtimeMs;
@@ -121,7 +123,7 @@ export function setUpProjects(o: Options) {
       cards.set(key, {
         dir,
         name: basename(dir),
-        inRoom: existsSync(join(dir, '.crewsync', 'room.json')),
+        inRoom: existsSync(join(privateDir(dir), 'room.json')),
         at: changedAt(dir),
         isOpen: !!now,
         isHere: !!now?.here,
@@ -133,9 +135,16 @@ export function setUpProjects(o: Options) {
     for (const x of open) add(x.dir);
     for (const r of p?.recent() ?? []) add(r.dir);
     for (const d of projectsIn(folder)) add(d);
-    return {folder, suggested: isTestRun() ? join(o.home, 'projects') : suggestedFolder(app.getPath('documents'), homedir()), current: o.projectDir(), projects: [...cards.values()]};
+    return {folder, suggested: isTestRun() ? join(o.home, 'projects') : suggestedFolder(homedir()), current: o.projectDir(), projects: [...cards.values()]};
   });
 
+  // Only these two places, whatever the page asks for.
+  ipcMain.handle('crewsync:folder-show', async (_e, which: unknown): Promise<Answer> => {
+    const folder = which === 'project' ? o.projectDir() : (o.settings.get().projectsFolder ?? suggestedFolder(homedir()));
+    if (which !== 'project') mkdirSync(folder, {recursive: true});
+    const error = isTestRun() ? '' : await shell.openPath(folder);
+    return error ? {ok: false, error} : {ok: true};
+  });
   ipcMain.handle('crewsync:projects-folder-pick', async (): Promise<string | null> => {
     const r = await dialog.showOpenDialog(o.win()!, {
       title: 'Where should CrewSync keep your projects?',
@@ -310,9 +319,9 @@ export function setUpProjects(o: Options) {
       return {ok: false, error: `Could not take it over: ${(e as Error).message}`};
     }
   });
-  ipcMain.handle('crewsync:practice-stop', (): Answer => {
+  ipcMain.handle('crewsync:practice-stop', async (): Promise<Answer> => {
     try {
-      practice.stop();
+      await practice.stop();
       return {ok: true};
     } catch {
       return {ok: false, error: 'The copy is still in use. Close the practice terminal first, then try again.'};
@@ -358,7 +367,7 @@ export function setUpProjects(o: Options) {
 
   // ---- prompts the person's own AI wrote for them ----
 
-  const note = join(root, '.crewsync', 'copy-prompt.json');
+  const note = join(privateDir(root), 'copy-prompt.json');
   const started = Date.now();
   const take = () => {
     try {
@@ -382,7 +391,8 @@ export function setUpProjects(o: Options) {
 
 /** A folder that is in a room from the start, sharing files the way the person just agreed to. */
 export function writeRoomInto(dir: string, room: object, withFiles: boolean) {
-  mkdirSync(join(dir, '.crewsync'), {recursive: true});
-  writeFileSync(join(dir, '.crewsync', 'room.json'), JSON.stringify({...room, sharing: true, ...(withFiles ? {files: true} : {})}, null, 2));
-  if (withFiles && !existsSync(join(dir, '.crewsync', 'sync.json'))) writeFileSync(join(dir, '.crewsync', 'sync.json'), JSON.stringify({auto: true}));
+  settleProject(dir);
+  mkdirSync(privateDir(dir), {recursive: true});
+  writeFileSync(join(privateDir(dir), 'room.json'), JSON.stringify({...room, sharing: true, ...(withFiles ? {files: true} : {})}, null, 2));
+  if (withFiles && !existsSync(join(privateDir(dir), 'sync.json'))) writeFileSync(join(privateDir(dir), 'sync.json'), JSON.stringify({auto: true}));
 }

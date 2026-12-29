@@ -2,9 +2,9 @@
 import {existsSync, mkdirSync, readdirSync, statSync} from 'node:fs';
 import {isAbsolute, join, resolve} from 'node:path';
 
-/** Documents/CrewSync, unless Documents is copied to a cloud by itself: projects should not leave the laptop that way. */
-export function suggestedFolder(documents: string, home: string): string {
-  return join(/onedrive|dropbox|icloud|google ?drive/i.test(documents) ? home : documents, 'CrewSync');
+/** CrewSync, right in the person's own folder: easy to find, and never in a Documents folder that a cloud copies by itself. */
+export function suggestedFolder(home: string): string {
+  return join(home, 'CrewSync');
 }
 
 /** A name Windows, Mac and Linux all accept as a folder, or null when nothing usable is left. */

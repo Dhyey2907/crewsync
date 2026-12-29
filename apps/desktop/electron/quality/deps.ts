@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {isPackageName, shareableVersion, type DepChange} from '@crewsync/shared';
+import {privateDir} from '../../../../packages/claude-plugin/hooks/private-dir.mjs';
 
 type Deps = Record<string, string>;
 const SKIP = new Set(['node_modules', '.git', '.crewsync', 'dist', 'build', 'out']);
@@ -70,10 +71,10 @@ export class DepGuard {
   }
 
   private file() {
-    return join(this.project, '.crewsync', 'deps-base.json');
+    return join(privateDir(this.project), 'deps-base.json');
   }
   private save() {
-    mkdirSync(join(this.project, '.crewsync'), {recursive: true});
+    mkdirSync(privateDir(this.project), {recursive: true});
     writeFileSync(this.file(), JSON.stringify(this.base));
   }
 

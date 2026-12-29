@@ -6,6 +6,7 @@ import {existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writ
 import {join} from 'node:path';
 import {safeEntry} from '@crewsync/shared';
 import type {FileSync} from './files';
+import {privateDir} from '../../../packages/claude-plugin/hooks/private-dir.mjs';
 
 type Change = {
   id: string;
@@ -28,6 +29,8 @@ export type UndoResult = {ok: boolean; done: number; since: string[]; error?: st
 export type Leftover = {path: string; from: string; was: string};
 
 const MAX_TURNS = 30;
+/** More files than this deleted at once are asked about, never removed by themselves. */
+const ASK_ABOVE = 20;
 const MAX_CHANGES = 400;
 const MAX_BYTES = 50_000_000;
 const sha256 = (b: Buffer) => createHash('sha256').update(b).digest('hex');
@@ -43,7 +46,7 @@ export class Undo {
   ) {}
 
   private dir(...p: string[]) {
-    return join(this.project, '.crewsync', 'undo', ...p);
+    return join(privateDir(this.project), 'undo', ...p);
   }
 
   private changes(): Change[] {
@@ -212,24 +215,27 @@ export class Undo {
     }
   }
 
-  /** A teammate undid the making of these files. Only an untouched copy of exactly that version counts. */
+  /** A teammate deleted these files, or undid their making. Only an untouched copy of exactly that version counts. */
   withdrawn(from: string, files: unknown) {
-    if (!Array.isArray(files) || !existsSync(join(this.project, '.crewsync'))) return;
+    if (!Array.isArray(files) || !existsSync(privateDir(this.project))) return;
     const ok = files.slice(0, 200).filter((f): f is {path: string; was: string} => {
       const x = f as {path?: unknown; was?: unknown} | null;
       return typeof x?.path === 'string' && safeEntry(x.path) === x.path && typeof x.was === 'string' && /^[0-9a-f]{64}$/.test(x.was);
     });
     for (const f of ok) this.files().forget(from, f.path, f.was);
-    const mine = ok.filter(f => !this.files().neverShared(f.path) && this.now(f.path) === f.was).map(f => ({path: f.path, was: f.was, from}));
+    const mine = ok.filter(f => !this.files().neverShared(f.path) && this.now(f.path) === f.was && !this.files().isKept(f.path, f.was)).map(f => ({path: f.path, was: f.was, from}));
     if (!mine.length) return;
-    if (this.files().view().auto) this.files().replace('Before removing files a teammate took back', mine.map(f => ({path: f.path, data: null})));
+    // Many at once may be a slip or another branch: then it is asked, also when changes come in by themselves.
+    if (this.files().view().auto && mine.length <= ASK_ABOVE) this.files().removeTheirs(`Before removing ${mine.length === 1 ? mine[0].path : `${mine.length} files`} a teammate deleted`, mine);
     else this.saveLeftovers([...this.leftovers().filter(l => !mine.some(m => m.path === l.path)), ...mine]);
   }
 
   answerLeftover(path: string, remove: boolean) {
     const all = this.leftovers();
-    if (remove && all.some(l => l.path === path)) this.files().replace(`Before removing ${path}, which a teammate took back`, [{path, data: null}]);
-    this.saveLeftovers(all.filter(l => l.path !== path));
+    const go = path === '*' ? all : all.filter(l => l.path === path);
+    if (remove && go.length) this.files().removeTheirs(`Before removing ${go.length === 1 ? go[0].path : `${go.length} files`} a teammate deleted`, go);
+    else for (const l of go) this.files().keep(l.path, l.was);
+    this.saveLeftovers(all.filter(l => !go.includes(l)));
   }
 
   private saveLeftovers(all: Leftover[]) {

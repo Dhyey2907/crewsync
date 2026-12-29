@@ -5,7 +5,8 @@ import {Text} from '@astryxdesign/core/Text';
 import {Button} from '@astryxdesign/core/Button';
 import {CheckboxInput} from '@astryxdesign/core/CheckboxInput';
 import {TextInput} from '@astryxdesign/core/TextInput';
-import {looksSecret, type ClientMessage} from '@crewsync/shared';
+import {type ClientMessage} from '@crewsync/shared';
+import {looksSecret} from './secretCheck';
 import {useMarked} from './jump';
 
 export type Todo = {id: string; text: string; at: number; done?: boolean};

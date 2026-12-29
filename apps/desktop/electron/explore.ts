@@ -3,6 +3,7 @@
 import {execFile} from 'node:child_process';
 import {readFileSync, statSync} from 'node:fs';
 import {join, posix} from 'node:path';
+import {privateDir} from '../../../packages/claude-plugin/hooks/private-dir.mjs';
 
 export type MapFile = {path: string; uses: string[]; fixes: number; changes: number; risk?: 'often' | 'sometimes'};
 export type ProjectMap = {files: MapFile[]; left: number; hasGit: boolean};
@@ -145,7 +146,7 @@ export async function why(root: string, path: string, line: number, text: string
   const wanted = text.trim().slice(0, 200);
   if (wanted.length > 2) {
     try {
-      const rows = readFileSync(join(root, '.crewsync', 'why.jsonl'), 'utf8').trimEnd().split('\n');
+      const rows = readFileSync(join(privateDir(root), 'why.jsonl'), 'utf8').trimEnd().split('\n');
       for (let i = rows.length - 1; i >= 0; i--) {
         if (!rows[i].includes(JSON.stringify(path))) continue;
         const r = JSON.parse(rows[i]) as {at: number; path: string; ask: string | null; lines: string[]};

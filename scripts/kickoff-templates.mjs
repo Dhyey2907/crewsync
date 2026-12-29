@@ -2,6 +2,7 @@
 // answer; NO_AI=1 skips it). Needs a real relay at CREWSYNC_RELAY. Run where Playwright is installed.
 import {_electron as electron} from 'playwright';
 import {mkdirSync, readFileSync, rmSync} from 'node:fs';
+import {priv} from './private.mjs';
 const ROOT = process.env.CREWSYNC_ROOT ?? 'C:/dev/crewsync';
 const T = `${ROOT}/test-folders/kickoff`;
 const EV = `${ROOT}/test-folders/evidence`;
@@ -29,7 +30,7 @@ try {
   await win.screenshot({path: `${EV}/g7-create-template.png`});
   await btn('Create a room').click();
   await win.getByText('Pick what goes to the room').waitFor({timeout: 20000});
-  const room = JSON.parse(readFileSync(`${T}/project/.crewsync/room.json`, 'utf8'));
+  const room = JSON.parse(readFileSync(`${priv(`${T}/project`)}/room.json`, 'utf8'));
   const me = JSON.parse(readFileSync(`${T}/home/identity.json`, 'utf8')).id;
   const state = () => fetch(`${room.relay}/rooms/${room.roomId}/state?member=${me}`).then(r => r.json());
   let s = await state();

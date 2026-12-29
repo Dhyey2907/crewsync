@@ -2,11 +2,12 @@
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import type {RoomState} from '@crewsync/shared';
+import {privateDir} from '../../claude-plugin/hooks/private-dir.mjs';
 
 /** The person's own switches, read fresh: they can change while the AI runs. */
 function switches(project: string): {followRules?: boolean; guardProtected?: boolean} {
   try {
-    return JSON.parse(readFileSync(join(project, '.crewsync', 'room.json'), 'utf8'));
+    return JSON.parse(readFileSync(join(privateDir(project), 'room.json'), 'utf8'));
   } catch {
     return {};
   }

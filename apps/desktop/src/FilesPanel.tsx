@@ -5,6 +5,7 @@ import {VStack, HStack} from '@astryxdesign/core/Layout';
 import {Text} from '@astryxdesign/core/Text';
 import {Button} from '@astryxdesign/core/Button';
 import {Badge} from '@astryxdesign/core/Badge';
+import {Banner} from '@astryxdesign/core/Banner';
 import {Switch} from '@astryxdesign/core/Switch';
 import {List, ListItem} from '@astryxdesign/core/List';
 import {Divider} from '@astryxdesign/core/Divider';
@@ -31,6 +32,8 @@ export function useFiles() {
   return {view, refresh};
 }
 
+const HOW_TO_FIX = 'Put keys and passwords in .env and read them from there, then save the file again.';
+
 const when = (t: number) => new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
 
 export default function FilesPanel(props: {view: FilesView; refresh: () => void; state: RoomState | null; inRoom: boolean; onChanged: () => void}) {
@@ -39,6 +42,8 @@ export default function FilesPanel(props: {view: FilesView; refresh: () => void;
   const ready = view.inbox.filter(e => e.status === 'ready');
   const conflicts = view.inbox.filter(e => e.status === 'conflict');
   const [showHeld, setShowHeld] = useState(false);
+  const missing = view.heldBack.filter(h => h.isSurprise);
+  const usual = view.heldBack.filter(h => !h.isSurprise);
   const [review, setReview] = useState<{id: string; path: string; from: string; patch: string; binary: boolean; isNew: boolean} | null>(null);
   const openReview = (id: string) => void window.crewsync.files.review(id).then(r => r && setReview({id, ...r}));
   const act = (p: Promise<unknown>) => void p.then(props.refresh);
@@ -163,16 +168,32 @@ export default function FilesPanel(props: {view: FilesView; refresh: () => void;
         )}
       </Dialog>
 
+      {missing.length > 0 && (
+        <Banner
+          status="warning"
+          title={missing.length === 1 ? "Your crew doesn't have this file" : `Your crew doesn't have these ${missing.length} files`}
+          description={
+            <VStack gap={1}>
+              {missing.slice(0, 8).map(h => (
+                <Text key={h.path}>{`${h.path}: ${h.why}`}</Text>
+              ))}
+              {missing.length > 8 && <Text>{`and ${missing.length - 8} more`}</Text>}
+              <Text color="secondary">{HOW_TO_FIX}</Text>
+            </VStack>
+          }
+        />
+      )}
+
       <Divider />
       <HStack gap={2} vAlign="center">
         <Text type="label" color="secondary">
-          Not shared ({view.heldBack.length})
+          Never shared ({usual.length})
         </Text>
-        {view.heldBack.length > 0 && <Button label={showHeld ? 'Hide' : 'Show'} size="sm" variant="ghost" onClick={() => setShowHeld(x => !x)} />}
+        {usual.length > 0 && <Button label={showHeld ? 'Hide' : 'Show'} size="sm" variant="ghost" onClick={() => setShowHeld(x => !x)} />}
       </HStack>
       {showHeld && (
         <List density="compact">
-          {view.heldBack.map(h => (
+          {usual.map(h => (
             <ListItem key={h.path} label={<Text type="code">{h.path}</Text>} description={<Text type="supporting" color="secondary">{h.why}</Text>} />
           ))}
         </List>
@@ -197,6 +218,30 @@ export default function FilesPanel(props: {view: FilesView; refresh: () => void;
         </List>
       )}
     </VStack>
+  );
+}
+
+const seen = new Set<string>(); // "Got it" was pressed for these saves
+
+/** One line on the Room tab when a file you saved did not go to your crew. */
+export function HeldNotice({view, onOpen}: {view: FilesView; onOpen: () => void}) {
+  const [, redraw] = useState(0);
+  const news = view.heldBack.filter(h => h.isSurprise && h.at && !seen.has(`${h.path} ${h.at}`));
+  if (!view.enabled || !news.length) return null;
+  return (
+    <HStack gap={3} vAlign="center" wrap="wrap" paddingInline={4} paddingBlockStart={3}>
+      <Text>{news.length === 1 ? `${news[0].path} did not go to your crew: it ${news[0].why.replace(/^over/, 'is over')}.` : `${news.length} files you saved did not go to your crew.`}</Text>
+      <Button label="See why" size="sm" variant="primary" onClick={onOpen} />
+      <Button
+        label="Got it"
+        size="sm"
+        variant="ghost"
+        onClick={() => {
+          for (const h of news) seen.add(`${h.path} ${h.at}`);
+          redraw(n => n + 1);
+        }}
+      />
+    </HStack>
   );
 }
 

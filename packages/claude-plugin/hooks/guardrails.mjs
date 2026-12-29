@@ -5,6 +5,7 @@ import {homedir} from 'node:os';
 import {basename, dirname, isAbsolute, join, relative, resolve} from 'node:path';
 import {send, toProjectPath} from './room.mjs';
 import {shellWrites} from './shell-writes.mjs';
+import {privateDir} from './private-dir.mjs';
 
 const readJson = file => {
   try {
@@ -16,7 +17,7 @@ const readJson = file => {
 
 /** This person's own switches. */
 export function guardSettings(project) {
-  const r = readJson(join(project, '.crewsync', 'room.json')) ?? {};
+  const r = readJson(join(privateDir(project), 'room.json')) ?? {};
   return {
     followRules: r.followRules !== false,
     rulesSeen: Number(r.rulesSeen) || 0,
@@ -46,7 +47,7 @@ export function rulesText(state, settings) {
 
 // ---------- protected folders ----------
 
-const cacheFile = project => join(project, '.crewsync', 'guardrails.json');
+const cacheFile = project => join(privateDir(project), 'guardrails.json');
 
 /** Keep what is protected on this laptop, so it still holds when the room can't be reached. */
 function remember(project, state, me) {
@@ -61,7 +62,7 @@ function remember(project, state, me) {
     if (!next.protected.length) return; // nothing to keep yet
   }
   try {
-    mkdirSync(join(project, '.crewsync'), {recursive: true});
+    mkdirSync(privateDir(project), {recursive: true});
     writeFileSync(cacheFile(project), text);
   } catch {
     // can't write here: the live list still works
@@ -87,9 +88,19 @@ function realPath(abs) {
 }
 
 /** The project-relative ways to name a file: as written, and where it really is. */
+/** CrewSync's own files for this project go by the names they had inside it: .crewsync/room.json. */
+function ownName(project, abs) {
+  for (const dir of [privateDir(project), realPath(privateDir(project))]) {
+    const rel = relative(dir, abs).replace(/\\/g, '/');
+    if (!rel) return '.crewsync';
+    if (!rel.startsWith('..') && !isAbsolute(rel)) return `.crewsync/${rel}`;
+  }
+  return null;
+}
+
 export function namesOf(project, file) {
   const abs = isAbsolute(file) ? file : resolve(project, file);
-  return [...new Set([toProjectPath(project, abs), toProjectPath(realPath(project), realPath(abs))].filter(Boolean))];
+  return [...new Set([toProjectPath(project, abs), toProjectPath(realPath(project), realPath(abs)), ownName(project, abs), ownName(project, realPath(abs))].filter(Boolean))];
 }
 
 // The person's switches, what is protected, and the time machine's saved present.
@@ -98,7 +109,7 @@ const ownSettings =
   "CrewSync: these are the person's own CrewSync settings, so this change was stopped. Do not work around it. If they want a switch changed, they do it in the CrewSync window.";
 
 const rewound = project => {
-  const away = readJson(join(project, '.crewsync', 'time', 'away.json'));
+  const away = readJson(join(privateDir(project), 'time', 'away.json'));
   return away
     ? `CrewSync: this project is rewound to how it was at ${new Date(away.to).toLocaleString()}, so nothing should be changed now. Tell the person to press "Come back to now" in CrewSync first.`
     : null;
@@ -169,7 +180,7 @@ export function shellHits({project, cwd, command, isPowerShell, entries, trees =
     }
   }
   for (const c of code) {
-    const text = c.replace(/\\+/g, '/').toLowerCase();
+    const text = c.replace(/\\+/g, '/').toLowerCase().replaceAll(privateDir(project).replace(/\\/g, '/').toLowerCase(), '.crewsync');
     for (const e of entries) {
       const at = norm(e).replace(/[.*+?^${}()|[\]]/g, '\\$&');
       if (new RegExp(`(^|[^\\w.-])${at}(?=[/"'\`\\s),]|$)`).test(text)) hits.add(e);

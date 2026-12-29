@@ -1,7 +1,8 @@
 // Keeps one live connection to the relay so the room sees this person as online,
 // and holds the latest room state for the MCP tools to read.
 import {PROTOCOL_VERSION, systemOf, type ClientMessage, type RoomState, type ServerMessage} from '@crewsync/shared';
-import {crewsyncHome, type Identity, type RoomConfig} from './config';
+import {crewsyncHome, projectDir, type Identity, type RoomConfig} from './config';
+import {holdsProjectSecret} from './env-file';
 import {memberKey} from './member-key';
 
 export class RelayClient {
@@ -66,12 +67,21 @@ export class RelayClient {
     });
   }
 
+  /** A value from the project's own .env file never goes to the room, whatever tool it came through. */
+  private refused(msg: ClientMessage): boolean {
+    if (msg.type === 'hello' || !holdsProjectSecret(JSON.stringify(msg), projectDir())) return false;
+    this.lastError = "Not sent: it contains a value from this project's .env file. Say it without the value.";
+    return true;
+  }
+
   send(msg: ClientMessage) {
+    if (this.refused(msg)) return;
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
   }
 
   /** Send and wait for the first reply that `match` accepts. */
   request<T extends ServerMessage>(msg: ClientMessage, match: (m: ServerMessage) => m is T, timeoutMs = 5000): Promise<T> {
+    if (this.refused(msg)) return Promise.reject(new Error(this.lastError!));
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('The relay did not answer in time')), timeoutMs);
       this.waiters.push(m => {

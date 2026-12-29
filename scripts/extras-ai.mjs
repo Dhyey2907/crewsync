@@ -6,6 +6,7 @@ import {createRequire} from 'node:module';
 import {delimiter} from 'node:path';
 import {chromium} from 'playwright';
 import {btn, check, createRoom, EV, finish, id, invite, join, makeApp, open, P, ROOT, roomOf, toAi, until, wait} from './_g2-common.mjs';
+import {priv} from './private.mjs';
 const BIN = `${ROOT}/test-folders/layout-bin`;
 mkdirSync(BIN, {recursive: true});
 writeFileSync(`${BIN}/fake.mjs`, `import {appendFileSync} from 'node:fs';
@@ -127,7 +128,7 @@ await shot(ana, 'practice');
 await ana.win.getByRole('dialog').getByRole('button', {name: 'Close', exact: true}).last().click();
 await btn(ana, 'Accept 1').click();
 check('Accepting puts it in the project', await until(() => existsSync(`${P('ana')}/idea.txt`)));
-check('The copy has no secrets and no room', !existsSync(`${copyOf()}/.env`) && !existsSync(`${copyOf()}/.crewsync`));
+check('The copy has no secrets and no room', !existsSync(`${copyOf()}/.env`) && !existsSync(`${priv(copyOf())}`));
 
 // ---- the phone ----
 const settings = async (w, page, section) => { await btn(w, page).click(); const s = w.win.getByRole('button', {name: new RegExp(`^${section}`)}); if ((await s.getAttribute('aria-expanded')) !== 'true') await s.click(); };

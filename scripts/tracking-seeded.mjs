@@ -4,6 +4,7 @@ import {_electron as electron} from 'playwright';
 import {spawn} from 'node:child_process';
 import {mkdirSync, rmSync, writeFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
+import {priv} from './private.mjs';
 const ROOT = process.env.CREWSYNC_ROOT ?? 'C:/dev/crewsync';
 const PORT = 8897;
 const RELAY = `http://127.0.0.1:${PORT}`;
@@ -46,9 +47,9 @@ const state = {
 rmSync(T, {recursive: true, force: true});
 mkdirSync(EV, {recursive: true});
 for (const who of ['ana', 'cat']) {
-  mkdirSync(`${T}/${who}/project/.crewsync`, {recursive: true});
-  mkdirSync(`${T}/${who}/home`, {recursive: true});
-  writeFileSync(`${T}/${who}/project/.crewsync/room.json`, JSON.stringify({relay: RELAY, roomId: state.roomId, sharing: true}));
+  for (const d of ['home', 'project']) mkdirSync(`${T}/${who}/${d}`, {recursive: true});
+  mkdirSync(`${priv(`${T}/${who}/project`)}`, {recursive: true});
+  writeFileSync(`${priv(`${T}/${who}/project`)}/room.json`, JSON.stringify({relay: RELAY, roomId: state.roomId, sharing: true}));
   writeFileSync(`${T}/${who}/home/identity.json`, JSON.stringify({id: who, name: state.members.find(m => m.id === who).name, agent: 'claude-code'}));
 }
 writeFileSync(`${T}/seed.json`, JSON.stringify(state));

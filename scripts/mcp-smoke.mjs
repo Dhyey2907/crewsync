@@ -4,14 +4,15 @@ import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 import {mkdirSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
+import {outsideDir} from '../packages/claude-plugin/hooks/private-dir.mjs';
 
 const relay = process.argv[2] ?? 'http://127.0.0.1:8787';
 const base = resolve('test-folders', `mcp-smoke-${Date.now().toString(36)}`);
 const project = join(base, 'project');
 const home = join(base, 'home');
-mkdirSync(join(project, '.crewsync'), {recursive: true});
+mkdirSync(outsideDir(project, home), {recursive: true});
 mkdirSync(home, {recursive: true});
-writeFileSync(join(project, '.crewsync', 'room.json'), JSON.stringify({relay, roomId: 'smoke-room', sharing: true}));
+writeFileSync(join(outsideDir(project, home), 'room.json'), JSON.stringify({relay, roomId: 'smoke-room', sharing: true}));
 writeFileSync(join(home, 'identity.json'), JSON.stringify({id: 'smoke-tester', name: 'Smoke Tester', agent: 'claude-code'}));
 
 const transport = new StdioClientTransport({

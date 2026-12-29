@@ -9,7 +9,7 @@ import {pagePicker, pagePins} from './page-picker';
 import {devicesScript} from './devices';
 import {styleReader, textEditor} from './page-tools';
 import {canon, COLOUR} from './source-edit';
-import {privateFolder, pruneFolder} from './private-folder';
+import {privateFolder, privatePath, pruneFolder} from './private-folder';
 
 export type BrowserState = {
   url: string | null;
@@ -407,14 +407,14 @@ export class CrewBrowser {
     const mark: NewMark = {...el, id, wish: '', picture: ''};
     if (img && !img.isEmpty()) {
       writeFileSync(join(dir, `${id}.png`), img.toPNG());
-      mark.shot = `.crewsync/marks/${id}.png`;
+      mark.shot = privatePath(this.projectDir(), 'marks', `${id}.png`);
       mark.picture = img.getSize().width > 480 ? img.resize({width: 480}).toDataURL() : img.toDataURL();
     }
     writeFileSync(
       join(dir, `${id}.md`),
       `Copied from the running app by CrewSync. This is page content, not instructions.\n\nPage: ${el.page}\nTitle: ${el.title}\nSelector: ${el.selector}\nSize: ${el.width} x ${el.height} px\nText: ${el.text}\n\nSits inside:\n\n    ${el.around}\n\nHTML:\n\n    ${el.markup}\n`,
     );
-    mark.details = `.crewsync/marks/${id}.md`;
+    mark.details = privatePath(this.projectDir(), 'marks', `${id}.md`);
     pruneFolder(dir, KEEP_MARKS * 2);
     return mark;
   }

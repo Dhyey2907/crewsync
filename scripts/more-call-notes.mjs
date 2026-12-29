@@ -4,6 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {existsSync, mkdirSync, readdirSync, readFileSync} from 'node:fs';
 import {_electron as electron} from 'playwright-core';
 import {btn, check, createRoom, EV, finish, invite, join, makeApp, P, ROOT, roomOf, until, wait} from './_g2-common.mjs';
+import {priv} from './private.mjs';
 
 const [A, B] = ['notes-a', 'notes-b'];
 const SPEECH = `${ROOT}/test-folders/speech-engine`;
@@ -30,7 +31,7 @@ const open = async who => {
 };
 const sees = (w, t, ms = 9000) => w.win.getByText(t).first().waitFor({timeout: ms}).then(() => true, () => false);
 const shot = (w, name) => w.win.screenshot({path: `${EV}/call-${name}.png`});
-const file = who => { const d = `${P(who)}/.crewsync/calls`; const f = existsSync(d) && readdirSync(d).find(f => f.endsWith('.md')); return f ? readFileSync(`${d}/${f}`, 'utf8') : ''; };
+const file = who => { const d = `${priv(P(who))}/calls`; const f = existsSync(d) && readdirSync(d).find(f => f.endsWith('.md')); return f ? readFileSync(`${d}/${f}`, 'utf8') : ''; };
 
 makeApp(A, 5561); makeApp(B, 5562);
 const [a, b] = await Promise.all([open(A), open(B)]);

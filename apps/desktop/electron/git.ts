@@ -5,11 +5,11 @@
 //   person staged themselves: only the ticked files go in, as they are on disk.
 // - Refuses .env and key files, .crewsync/, files with a recognisable key in them and files over 100 MB;
 //   asks first about anything that only might be one of those.
-import {existsSync, lstatSync, readFileSync} from 'node:fs';
+import {existsSync, lstatSync, readFileSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {createTwoFilesPatch} from 'diff';
 import {looksSecret} from '@crewsync/shared';
-import {SECRET_FILE} from './files';
+import {EXAMPLE_ENV, SECRET_FILE} from './files';
 import {findProgram, plainOutput, run, type RunResult} from './programs';
 
 export type ChangedFile = {
@@ -50,8 +50,10 @@ const MAX_FILES = 1000;
 const WARN_BYTES = 5_000_000;
 const REFUSE_BYTES = 100_000_000; // GitHub refuses files over 100 MB
 const LONG = 10 * 60_000; // hooks and pushes can take a while
-const EXAMPLE_ENV = /(^|\/)\.env\.(example|sample|template|dist)$/i;
 const OFTEN_SECRET = /(^|\/)(\.npmrc|\.netrc|_netrc|\.pgpass|\.htpasswd|credentials(\.json)?|service-account[^/]*\.json|secrets?\.(json|ya?ml|toml))$/i;
+
+/** What a new repository leaves out when the project has no .gitignore of its own. */
+const FIRST_IGNORE = '# Secrets stay on your laptop\n.env\n.env.*\n!.env.example\n\n# CrewSync settings for this laptop\n.crewsync/\n\nnode_modules/\n';
 
 const empty = (state: GitView['state'], message: string): GitView => ({state, message, branch: '', files: [], more: 0, unpushed: null, behind: 0, push: null});
 
@@ -106,7 +108,19 @@ export class Git {
     if (prefix && (await this.git(['check-ignore', '-q', '--', prefix.replace(/\/$/, '')], {cwd: root})).code === 0) return this.noRepo();
     return {root: resolve(root), prefix, gitDir};
   }
-  private noRepo = () => empty('no-repo', 'This project isn\'t a Git repository yet. To start one, run "git init" in your terminal.');
+  private noRepo = () => empty('no-repo', "This project isn't a Git repository yet.");
+
+  /** Makes the project folder a repository. Only from a button, and only where there is none yet. */
+  async init(): Promise<{ok: boolean; error?: string}> {
+    const w = await this.where();
+    if (!('state' in w)) return {ok: false, error: 'This project already is a Git repository.'};
+    if (w.state !== 'no-repo') return {ok: false, error: w.message};
+    // Written first, so a "git add ." right after can't pick up the .env file.
+    const ignore = join(this.project, '.gitignore');
+    if (!existsSync(ignore)) writeFileSync(ignore, FIRST_IGNORE);
+    const r = await this.git(['-c', 'init.defaultBranch=main', 'init'], {isWrite: true});
+    return r.code === 0 ? {ok: true} : {ok: false, error: plainOutput(r.err, 400) || 'Git could not make the repository.'};
+  }
 
   private stamp(root: string, path: string): {stamp: string; size: number; isFile: boolean} {
     try {

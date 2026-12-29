@@ -1,6 +1,7 @@
 // Proof for pictures in chat: two real windows and a third, no AI. The clipboard of this laptop is never touched.
 import {existsSync, readdirSync, rmSync} from 'node:fs';
 import {btn, check, createRoom, finish, inPage, invite, join, makeApp, open, P, roomOf, shoot, until, wait} from './_g2-common.mjs';
+import {priv} from './private.mjs';
 makeApp('g2-ana', 5422);
 makeApp('g2-ben', 5423);
 makeApp('g2-cat', 5424);
@@ -10,7 +11,7 @@ const ben = await open('g2-ben');
 await join(ben, 'Ben (test)', await invite(ana));
 const cat = await open('g2-cat');
 await join(cat, 'Cat (test)', await invite(ana));
-const pics = who => (existsSync(`${P(who)}/.crewsync/pictures`) ? readdirSync(`${P(who)}/.crewsync/pictures`).filter(f => f !== '.gitignore') : []);
+const pics = who => (existsSync(`${priv(P(who))}/pictures`) ? readdirSync(`${priv(P(who))}/pictures`).filter(f => f !== '.gitignore') : []);
 const sees = (w, alt) => until(() => w.win.locator(`img[alt="${alt}"]`).first().evaluate(i => i.naturalWidth > 0));
 
 await btn(ana, 'Browser').click();
@@ -87,7 +88,7 @@ check('Cat neither sees nor has it', !(await cat.win.getByText('Only for you').c
 
 // Away: Cat loses the picture and Ana is gone; Ben still has it.
 await cat.app.close();
-rmSync(`${P('g2-cat')}/.crewsync/pictures`, {recursive: true});
+rmSync(`${priv(P('g2-cat'))}/pictures`, {recursive: true});
 await ana.app.close();
 await wait(1500);
 const cat2 = await open('g2-cat');

@@ -5,6 +5,7 @@ import {existsSync, mkdirSync, readFileSync, renameSync, writeFileSync} from 'no
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {findProject} from './room.mjs';
+import {privateDir} from './private-dir.mjs';
 
 let raw = '';
 for await (const c of process.stdin) raw += c;
@@ -20,7 +21,7 @@ const five = one(input.rate_limits?.five_hour);
 const week = one(input.rate_limits?.seven_day);
 if (project && (five || week)) {
   try {
-    const dir = join(project, '.crewsync');
+    const dir = privateDir(project);
     mkdirSync(dir, {recursive: true});
     const tmp = join(dir, `limit.json.${process.pid}.tmp`);
     writeFileSync(tmp, JSON.stringify({five, week, at: Date.now()}));

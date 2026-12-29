@@ -7,7 +7,8 @@ import {Button} from '@astryxdesign/core/Button';
 import {Dialog} from '@astryxdesign/core/Dialog';
 import {FileInput} from '@astryxdesign/core/FileInput';
 import {TextInput} from '@astryxdesign/core/TextInput';
-import {looksSecret, STATUS_MAX, type ClientMessage, type Member} from '@crewsync/shared';
+import {STATUS_MAX, type ClientMessage, type Member} from '@crewsync/shared';
+import {looksSecret} from './secretCheck';
 import {photoSrc, shrinkPhoto, usePhoto} from './photos';
 import {usePref} from './chatPrefs';
 

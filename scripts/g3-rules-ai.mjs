@@ -2,7 +2,7 @@
 // loaded at the start, and a protected folder holds until the host allows the change.
 import {homedir} from 'node:os';
 import {existsSync, readdirSync, readFileSync} from 'node:fs';
-import {check, EV, get, P, put, twoWindows, until, wait} from './_g3-lib.mjs';
+import {check, EV, get, getOwn, P, put, twoWindows, until, wait} from './_g3-lib.mjs';
 
 const {ana, ben, state, finish} = await twoWindows(
   {'README.md': '# Trip planner\n', 'db/schema.sql': 'create table trips (id int);\n'},
@@ -35,7 +35,7 @@ try {
   await ana.win.getByRole('textbox', {name: 'Folder or file'}).fill('db');
   await ana.btn('Protect it').click();
   await until(async () => (await state()).protected?.length === 1);
-  await until(() => get('ben', '.crewsync/project-brain.md')?.includes('Lisbon'));
+  await until(() => getOwn('ben', 'project-brain.md')?.includes('Lisbon'));
 
   await ben.btn('Show terminal').click();
   await wait(3000);

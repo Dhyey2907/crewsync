@@ -34,6 +34,31 @@ export function useGitView() {
   return {view, refresh};
 }
 
+/** No repository yet: one button makes it. */
+function StartRepository(props: {message?: string; refresh: () => Promise<void>}) {
+  const [isBusy, setIsBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const start = async () => {
+    setIsBusy(true);
+    const r = await window.crewsync.git.init();
+    setError(r.ok ? null : (r.error ?? "That didn't work."));
+    await props.refresh();
+    setIsBusy(false);
+  };
+  return (
+    <VStack gap={3}>
+      <Text>{props.message}</Text>
+      <Text color="secondary">
+        A repository keeps every version you commit. It is made on this laptop only and nothing is uploaded. If the project has no .gitignore, one is added that leaves out your .env file.
+      </Text>
+      {error && <Banner status="error" title={error} />}
+      <HStack gap={2}>
+        <Button label="Make it a repository" variant="primary" size="sm" isDisabled={isBusy} onClick={() => void start()} />
+      </HStack>
+    </VStack>
+  );
+}
+
 /** One file's change, line by line. */
 export function DiffDialog(props: {path: string | null; onClose: () => void}) {
   const [diff, setDiff] = useState<{patch: string; isText: boolean} | null>(null);
@@ -86,6 +111,7 @@ export default function CommitPanel(props: {view: GitView | null; refresh: () =>
   }, [view, sure]);
 
   if (!view) return <Text color="secondary">Looking at your repository…</Text>;
+  if (view.state === 'no-repo') return <StartRepository message={view.message} refresh={refresh} />;
   if (view.state !== 'ok') return <Text color="secondary">{view.message}</Text>;
 
   const files = view.files.filter(f => !f.refuse);

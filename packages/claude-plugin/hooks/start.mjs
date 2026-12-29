@@ -4,6 +4,7 @@ import {join} from 'node:path';
 import {brainText} from './brain.mjs';
 import {guardSettings} from './guardrails.mjs';
 import {findProject, getState, loadIdentity, loadRoom, readStdin} from './room.mjs';
+import {privateDir} from './private-dir.mjs';
 
 const input = await readStdin();
 const project = findProject(input.cwd);
@@ -24,7 +25,7 @@ if (state) text = brainText(state.notes, state.members);
 else {
   // The copy CrewSync kept last is better than nothing.
   try {
-    text = readFileSync(join(project, '.crewsync', 'project-brain.md'), 'utf8');
+    text = readFileSync(join(privateDir(project), 'project-brain.md'), 'utf8');
   } catch {
     // none yet
   }

@@ -2,6 +2,7 @@
 // (the MCP server, the Claude Code hooks and the desktop app).
 // Two people first, but nothing here assumes only two.
 
+import {hasNamedSecret, SECRET_NAME} from './secrets';
 import {AI_RECEIPTS, type AiReceipt} from './aiMessages';
 import type {BridgeNotice, BridgeService} from './bridge';
 import {parseReact, type Reactions, type ReactMessage} from './chat';
@@ -484,9 +485,6 @@ export function parseClientMessage(raw: string): ClientMessage | null {
   }
 }
 
-/** Names that say a secret follows: also inside longer ones, such as DB_PASSWORD or $env:API_KEY. */
-export const SECRET_NAME = '(?:password|passwd|passphrase|pwd|secret|(?<![a-z])pass|api[_-]?key|access[_-]?key|private[_-]?key|token)';
-
 /**
  * Catches text that looks like a key, token or password before it is shared.
  * Not perfect: a guard against accidents, not a security boundary.
@@ -503,10 +501,9 @@ export function looksSecret(text: string): string | null {
     [/\bgithub_pat_\w{20,}/, 'a GitHub token'],
     [/\bBearer [A-Za-z0-9._~+/=-]{16,}/i, 'a login token'],
     [/:\/\/[^\s/:@]*:[^\s/@]{3,}@/, 'a password in a web address'],
-    [new RegExp(SECRET_NAME + String.raw`["'\`]?\s*(?:=>|:=|[:=])\s*\S{6,}`, 'i'), 'a password or key'],
   ];
   for (const [re, what] of checks) if (re.test(text)) return what;
-  return null;
+  return hasNamedSecret(text) ? 'a password or key' : null;
 }
 
 /**

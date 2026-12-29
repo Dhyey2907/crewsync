@@ -3,6 +3,7 @@
 import {_electron as electron} from 'playwright';
 import {createServer} from 'node:http';
 import {existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync} from 'node:fs';
+import {priv} from './private.mjs';
 const ROOT = process.env.CREWSYNC_ROOT ?? 'C:/dev/crewsync';
 const RELAY = process.env.CREWSYNC_RELAY ?? 'http://127.0.0.1:8810';
 const EV = `${ROOT}/test-folders/evidence`;
@@ -39,7 +40,7 @@ async function open(who) {
 const btn = (w, name) => w.win.getByRole('button', {name, exact: true});
 const seen = (where, t, ms = 10000) => where.getByText(t).first().waitFor({timeout: ms}).then(() => true, () => false);
 const idOf = who => JSON.parse(readFileSync(`${ROOT}/test-folders/${who}/home/identity.json`, 'utf8')).id;
-const roomOf = () => JSON.parse(readFileSync(`${ROOT}/test-folders/ana/project/.crewsync/room.json`, 'utf8')).roomId;
+const roomOf = () => JSON.parse(readFileSync(`${priv(`${ROOT}/test-folders/ana/project`)}/room.json`, 'utf8')).roomId;
 const send = (who, message) => fetch(`${RELAY}/rooms/${roomOf()}/send`, {method: 'POST', body: JSON.stringify({memberId: idOf(who), message})}).then(r => r.json()).then(r => (r.error && console.log('     relay refused', message.type, r.error), r));
 
 const ana = await open('ana');

@@ -3,7 +3,7 @@ import {cleanLine} from '@crewsync/shared';
 
 export type Limit = {used: number; resets: number | null};
 export type Limits = {five: Limit | null; week: Limit | null; at: number};
-export type Watch = {kind: 'task' | 'file' | 'person'; id: string; label: string; then: string; at: number};
+export type Watch = {kind: 'task' | 'file' | 'person'; id: string; label: string; then: string; at: number; during?: string};
 
 const limit = (v: unknown): Limit | null => {
   const l = v as Limit | null;

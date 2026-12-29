@@ -12,9 +12,11 @@ import {Markdown} from '@astryxdesign/core/Markdown';
 import {Selector} from '@astryxdesign/core/Selector';
 import {TextArea} from '@astryxdesign/core/TextArea';
 import {TextInput} from '@astryxdesign/core/TextInput';
-import {looksSecret, normalizePath, planOf, type AiPlan, type ClientMessage, type RoomState} from '@crewsync/shared';
+import {normalizePath, planOf, type AiPlan, type ClientMessage, type RoomState} from '@crewsync/shared';
+import {looksSecret} from './secretCheck';
 import type {Limits, Watch} from '../electron/left-notes';
 import {useLaptopSettings} from './Look';
+import {isOver, WATCH_FRESH} from './waits';
 
 type Props = {state: RoomState; myId: string; canSend: boolean; send: (m: ClientMessage) => boolean};
 const nameIn = (state: RoomState, id: string | undefined) => state.members.find(m => m.id === id)?.name ?? 'a teammate';
@@ -268,7 +270,13 @@ export function useWatches(state: RoomState | null, myId: string | undefined, is
     localStorage.setItem(store(roomId), JSON.stringify(next));
     setList(next);
   }, [roomId]);
-  const add = useCallback((w: Omit<Watch, 'at'>) => change(l => [...l.filter(o => !(o.kind === w.kind && o.id === w.id && o.then === w.then)), {...w, at: Date.now(), key: crypto.randomUUID()}]), [change]);
+  const now_ = useRef({state, myId});
+  now_.current = {state, myId};
+  const add = useCallback((w: Omit<Watch, 'at'>) => {
+    // With just one task in hand, that is what the waiting is for.
+    const mine = (now_.current.state?.board ?? []).filter(t => t.status === 'doing' && t.owner === now_.current.myId && t.id !== w.id);
+    change(l => [...l.filter(o => !(o.kind === w.kind && o.id === w.id && o.then === w.then)), {...w, at: Date.now(), key: crypto.randomUUID(), ...(mine.length === 1 ? {during: mine[0].id} : {})}]);
+  }, [change]);
   const remove = useCallback((key: string) => change(l => l.filter(w => w.key !== key)), [change]);
   useEffect(() => {
     const off = window.crewsync.limits.onWatch(all => isOn && all.forEach(add));
@@ -286,13 +294,17 @@ export function useWatches(state: RoomState | null, myId: string | undefined, is
   useEffect(() => {
     if (!state || !myId || !isOn) return;
     for (const w of list) {
+      if (isOver(w, state, myId)) {
+        remove(w.key);
+        return;
+      }
       const what = hasHappened(w, state, myId, Date.now());
       if (what === 'no') continue;
       remove(w.key);
       const line = what === 'gone' ? `What you waited for is gone (${w.label})` : `Ready: ${w.label}`;
       popUp('CrewSync', {body: line});
-      if (!w.then) say(line);
-      else void window.crewsync.feedAi('mine', `CrewSync: ${what === 'gone' ? `what you were waiting for will not happen, it was removed from the room: ${oneLine(w.label)}. Tell me, and say what you suggest. You wanted to: ${oneLine(w.then)}` : `${oneLine(w.label)}. You can go on now with: ${oneLine(w.then)}`}`).then(r => say(r.ok ? `${line}. Your AI carries on.` : line));
+      if (!w.then || Date.now() - w.at > WATCH_FRESH) say(line);
+      else void window.crewsync.feedAi('mine', `CrewSync: ${what === 'gone' ? `what you were waiting for will not happen, it was removed from the room: ${oneLine(w.label)}. Tell me, and say what you suggest. You wanted to: ${oneLine(w.then)}` : `${oneLine(w.label)}. You can go on now with: ${oneLine(w.then)}. If that is already done, do nothing and just say so.`}`).then(r => say(r.ok ? `${line}. Your AI carries on.` : line));
       return; // one at a time: the next look has the rest
     }
   }, [state, list, now, isOn]);

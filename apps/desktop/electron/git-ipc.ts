@@ -6,6 +6,7 @@ import {askForMessage, plainMessage} from './commit-message';
 import {Changelog, cleanItems} from './changelog';
 import {registerGitHub} from './github-ipc';
 import {Git, type GitView, type PushPlan} from './git';
+import {privateDir} from '../../../packages/claude-plugin/hooks/private-dir.mjs';
 
 export type GitSettings = {
   commit: boolean; // commit and push from CrewSync
@@ -18,7 +19,7 @@ export type GitSettings = {
 const DEFAULTS: GitSettings = {commit: true, aiMessages: false, shareStatus: false, changelog: true, github: false, repo: ''};
 
 export function registerGit(o: {projectDir: () => string; aiEnv: () => Record<string, string>}) {
-  const file = () => join(o.projectDir(), '.crewsync', 'git.json');
+  const file = () => join(privateDir(o.projectDir()), 'git.json');
   const settings = (): GitSettings => {
     try {
       return existsSync(file()) ? {...DEFAULTS, ...(JSON.parse(readFileSync(file(), 'utf8')) as Partial<GitSettings>)} : DEFAULTS;
@@ -49,12 +50,13 @@ export function registerGit(o: {projectDir: () => string; aiEnv: () => Record<st
     const next = settings();
     const copy = {...next};
     for (const k of Object.keys(DEFAULTS) as Array<keyof GitSettings>) if (typeof change?.[k] === typeof DEFAULTS[k]) Object.assign(copy, {[k]: change[k]});
-    mkdirSync(join(o.projectDir(), '.crewsync'), {recursive: true});
+    mkdirSync(privateDir(o.projectDir()), {recursive: true});
     writeFileSync(file(), JSON.stringify(copy, null, 2));
     return copy;
   });
 
   ipcMain.handle('crewsync:git-view', () => (looking ??= repo().view().finally(() => (looking = null))));
+  ipcMain.handle('crewsync:git-init', () => (settings().commit ? write(() => repo().init()) : off));
   ipcMain.handle('crewsync:git-counts', async () => {
     const v = await repo().view(true);
     return v.state === 'ok' ? {branch: v.branch, changed: v.files.filter(f => !f.refuse || f.kind === 'conflict').length + v.more, unpushed: v.unpushed} : null;

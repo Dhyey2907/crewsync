@@ -10,7 +10,8 @@ import {Selector} from '@astryxdesign/core/Selector';
 import {CheckboxInput} from '@astryxdesign/core/CheckboxInput';
 import {Dialog} from '@astryxdesign/core/Dialog';
 import {Divider} from '@astryxdesign/core/Divider';
-import {looksSecret, scorecard, type ClientMessage, type RoomState} from '@crewsync/shared';
+import {scorecard, type ClientMessage, type RoomState} from '@crewsync/shared';
+import {looksSecret} from './secretCheck';
 import {useLaptopSettings} from './Look';
 import {matchPerson, partMessages, type Part} from './split-parts';
 

@@ -10,6 +10,7 @@ import {join, resolve} from 'node:path';
 import {guardSettings} from './guardrails.mjs';
 import {findProject, forGemini, loadRoom, readStdin, toProjectPath} from './room.mjs';
 import {shellWrites} from './shell-writes.mjs';
+import {privateDir} from './private-dir.mjs';
 
 const MAX_BYTES = 2_000_000;
 const MAX_FILES = 50;
@@ -20,7 +21,7 @@ const input = await readStdin();
 const project = findProject(input.cwd);
 if (!project || !loadRoom(project) || !guardSettings(project).undo) process.exit(0);
 
-const dir = join(project, '.crewsync', 'undo');
+const dir = join(privateDir(project), 'undo');
 const at = (...p) => join(dir, ...p);
 const sha = b => createHash('sha256').update(b).digest('hex');
 const safe = s => String(s ?? '').replace(/[^\w-]/g, '').slice(-60);

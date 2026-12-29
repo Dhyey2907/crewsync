@@ -3,6 +3,7 @@ import {createRequire} from 'node:module';
 import {delimiter} from 'node:path';
 import {_electron as electron} from 'playwright';
 import {mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {priv} from './private.mjs';
 export const ROOT = process.env.CREWSYNC_ROOT ?? 'C:/dev/crewsync';
 export const EV = `${ROOT}/test-folders/evidence`;
 export const P = who => `${ROOT}/test-folders/${who}/project`;
@@ -88,7 +89,7 @@ export async function join(w, name, code) {
   await w.win.getByText('Connected', {exact: true}).waitFor({timeout: 20000});
 }
 export function roomOf(who) {
-  const room = JSON.parse(readFileSync(`${P(who)}/.crewsync/room.json`, 'utf8'));
+  const room = JSON.parse(readFileSync(`${priv(P(who))}/room.json`, 'utf8'));
   return {
     state: () => fetch(`${room.relay}/rooms/${room.roomId}/state?member=${id(who)}`).then(r => r.json()),
     post: message => fetch(`${room.relay}/rooms/${room.roomId}/send`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({memberId: id(who), message})}),

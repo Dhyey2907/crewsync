@@ -38,6 +38,20 @@ check('Ana waits for a file herself', await sees(ana, 'Until public/style.css is
 await shot(ana, 'waiting');
 await rb.post({type: 'release', paths: ['public/style.css']});
 check('Free: her AI goes on', await until(() => /LINE .*public\/style\.css is free.*make the buttons round/.test(typed('ana2')), 15000));
+// The work it was for is over before the file is free: nothing is typed any more.
+await r.post({type: 'board_add', title: 'Round buttons', kind: 'task'});
+const mine = await until(async () => (await r.state()).board.find(t => t.title === 'Round buttons')?.id);
+await r.post({type: 'board_take', id: mine});
+await rb.post({type: 'claim', paths: ['public/old.css'], reason: 'colours', minutes: 5});
+await until(async () => (await r.state()).claims.some(c => c.path === 'public/old.css'));
+await wait(800);
+await tool('ana2', 'watch_for', {file: 'public/old.css', then: 'finish the old buttons'});
+check('Her AI waits for another file', await sees(ana, 'Until public/old.css is free'));
+await r.post({type: 'board_done', id: mine});
+check('Its task is finished: off the list', await until(async () => !(await ana.win.getByText('Until public/old.css is free').count())));
+await rb.post({type: 'release', paths: ['public/old.css']});
+await wait(2500);
+check('and nothing about it is typed', !/finish the old buttons/.test(typed('ana2')));
 await set(ana, {watching: false});
 check('Switched off, the page is gone', await until(async () => !(await ana.win.getByRole('radio', {name: 'Tell me when'}).count())));
 check('and the AI is told so', /switched waiting off/.test(await tool('ana2', 'watch_for', {person: 'Ben', then: 'say hello'})));

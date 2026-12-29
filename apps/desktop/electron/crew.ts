@@ -15,6 +15,7 @@ import {Editor, type Draft} from './editor';
 import {Pair} from './pair';
 import {Replays} from './replay';
 import {ReplayTalk, type RoomNow} from './replay-talk';
+import {privateDir} from '../../../packages/claude-plugin/hooks/private-dir.mjs';
 
 type Options = {
   win: () => BrowserWindow | null;
@@ -241,7 +242,7 @@ export class Crew {
     };
     const roomId = () => {
       try {
-        const file = join(o.projectDir(), '.crewsync', 'room.json');
+        const file = join(privateDir(o.projectDir()), 'room.json');
         return existsSync(file) ? String((JSON.parse(readFileSync(file, 'utf8')) as {roomId: string}).roomId) : null;
       } catch {
         return null;

@@ -2,6 +2,7 @@
 // Run where Playwright is installed.
 import {_electron as electron} from 'playwright';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {priv} from './private.mjs';
 const ROOT = process.env.CREWSYNC_ROOT ?? 'C:/dev/crewsync';
 const EV = `${ROOT}/test-folders/evidence`;
 const P = who => `${ROOT}/test-folders/${who}/project`;
@@ -38,7 +39,7 @@ await btn(ben, 'Join').click();
 await ana.win.getByText('2 of 2 online').waitFor({timeout: 20000});
 
 // Ben's AI claims and edits Trips.tsx (sent the way his hooks would).
-const room = JSON.parse(readFileSync(`${P('ana')}/.crewsync/room.json`, 'utf8'));
+const room = JSON.parse(readFileSync(`${priv(P('ana'))}/room.json`, 'utf8'));
 const post = (who, message) => fetch(`${room.relay}/rooms/${room.roomId}/send`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({memberId: id(who), message})});
 await post('ben', {type: 'claim', paths: ['src/pages/Trips.tsx'], reason: 'trip filters', minutes: 20});
 await post('ben', {type: 'activity', text: 'edited src/pages/Trips.tsx', ai: true});
