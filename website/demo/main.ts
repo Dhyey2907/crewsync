@@ -45,9 +45,42 @@ paint('dark');
 const tell = (message: object) => parent !== window && parent.postMessage({crewsync: message}, location.origin === 'null' ? '*' : location.origin);
 presence.on((who, tags) => tell({who, tags}));
 
+/** On a phone the app's list at the left is a menu that closes once something is picked. */
+function phoneMenu() {
+  const button = document.getElementById('menu')!;
+  const show = (on: boolean) => {
+    document.documentElement.classList.toggle('menu', on);
+    button.setAttribute('aria-expanded', String(on));
+    button.textContent = on ? 'Close' : 'Menu';
+  };
+  button.addEventListener('click', () => show(!document.documentElement.classList.contains('menu')));
+  addEventListener('keydown', e => e.key === 'Escape' && show(false));
+  document.addEventListener(
+    'click',
+    e => {
+      const list = document.querySelector('[role=main]')?.parentElement?.firstElementChild;
+      const row = (e.target as Element).closest<HTMLElement>('button, a');
+      if (!document.documentElement.classList.contains('menu') || !row || !list?.contains(row)) return;
+      const name = row.innerText.trim();
+      if (name.startsWith('More') || row.hasAttribute('aria-haspopup') || row.hasAttribute('aria-expanded')) return;
+      const tools = [...list.querySelectorAll('*')].find(x => !x.children.length && x.textContent === 'Tools');
+      const isTool = !!tools && !/settings$/.test(name) && !!(tools.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING);
+      const pane = document.querySelector<HTMLElement>('[role=main] ~ div:not([role=separator])');
+      const isOpen = !!pane && getComputedStyle(pane).display !== 'none';
+      // A side panel would lie over the page that was picked.
+      if (isOpen && !isTool) pane.querySelector<HTMLElement>('button[aria-label^="Close"]')?.click();
+      show(false);
+    },
+    true,
+  );
+}
+
 if (parent === window) {
   document.documentElement.classList.add('alone');
   document.getElementById('again')?.addEventListener('click', () => location.reload());
+  const note = document.getElementById('note')!;
+  new ResizeObserver(() => document.documentElement.style.setProperty('--strip', `${note.offsetHeight}px`)).observe(note);
+  phoneMenu();
 } else {
   // Inside the site's page, the app may only take the keyboard after someone has clicked in it.
   const focus = HTMLElement.prototype.focus;
