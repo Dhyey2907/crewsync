@@ -4,7 +4,7 @@ import {Text} from '@astryxdesign/core/Text';
 import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {NAV, NAV_NAMES, PAGES, RELEASED, REPO, type PageId} from '../data/site';
 import {Close, Mark, Menu} from './icons';
-import {Roofs} from './Street';
+import {Peek} from './Heads';
 
 export function Header({page}: {page: PageId}) {
   const [isOpen, setIsOpen] = useState(false), menu = useRef<HTMLDialogElement>(null);
@@ -52,16 +52,16 @@ export function Shell({page, children}: {page: PageId; children: ReactNode}) {
   return <><a className="skip" href="#main">Skip to the content</a><main id="main" data-of={page}>{children}</main><Footer /></>;
 }
 
-/** The last thing on most pages: the same street, later that evening. */
+/** The last thing on most pages: the two heads again, waiting for you. */
 export function Finish({title = 'Make a room and send a friend the code'}: {title?: string}) {
   return (
-    <section className="finish night" aria-label="Get CrewSync">
+    <section className="finish band" aria-label="Get CrewSync">
       <div className="wrap finish-in"><h2>{title}</h2><div className="acts"><a className="btn main" href={PAGES.download.file}>Download CrewSync</a><a className="btn" href={PAGES.guide.file}>Read the guide</a></div></div>
-      <Roofs />
+      <Peek />
     </section>
   );
 }
 
 export function PageHead({page, title, children}: {page: PageId; title: ReactNode; children?: ReactNode}) {
-  return <div className="phead night"><Header page={page} /><div className="wrap phead-in"><h1>{title}</h1>{children}</div><Roofs /></div>;
+  return <div className="phead band"><Header page={page} /><div className="wrap phead-in"><h1>{title}</h1>{children}</div><Peek /></div>;
 }

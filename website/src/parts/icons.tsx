@@ -6,5 +6,5 @@ export const Close = () => <Svg d="M6 6l12 12M18 6L6 18" />;
 export const Check = () => <Svg d="M5 12.5l4.5 4.5L19 7.5" />;
 export const Down = () => <Svg d="M12 4v11M7 10.5l5 5 5-5M5 20h14" />;
 export const Copy = () => <Svg d="M9 9h10v11H9zM5 15V4h10" />;
-/** Two windows with the light on. */
-export const Mark = ({size = 24}: {size?: number}) => <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true"><path fill="var(--lamp)" d="M3 3h7v14H3zM14 3h7v14h-7zM1.500 19h10v2h-10zM12.500 19h10v2h-10z" /></svg>;
+/** The logo. It is drawn in scripts/icons.mjs. */
+export const Mark = ({size = 32}: {size?: number}) => <img src="./icon.svg" width={size} height={size} alt="" />;

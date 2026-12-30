@@ -1,4 +1,4 @@
-// The site's own look: an evening street. One lamp colour, which always means that someone is there.
+// The site's own look, in the logo's colours: ink, white and blue.
 import {defineTheme} from '@astryxdesign/core/theme';
 import {neutralTheme} from '@astryxdesign/theme-neutral/built';
 
@@ -7,19 +7,19 @@ export const siteTheme = defineTheme({
   extends: neutralTheme,
   radius: {base: 4, multiplier: 1},
   tokens: {
-    '--color-background-body': ['#F5F7F9', '#10151E'],
-    '--color-background-muted': ['#E9EDF1', '#1D2533'],
-    '--color-background-card': ['#FFFFFF', '#171E2A'],
-    '--color-background-surface': ['#FFFFFF', '#171E2A'],
-    '--color-background-popover': ['#FFFFFF', '#1D2533'],
-    '--color-text-primary': ['#16202E', '#ECEFF4'],
-    '--color-text-secondary': ['#4A5768', '#A5AEBD'],
-    '--color-border': ['#16202E1A', '#ECEFF41A'],
-    '--color-border-emphasized': ['#C3CBD5', '#3A465A'],
-    '--color-border-control': ['#7A8696', '#7A8696'],
-    '--color-accent': ['#16202E', '#F4BE62'],
-    '--color-accent-muted': ['#E9EDF1', '#1D2533'],
-    '--color-on-accent': ['#FFFFFF', '#2A1A0E'],
+    '--color-background-body': ['#F6F7F9', '#121419'],
+    '--color-background-muted': ['#E9EBF0', '#23272F'],
+    '--color-background-card': ['#FFFFFF', '#1C1F26'],
+    '--color-background-surface': ['#FFFFFF', '#1C1F26'],
+    '--color-background-popover': ['#FFFFFF', '#23272F'],
+    '--color-text-primary': ['#1C1F26', '#F1F3F7'],
+    '--color-text-secondary': ['#535965', '#A9AFBC'],
+    '--color-border': ['#1C1F261A', '#F1F3F71A'],
+    '--color-border-emphasized': ['#C5C9D2', '#434957'],
+    '--color-border-control': ['#7C8391', '#7C8391'],
+    '--color-accent': ['#1F5FD6', '#4C8DFF'],
+    '--color-accent-muted': ['#E3ECFF', '#1D2C4A'],
+    '--color-on-accent': ['#FFFFFF', '#0D1424'],
     '--focus-outline-color': 'var(--color-text-primary)',
   },
 });

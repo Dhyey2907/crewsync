@@ -7,14 +7,14 @@ import {Film} from '../parts/Film';
 import {Arrow} from '../parts/icons';
 import {Preview, type PreviewHandle} from '../parts/Preview';
 import {Finish, Header} from '../parts/Shell';
-import {Line, Street, type Tag} from '../parts/Street';
+import {Line, Stage, type Tag} from '../parts/Heads';
 
 const TRY: Array<[string, string, string]> = [
   ['Start Claude Code', 'Your AI', 'Press the button above the terminal. It is a demo session: ask it to round the trip total and it claims the file before it changes anything.'],
   ['Ask for a file Ben has', 'Your AI', 'Tell the demo to make the headings green. Ben has the stylesheet, so it asks Ben and waits.'],
   ['Change the project yourself', 'Files', 'Open a file and edit it, then start the dev server under Browser. The trip planner really runs.'],
   ['Write to Ben', 'Chat', 'Ben is a script here, but the vote, the replies and the reactions work.'],
-  ['Pause sharing', 'Room settings', 'Turn off the first switch and look up at your window. It goes dark, because nothing leaves your laptop any more.'],
+  ['Pause sharing', 'Room settings', 'Turn off the first switch and look at the white head up there, which is you. It ducks, because nothing leaves your laptop any more.'],
 ];
 
 const EVENING: Array<[string, boolean, boolean, string, string]> = [
@@ -32,7 +32,7 @@ const STEPS: Array<[string, string]> = [
   ['Start your AIs', 'Each of you starts your own. They already know who is doing what.'],
 ];
 
-export const Windows = ({a, b}: {a: boolean; b: boolean}) => <span className="wins" role="img" aria-label={a && b ? 'Both are in the room' : a ? 'Only Ana is in the room' : 'Only Ben is in the room'}><i data-on={a || undefined} /><i data-on={b || undefined} /></span>;
+export const Pair = ({a, b}: {a: boolean; b: boolean}) => <span className="pair" role="img" aria-label={a && b ? 'Both are in the room' : a ? 'Only Ana is in the room' : 'Only Ben is in the room'}><i data-on={a || undefined} /><i data-on={b || undefined} /></span>;
 
 export default function Home() {
   const [who, setWho] = useState({ana: true, ben: false}), [tags, setTags] = useState<Tag[]>([]);
@@ -45,16 +45,16 @@ export default function Home() {
   }, []);
   return (
     <>
-      <Street ana={who.ana} ben={who.ben} className="hero">
+      <Stage className="hero">
         <Header page="home" />
         <div className="hero-text">
           <h1>Build one project with your friends, each with your own AI</h1>
           <p>CrewSync puts you, your friends and all your AIs in one room, so two AIs never write over the same file.</p>
           <div className="acts"><a className="btn main" href={PAGES.download.file}>Download CrewSync</a><a className="btn" href={PAGES.tour.file}>Watch the tour</a></div>
         </div>
-        <Line tags={tags} />
+        <Line ana={who.ana} ben={who.ben} tags={tags} />
         <Preview ref={app} onSaid={s => { if (s.who) setWho(s.who); if (s.tags) setTags(s.tags); }} />
-      </Street>
+      </Stage>
 
       <section className="wrap sec">
         <h2>Things to try up there</h2>
@@ -62,8 +62,8 @@ export default function Home() {
       </section>
 
       <section className="wrap sec cols">
-        <div><h2>One evening, two flats</h2><p className="lead">Ana and Ben live across the street from each other and build a trip planner. This is what CrewSync does while they work.</p></div>
-        <ol className="evening">{EVENING.map(([at, a, b, t, d]) => <li key={at}><time>{at}</time><Windows a={a} b={b} /><div><b>{t}</b><p>{d}</p></div></li>)}</ol>
+        <div><h2>One evening, two friends</h2><p className="lead">Ana and Ben are at home, each on their own laptop, and build a trip planner. This is what CrewSync does while they work.</p></div>
+        <ol className="evening">{EVENING.map(([at, a, b, t, d]) => <li key={at}><time>{at}</time><Pair a={a} b={b} /><div><b>{t}</b><p>{d}</p></div></li>)}</ol>
       </section>
 
       <section className="wrap sec cols film-sec">

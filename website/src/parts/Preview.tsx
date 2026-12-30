@@ -1,6 +1,6 @@
-// The app itself, usable, in a frame. It loads once the page is quiet, and tells the street who is in the room.
+// The app itself, usable, in a frame. It loads once the page is quiet, and tells the heads above it who is in the room.
 import {forwardRef, useEffect, useImperativeHandle, useRef, useState} from 'react';
-import type {Tag} from './Street';
+import type {Tag} from './Heads';
 
 export type Said = {who?: {ana: boolean; ben: boolean}; tags?: Tag[]; ready?: boolean};
 export type PreviewHandle = {open: (page: string) => void};

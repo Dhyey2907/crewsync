@@ -474,7 +474,7 @@ export const bridge: CrewsyncApi = {
   serverPort: async () => (isServerUp ? PORT : null),
   onServerUrl: serverUrl.on,
   devScripts: async () => ({scripts: ['dev', 'test', 'build'], usual: 'dev', isInstalled: true}),
-  appSettings: async () => ({...app, version: '0.8.1', installed: true}),
+  appSettings: async () => ({...app, version: '0.8.2', installed: true}),
   setAppSettings: async c => {
     app = {...app, ...c};
   },

@@ -14,17 +14,17 @@
       .alone #root [style*="100vh"], .alone #root > * > * { max-height: calc(100dvh - var(--strip, 44px)); }
       #trip { position: fixed; border: 0; background: #faf7f1; z-index: 1; }
       #trip[hidden], #note { display: none; }
-      .alone #note { display: flex; gap: 8px 20px; align-items: center; padding: 8px 16px; background: #1b2539; color: #eceff4; font: 14px/20px Figtree, system-ui, sans-serif; }
+      .alone #note { display: flex; gap: 8px 20px; align-items: center; padding: 8px 16px; background: #1c1f26; color: #f1f3f7; font: 14px/20px Figtree, system-ui, sans-serif; }
       #note p { flex: 1; margin: 0; }
       #menu { display: none; }
-      #note a, #note button { border: 0; background: none; padding: 4px 0; font: inherit; color: #f4be62; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; white-space: nowrap; }
-      #note :focus-visible { outline: 2px solid #f4be62; outline-offset: 2px; }
+      #note a, #note button { border: 0; background: none; padding: 4px 0; font: inherit; color: #78a9ff; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; white-space: nowrap; }
+      #note :focus-visible { outline: 2px solid #78a9ff; outline-offset: 2px; }
       /* A phone, held upright: the list at the left is a menu, and the side panels take the whole screen. */
       @media (max-width: 759px) {
         .alone #note { flex-wrap: wrap; gap: 0 20px; padding: 4px 16px 8px; }
         #note p { order: 1; flex: 1 0 100%; font-size: 13px; line-height: 18px; }
         #note a, #note button { padding: 12px 0; }
-        #note #menu { display: block; margin-right: auto; padding: 8px 16px; border-radius: 8px; background: #3b4962; color: #eceff4; text-decoration: none; }
+        #note #menu { display: block; margin-right: auto; padding: 8px 16px; border-radius: 8px; background: #363b47; color: #f1f3f7; text-decoration: none; }
         .alone :has(> [role=main]) > :first-child { display: none; position: fixed; inset: var(--strip) 0 0; width: auto !important; height: auto !important; max-height: none; z-index: 5; }
         .alone.menu :has(> [role=main]) > :first-child { display: flex; }
         .alone [role=main] ~ div:not([role=separator]) { position: fixed; inset: var(--strip) 0 0; width: auto !important; height: auto !important; z-index: 4; background: var(--color-background-body); }
