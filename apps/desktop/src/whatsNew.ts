@@ -1,6 +1,13 @@
 // What is new, newest first. The first one is shown once after an update to that version.
 export const NEWS: Array<{version: string; items: Array<[string, string]>}> = [
   {
+    version: '0.8.2',
+    items: [
+      ['A new logo', 'Two heads that share one prompt: yours and your friend’s. You see it on the taskbar, next to the clock and on the website.'],
+      ['A new way to install', 'On Windows, two heads come up from behind the taskbar and ask before they install. Updates stay as quiet as before.'],
+    ],
+  },
+  {
     version: '0.8.1',
     items: [
       ['One folder for your projects', 'A CrewSync folder in your home folder holds your projects and nothing else. The files CrewSync needs for itself are kept somewhere else.'],

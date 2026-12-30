@@ -96,6 +96,8 @@ files and anything in `.gitignore` are never sent. Text that looks like a key or
 CrewSync can't recognise every one, so don't show secrets in a terminal others can watch. **Room settings** lists
 exactly what is shared, and **App settings** has the switches for your own laptop.
 
+New in 0.8.2: a logo of our own, and a Windows installer where two heads come up from behind the taskbar and ask first.
+
 New in 0.8.1:
 
 - One CrewSync folder in your home folder for all your projects, with none of the app's own files in it.
@@ -108,7 +110,7 @@ You can try the app without installing it, on a pretend project: https://dhyey29
 
 ## Not tested yet
 
-0.8.1 was built for Mac but nobody has used it on one by hand. Also not tested: Linux, real phones, real Discord and Slack channels, more than three people at once, and laptops
+0.8.2 was built for Mac but nobody has used it on one by hand. Also not tested: Linux, real phones, real Discord and Slack channels, more than three people at once, and laptops
 on different networks. Call notes were tested with computer voices in English only. The pretend visitor was tested with a
 stand-in AI, not with a real Claude visit.
 

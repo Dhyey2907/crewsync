@@ -1,6 +1,6 @@
 {
   "name": "@crewsync/desktop",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "private": true,
   "type": "module",
   "main": "dist-electron/main.cjs",
@@ -12,7 +12,8 @@
     "typecheck": "tsc -p .",
     "test": "node --import tsx --import ../../scripts/test-home.mjs --test test/*.test.ts",
     "build:mcp": "esbuild ../../packages/mcp/src/cli.ts --bundle --platform=node --format=esm --outfile=dist-electron/mcp.mjs --banner:js=\"import {createRequire} from 'node:module'; const require = createRequire(import.meta.url);\"",
-    "dist": "npm run build && electron-builder --win nsis --publish never",
+    "build:installer": "node installer/build.mjs",
+    "dist": "npm run build && npm run build:installer && electron-builder --win nsis --publish never",
     "dist:mac": "npm run build && electron-builder --mac --publish never",
     "dist:linux": "npm run build && electron-builder --linux --publish never",
     "themes": "astryx theme build --family src/themes/crew/crewTheme.ts src/themes/crew/crewBlue.ts src/themes/crew/crewGreen.ts src/themes/crew/crewRose.ts src/themes/crew/crewAmber.ts --family-key look-family && astryx theme build --family src/themes/warm/warmTheme.ts src/themes/warm/warmBlue.ts src/themes/warm/warmGreen.ts src/themes/warm/warmRose.ts src/themes/warm/warmAmber.ts --family-key warm-family"
@@ -101,6 +102,7 @@
         "zip"
       ],
       "category": "public.app-category.developer-tools",
+      "icon": "build/icon-mac.png",
       "extendInfo": {
         "NSMicrophoneUsageDescription": "For calls with your crew, and for talking to your AI. The words are worked out on this Mac.",
         "NSCameraUsageDescription": "CrewSync itself does not use the camera. A page you open in its browser may ask for it."
