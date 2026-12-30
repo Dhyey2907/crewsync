@@ -1,7 +1,7 @@
 // One place for versions, links and page names.
 export const REPO = 'https://github.com/Dhyey2907/crewsync';
 /** The version people can download today. Change it here when a new one is released. */
-export const RELEASED = '0.8.0';
+export const RELEASED = '0.8.1';
 const file = (name: string) => `${REPO}/releases/download/v${RELEASED}/${name}`;
 export const DOWNLOADS = {
   windows: {name: 'Windows', file: file(`CrewSync-Setup-${RELEASED}.exe`), detail: '64-bit installer', size: '134 MB'},
